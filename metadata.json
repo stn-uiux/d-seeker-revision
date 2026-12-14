@@ -1,0 +1,8 @@
+{
+  "name": "Aura Spatial — Smart Bedroom MR",
+  "description": "An interactive Mixed Reality spatial UI for controlling smart bedroom climate, lighting, curtains, sleep routines, and ambient soundscapes.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

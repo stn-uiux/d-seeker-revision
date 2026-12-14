@@ -1,0 +1,181 @@
+import React, { useState } from 'react';
+import { RANK_CONFIG_MAP, UserRank } from '../data/users';
+import { alpha, FOUNDATION_COLORS, rgbAlpha } from '../styles/designSystem';
+
+interface SpinningUserOrbProps {
+  rank: UserRank;
+  size?: number;
+  spinDurationSec?: number;
+  ringTiltDeg?: number;
+  isHighlighted?: boolean;
+  isDimmed?: boolean;
+  showFloorGlow?: boolean;
+  labelInitial?: string;
+  avatarUrl?: string;
+  userName?: string;
+}
+
+function parseRgbTuple(rgbCsv: string): [number, number, number] {
+  const parts = rgbCsv.split(',').map((n) => Number(n.trim()));
+  return [parts[0] || 255, parts[1] || 255, parts[2] || 255];
+}
+
+export const SpinningUserOrb: React.FC<SpinningUserOrbProps> = React.memo(({
+  rank,
+  size = 42,
+  spinDurationSec = 6.4,
+  isHighlighted = false,
+  isDimmed = false,
+  showFloorGlow = true,
+  labelInitial,
+  avatarUrl,
+  userName,
+}) => {
+  const [imgFailed, setImgFailed] = useState(false);
+  const cfg = RANK_CONFIG_MAP[rank];
+  const glowTuple = parseRgbTuple(cfg.glowRgb);
+  const hasPhoto = Boolean(avatarUrl) && !imgFailed;
+  // Refined slim bezel: 1.5px on compact pyramid orbs, 2px on larger profile orbs
+  const bezelPx = size >= 40 ? 2 : 1.5;
+
+  return (
+    <div
+      className="relative inline-flex items-center justify-center select-none pointer-events-none"
+      style={{
+        width: `${size}px`,
+        height: `${size}px`,
+        opacity: isDimmed ? 0.38 : 1,
+        transition: 'transform 220ms cubic-bezier(0.22,1,0.36,1), opacity 220ms ease',
+        transform: isHighlighted ? 'scale(1.14)' : 'scale(1)',
+      }}
+    >
+      {/* Floor colored glow reflection (soft radial gradient without expensive per-orb blur filter) */}
+      {showFloorGlow && (
+        <span
+          aria-hidden="true"
+          className="absolute left-1/2 -translate-x-1/2 rounded-full"
+          style={{
+            bottom: `-${Math.max(4, Math.round(size * 0.16))}px`,
+            width: `${Math.round(size * 0.92)}px`,
+            height: `${Math.max(6, Math.round(size * 0.22))}px`,
+            background: `radial-gradient(ellipse at center, ${rgbAlpha(glowTuple, 0.72)} 0%, ${rgbAlpha(glowTuple, 0.28)} 44%, ${rgbAlpha(glowTuple, 0)} 76%)`,
+          }}
+        />
+      )}
+
+      {hasPhoto ? (
+        /* ==================== PORTRAIT-IN-ORB MODE: SLIM LUXURY RANK BEZEL + TRAVELLING WHITE LIGHT ==================== */
+        <div
+          className="relative w-full h-full rounded-full overflow-hidden flex items-center justify-center"
+          style={{
+            padding: `${bezelPx}px`,
+            background: `linear-gradient(145deg, ${cfg.coreHex} 0%, ${cfg.colorHex} 52%, ${rgbAlpha(glowTuple, 0.92)} 100%)`,
+            boxShadow: isHighlighted
+              ? `0 0 20px 2px ${rgbAlpha(glowTuple, 0.9)}, 0 0 0 1px ${cfg.coreHex}`
+              : `0 0 12px -1px ${rgbAlpha(glowTuple, 0.72)}`,
+          }}
+        >
+          {/* Smoothly rotating white light gleam gliding continuously around the slim circular rim */}
+          <div
+            aria-hidden="true"
+            className="absolute inset-[-2px] rounded-full orb-core-spin pointer-events-none"
+            style={{
+              animationDuration: `${spinDurationSec}s`,
+              background: `conic-gradient(from 0deg, transparent 0deg, transparent 225deg, ${alpha(FOUNDATION_COLORS.white, 0.35)} 290deg, ${FOUNDATION_COLORS.white} 342deg, ${alpha(FOUNDATION_COLORS.white, 0.85)} 354deg, transparent 360deg)`,
+            }}
+          />
+
+          {/* Inner circular portrait photo (100% unobstructed face) */}
+          <div
+            className="relative z-10 w-full h-full rounded-full overflow-hidden bg-slate-900"
+            style={{
+              boxShadow: `inset 0 0 0 0.5px ${alpha(FOUNDATION_COLORS.black, 0.3)}`,
+            }}
+          >
+            <img
+              src={avatarUrl}
+              alt={userName ? `${userName} 프로필 사진` : `${rank} 구성원 프로필`}
+              referrerPolicy="no-referrer"
+              loading="lazy"
+              draggable={false}
+              onError={() => setImgFailed(true)}
+              className="w-full h-full object-cover object-top scale-[1.03]"
+            />
+
+            {/* Whisper-light inner rank-colored edge depth */}
+            <div
+              aria-hidden="true"
+              className="absolute inset-0 rounded-full pointer-events-none"
+              style={{
+                boxShadow: `inset 0 -2px 5px ${rgbAlpha(glowTuple, 0.32)}, inset 0 0 3px ${rgbAlpha(glowTuple, 0.22)}`,
+              }}
+            />
+
+            {/* Delicate top glass highlight */}
+            <div
+              aria-hidden="true"
+              className="absolute top-[3%] left-[20%] w-[48%] h-[18%] rounded-full pointer-events-none"
+              style={{
+                background: `linear-gradient(180deg, ${alpha(FOUNDATION_COLORS.white, 0.34)} 0%, ${alpha(FOUNDATION_COLORS.white, 0)} 100%)`,
+                transform: 'rotate(-12deg)',
+              }}
+            />
+          </div>
+        </div>
+      ) : (
+        /* ==================== PURE LUMINOUS ENERGY ORB FALLBACK ==================== */
+        <div
+          className="relative w-full h-full rounded-full overflow-hidden"
+          style={{
+            background: `radial-gradient(circle at 32% 28%, ${alpha(FOUNDATION_COLORS.white, 0.68)} 0%, ${rgbAlpha(glowTuple, 0.52)} 34%, ${rgbAlpha(glowTuple, 0.88)} 72%, ${alpha(FOUNDATION_COLORS.navy[950], 0.85)} 100%)`,
+            boxShadow: isHighlighted
+              ? `0 0 20px 2px ${rgbAlpha(glowTuple, 0.85)}, inset 0 1px 4px ${alpha(FOUNDATION_COLORS.white, 0.8)}, inset 0 -4px 10px ${rgbAlpha(glowTuple, 0.65)}`
+              : `0 0 12px -2px ${rgbAlpha(glowTuple, 0.62)}, inset 0 1px 3px ${alpha(FOUNDATION_COLORS.white, 0.65)}, inset 0 -3px 8px ${rgbAlpha(glowTuple, 0.5)}`,
+            border: `1px solid ${alpha(FOUNDATION_COLORS.white, isHighlighted ? 0.78 : 0.42)}`,
+          }}
+        >
+          <div
+            className="absolute inset-[10%] rounded-full orb-core-spin"
+            style={{
+              animationDuration: `${spinDurationSec}s`,
+              background: `conic-gradient(from 0deg, transparent 0deg, ${cfg.coreHex} 55deg, transparent 140deg, ${cfg.ringHex} 225deg, transparent 320deg)`,
+              filter: 'blur(2.5px)',
+              opacity: 0.85,
+            }}
+          />
+
+          <div
+            className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 rounded-full"
+            style={{
+              width: '34%',
+              height: '34%',
+              background: `radial-gradient(circle, ${FOUNDATION_COLORS.white} 0%, ${cfg.coreHex} 55%, transparent 100%)`,
+              filter: 'blur(1px)',
+            }}
+          />
+
+          {labelInitial && size >= 34 && (
+            <span
+              className="absolute inset-0 flex items-center justify-center font-display font-semibold text-white"
+              style={{
+                fontSize: `${Math.max(10, Math.round(size * 0.3))}px`,
+                textShadow: `0 1px 3px ${alpha(FOUNDATION_COLORS.black, 0.85)}`,
+              }}
+            >
+              {labelInitial}
+            </span>
+          )}
+
+          <div
+            aria-hidden="true"
+            className="absolute top-[7%] left-[16%] w-[48%] h-[28%] rounded-full"
+            style={{
+              background: `linear-gradient(180deg, ${alpha(FOUNDATION_COLORS.white, 0.82)} 0%, ${alpha(FOUNDATION_COLORS.white, 0)} 100%)`,
+              transform: 'rotate(-16deg)',
+            }}
+          />
+        </div>
+      )}
+    </div>
+  );
+});

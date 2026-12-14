@@ -1,0 +1,1091 @@
+@import "tailwindcss";
+
+/* ============================================================================
+   TAILWIND v4 GLOBAL DESIGN TOKEN BINDING (@theme inline)
+   ----------------------------------------------------------------------------
+   Maps standard Tailwind utilities (rounded-*, font-*, bg-ds-*, text-ds-*,
+   border-ds-*, text-status-*, bg-paper-*) directly to Tier 1 (--fd-*) and
+   Tier 2 (--ds-*) CSS custom properties for zero-hardcoding runtime theming.
+   ============================================================================ */
+@theme inline {
+  --font-display: var(--fd-font-display);
+  --font-sans: var(--fd-font-body);
+  --font-mono: var(--fd-font-mono);
+
+  --radius-xs: var(--fd-radius-xs);
+  --radius-sm: var(--fd-radius-sm);
+  --radius-md: var(--fd-radius-md);
+  --radius-lg: var(--fd-radius-lg);
+  --radius-xl: var(--fd-radius-xl);
+  --radius-2xl: var(--fd-radius-2xl);
+  --radius-3xl: var(--fd-radius-3xl);
+  --radius-4xl: var(--fd-radius-4xl);
+  --radius-full: var(--fd-radius-full);
+
+  /* Semantic Spatial Theme Colors */
+  --color-ds-ink: var(--ds-ink);
+  --color-ds-base: var(--ds-bg-base);
+  --color-ds-wall: var(--ds-wall-primary);
+  --color-ds-wall-deep: var(--ds-wall-deep);
+  --color-ds-surface: var(--ds-surface-elevated);
+  --color-ds-surface-hover: var(--ds-surface-elevated-hover);
+  --color-ds-surface-deep: var(--ds-surface-deep);
+  --color-ds-input: var(--ds-surface-input);
+  --color-ds-tab: var(--ds-surface-tab-active);
+  --color-ds-border: var(--ds-border-default);
+  --color-ds-border-subtle: var(--ds-border-subtle);
+  --color-ds-border-accent: var(--ds-border-accent);
+  --color-ds-accent: var(--ds-accent);
+  --color-ds-accent-hover: var(--ds-accent-hover);
+  --color-ds-accent-text: var(--ds-accent-text);
+  --color-ds-accent-ink: var(--ds-accent-ink);
+  --color-ds-accent-soft: var(--ds-accent-soft);
+  --color-ds-solid-bg: var(--ds-btn-solid-bg);
+  --color-ds-solid-hover: var(--ds-btn-solid-hover);
+  --color-ds-solid-text: var(--ds-btn-solid-text);
+  --color-ds-ink-dark: var(--fd-ink-dark);
+
+  /* Semantic Status Signals (Theme-Independent) */
+  --color-status-success: var(--fd-status-success);
+  --color-status-success-strong: var(--fd-status-success-strong);
+  --color-status-success-text: var(--fd-status-success-text);
+  --color-status-warning: var(--fd-status-warning);
+  --color-status-warning-strong: var(--fd-status-warning-strong);
+  --color-status-warning-text: var(--fd-status-warning-text);
+  --color-status-danger: var(--fd-status-danger);
+  --color-status-danger-strong: var(--fd-status-danger-strong);
+  --color-status-danger-text: var(--fd-status-danger-text);
+  --color-status-info: var(--fd-status-info);
+  --color-status-info-strong: var(--fd-status-info-strong);
+  --color-status-info-text: var(--fd-status-info-text);
+
+  /* Document Paper Preview Tokens */
+  --color-paper-bg: var(--fd-paper-bg);
+  --color-paper-soft: var(--fd-paper-soft);
+  --color-paper-muted: var(--fd-paper-muted);
+  --color-paper-border: var(--fd-paper-border);
+  --color-paper-ink: var(--fd-paper-ink);
+  --color-paper-ink-secondary: var(--fd-paper-ink-secondary);
+  --color-paper-ink-muted: var(--fd-paper-ink-muted);
+}
+
+@layer base {
+  :root {
+    /* ========================================================================
+       TIER 1: FOUNDATION PRIMITIVES (--fd-*)
+       Initial SSR/first-paint defaults synchronized with foundation.ts
+       ======================================================================== */
+    --fd-font-display: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+    --fd-font-body: 'DM Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+    --fd-font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+
+    --fd-text-primary: #ffffff;
+    --fd-text-secondary: rgba(255, 255, 255, 0.88);
+    --fd-text-muted: rgba(255, 255, 255, 0.68);
+    --fd-text-subtle: rgba(255, 255, 255, 0.48);
+    --fd-ink-dark: #020617;
+    --fd-mask-solid: #000000;
+
+    --fd-space-1: 4px;
+    --fd-space-2: 8px;
+    --fd-space-3: 12px;
+    --fd-space-4: 16px;
+    --fd-space-5: 20px;
+    --fd-space-6: 24px;
+    --fd-space-8: 32px;
+
+    --fd-radius-xs: 6px;
+    --fd-radius-sm: 8px;
+    --fd-radius-md: 12px;
+    --fd-radius-lg: 16px;
+    --fd-radius-xl: 20px;
+    --fd-radius-2xl: 24px;
+    --fd-radius-3xl: 28px;
+    --fd-radius-4xl: 32px;
+    --fd-radius-full: 9999px;
+
+    --fd-blur-xs: 4px;
+    --fd-blur-sm: 10px;
+    --fd-blur-md: 14px;
+    --fd-blur-lg: 18px;
+    --fd-blur-xl: 24px;
+
+    --fd-shadow-sm: 0 8px 20px -8px rgba(0, 0, 0, 0.45);
+    --fd-shadow-md: 0 14px 32px -8px rgba(2, 6, 18, 0.48);
+    --fd-shadow-lg: 0 20px 42px -18px rgba(2, 6, 18, 0.56);
+    --fd-shadow-dock: 0 22px 54px -12px rgba(0, 0, 0, 0.88);
+    --fd-shadow-drawer: 18px 0 50px -10px rgba(0, 0, 0, 0.88);
+    --fd-shadow-sheet-up: 0 -18px 46px -12px rgba(0, 0, 0, 0.86);
+    --fd-shadow-slider-thumb: 0 3px 12px rgba(0, 0, 0, 0.45);
+    --fd-inset-bottom: rgba(255, 255, 255, 0.08);
+
+    --fd-scrim-light: rgba(0, 0, 0, 0.45);
+    --fd-scrim-md: rgba(0, 0, 0, 0.65);
+    --fd-scrim-heavy: rgba(0, 0, 0, 0.8);
+    --fd-scrollbar-thumb: rgba(255, 255, 255, 0.22);
+    --fd-scrollbar-thumb-hover: rgba(255, 255, 255, 0.36);
+    --fd-scrollbar-thumb-active: rgba(255, 255, 255, 0.56);
+    --fd-slider-thumb-bg: #ffffff;
+    --fd-slider-thumb-border: rgba(255, 255, 255, 0.95);
+    --fd-color-wheel-grad: conic-gradient(
+      from 0deg,
+      #ef4444,
+      #f59e0b,
+      #eab308,
+      #22c55e,
+      #06b6d4,
+      #3b82f6,
+      #8b5cf6,
+      #ec4899,
+      #ef4444
+    );
+
+    --fd-duration-instant: 120ms;
+    --fd-duration-fast: 180ms;
+    --fd-duration-normal: 260ms;
+    --fd-duration-slow: 340ms;
+    --fd-duration-spatial: 500ms;
+    --fd-ease-standard: cubic-bezier(0.4, 0, 0.2, 1);
+    --fd-ease-spatial: cubic-bezier(0.22, 1, 0.36, 1);
+    --fd-ease-snappy: cubic-bezier(0.2, 0.8, 0.2, 1);
+
+    --fd-status-success: #34d399;
+    --fd-status-success-strong: #10b981;
+    --fd-status-success-soft: rgba(16, 185, 129, 0.18);
+    --fd-status-success-border: rgba(52, 211, 153, 0.35);
+    --fd-status-success-text: #a7f3d0;
+
+    --fd-status-warning: #fbbf24;
+    --fd-status-warning-strong: #f59e0b;
+    --fd-status-warning-soft: rgba(245, 158, 11, 0.18);
+    --fd-status-warning-border: rgba(251, 191, 36, 0.38);
+    --fd-status-warning-text: #fde68a;
+
+    --fd-status-danger: #f43f5e;
+    --fd-status-danger-strong: #e11d48;
+    --fd-status-danger-soft: rgba(244, 63, 94, 0.18);
+    --fd-status-danger-hover: rgba(244, 63, 94, 0.3);
+    --fd-status-danger-border: rgba(251, 113, 133, 0.32);
+    --fd-status-danger-text: #fecdd3;
+
+    --fd-status-info: #38bdf8;
+    --fd-status-info-strong: #0ea5e9;
+    --fd-status-info-soft: rgba(56, 189, 248, 0.16);
+    --fd-status-info-border: rgba(56, 189, 248, 0.35);
+    --fd-status-info-text: #bae6fd;
+
+    --fd-paper-bg: #ffffff;
+    --fd-paper-soft: #f8fafc;
+    --fd-paper-muted: #f1f5f9;
+    --fd-paper-border: #e2e8f0;
+    --fd-paper-ink: #0f172a;
+    --fd-paper-ink-secondary: #334155;
+    --fd-paper-ink-muted: #64748b;
+
+    /* ========================================================================
+       TIER 2: SEMANTIC THEME TOKENS (--ds-*, Default: '지금' Luminous Hall)
+       ======================================================================== */
+    --ds-ink: #ffffff;
+    --ds-bg-base: #070d24;
+    --ds-wall-primary: #2445b5;
+    --ds-wall-deep: #091224;
+
+    --ds-card-grad: linear-gradient(
+      155deg,
+      rgba(26, 38, 64, 0.6) 0%,
+      rgba(18, 30, 56, 0.68) 55%,
+      rgba(13, 21, 38, 0.76) 100%
+    );
+    --ds-card-solid-grad: linear-gradient(
+      155deg,
+      rgba(26, 38, 64, 0.8) 0%,
+      rgba(18, 30, 56, 0.86) 55%,
+      rgba(13, 21, 38, 0.91) 100%
+    );
+    --ds-pill-grad: linear-gradient(
+      145deg,
+      rgba(26, 38, 64, 0.62) 0%,
+      rgba(16, 30, 56, 0.74) 100%
+    );
+    --ds-card-border: rgba(212, 228, 255, 0.28);
+    --ds-card-shadow: var(--fd-shadow-lg);
+    --ds-card-inset-top: rgba(255, 255, 255, 0.34);
+
+    --ds-modal-bg: radial-gradient(
+      ellipse 80% 55% at 50% 0%,
+      rgba(36, 69, 181, 0.34) 0%,
+      rgba(14, 25, 51, 0.96) 58%,
+      rgba(7, 13, 36, 0.99) 100%
+    );
+    --ds-backdrop-scrim: rgba(2, 6, 23, 0.72);
+    --ds-pane-results-bg: rgba(9, 18, 36, 0.58);
+    --ds-floating-header-bg: linear-gradient(
+      180deg,
+      rgba(14, 25, 51, 0.92) 0%,
+      rgba(9, 18, 36, 0.8) 100%
+    );
+    --ds-dock-bg: linear-gradient(
+      155deg,
+      rgba(16, 30, 56, 0.96) 0%,
+      rgba(9, 18, 36, 0.98) 100%
+    );
+    --ds-drawer-bg: linear-gradient(
+      180deg,
+      rgba(14, 25, 51, 0.98) 0%,
+      rgba(9, 18, 36, 0.99) 100%
+    );
+
+    --ds-surface-elevated: rgba(18, 30, 56, 0.74);
+    --ds-surface-elevated-hover: rgba(21, 40, 76, 0.9);
+    --ds-surface-deep: rgba(7, 13, 36, 0.78);
+    --ds-surface-input: rgba(14, 25, 51, 0.9);
+    --ds-surface-tab-active: #15284c;
+
+    --ds-project-card-front: linear-gradient(
+      152deg,
+      rgba(64, 96, 152, 0.9) 0%,
+      rgba(26, 38, 64, 0.92) 48%,
+      rgba(16, 30, 56, 0.95) 100%
+    );
+    --ds-project-card-back: linear-gradient(
+      152deg,
+      rgba(64, 96, 152, 0.76) 0%,
+      rgba(21, 40, 76, 0.9) 52%,
+      rgba(14, 25, 51, 0.94) 100%
+    );
+    --ds-project-card-front-border: rgba(212, 228, 255, 0.46);
+    --ds-project-card-back-border: rgba(196, 220, 255, 0.24);
+
+    --ds-border-subtle: rgba(255, 255, 255, 0.11);
+    --ds-border-default: rgba(212, 228, 255, 0.22);
+    --ds-border-accent: rgba(125, 211, 252, 0.48);
+
+    --ds-accent: #7dd3fc;
+    --ds-accent-hover: #bae6fd;
+    --ds-accent-ink: #020617;
+    --ds-accent-text: #bae6fd;
+    --ds-accent-soft: rgba(125, 211, 252, 0.16);
+    --ds-accent-soft-hover: rgba(125, 211, 252, 0.28);
+    --ds-accent-glow: rgba(96, 165, 250, 0.3);
+    --ds-accent-glow-soft: rgba(56, 189, 248, 0.12);
+
+    --ds-btn-solid-bg: #ffffff;
+    --ds-btn-solid-hover: rgba(255, 255, 255, 0.9);
+    --ds-btn-solid-text: #020617;
+
+    /* ========================================================================
+       TIER 3: COMPONENT TOKENS (--cmp-*)
+       ======================================================================== */
+    --cmp-glass-card-bg: var(--ds-card-grad);
+    --cmp-glass-card-solid-bg: var(--ds-card-solid-grad);
+    --cmp-glass-card-border: var(--ds-card-border);
+    --cmp-glass-card-shadow: var(--ds-card-shadow);
+    --cmp-glass-card-inset-top: var(--ds-card-inset-top);
+    --cmp-glass-card-blur: var(--fd-blur-sm);
+    --cmp-glass-pill-bg: var(--ds-pill-grad);
+    --cmp-glass-pill-border: var(--ds-card-border);
+    --cmp-glass-pill-shadow: var(--fd-shadow-md);
+    --cmp-glass-pill-blur: var(--fd-blur-sm);
+
+    --cmp-surface-card-bg: var(--ds-surface-elevated);
+    --cmp-surface-card-bg-hover: var(--ds-surface-elevated-hover);
+    --cmp-surface-deep-bg: var(--ds-surface-deep);
+    --cmp-surface-card-border: var(--ds-border-subtle);
+    --cmp-surface-card-border-hover: var(--ds-border-default);
+    --cmp-surface-card-active-bg: var(--ds-accent-soft);
+    --cmp-surface-card-active-border: var(--ds-border-accent);
+    --cmp-surface-card-active-shadow: 0 0 24px -8px var(--ds-accent-glow);
+
+    --cmp-btn-accent-bg: var(--ds-accent);
+    --cmp-btn-accent-hover: var(--ds-accent-hover);
+    --cmp-btn-accent-text: var(--ds-accent-ink);
+    --cmp-btn-solid-bg: var(--ds-btn-solid-bg);
+    --cmp-btn-solid-hover: var(--ds-btn-solid-hover);
+    --cmp-btn-solid-text: var(--ds-btn-solid-text);
+    --cmp-btn-soft-bg: var(--ds-accent-soft);
+    --cmp-btn-soft-hover: var(--ds-accent-soft-hover);
+    --cmp-btn-soft-border: var(--ds-border-accent);
+    --cmp-btn-soft-text: var(--ds-accent-text);
+    --cmp-btn-ghost-bg: rgba(255, 255, 255, 0.08);
+    --cmp-btn-ghost-hover: rgba(255, 255, 255, 0.16);
+    --cmp-btn-ghost-border: var(--ds-border-subtle);
+    --cmp-btn-ghost-border-hover: var(--ds-border-default);
+    --cmp-btn-ghost-text: var(--fd-text-secondary);
+    --cmp-btn-ghost-text-hover: var(--fd-text-primary);
+    --cmp-btn-danger-bg: var(--fd-status-danger-soft);
+    --cmp-btn-danger-hover: var(--fd-status-danger-hover);
+    --cmp-btn-danger-border: var(--fd-status-danger-border);
+    --cmp-btn-danger-text: var(--fd-status-danger-text);
+
+    --cmp-segment-pad: 3px;
+    --cmp-segment-gap: 2px;
+    --cmp-segment-radius: var(--fd-radius-full);
+    --cmp-segment-item-radius: var(--fd-radius-full);
+    --cmp-segment-bg: var(--ds-surface-deep);
+    --cmp-segment-border: var(--ds-border-subtle);
+
+    --cmp-input-bg: var(--ds-surface-input);
+    --cmp-input-border: var(--ds-border-default);
+    --cmp-input-border-focus: var(--ds-accent);
+    --cmp-search-bar-bg: var(--ds-surface-input);
+    --cmp-search-bar-border: var(--ds-border-accent);
+    --cmp-search-bar-shadow: 0 14px 38px -14px var(--ds-accent-glow);
+
+    --cmp-modal-bg: var(--ds-modal-bg);
+    --cmp-modal-scrim: var(--ds-backdrop-scrim);
+    --cmp-modal-results-bg: var(--ds-pane-results-bg);
+    --cmp-floating-header-bg: var(--ds-floating-header-bg);
+    --cmp-floating-header-border: var(--ds-border-default);
+    --cmp-floating-header-blur: var(--fd-blur-md);
+    --cmp-dock-bg: var(--ds-dock-bg);
+    --cmp-dock-border: var(--ds-border-accent);
+    --cmp-dock-bar-border: var(--ds-border-default);
+    --cmp-dock-blur: var(--fd-blur-lg);
+    --cmp-dock-bar-blur: var(--fd-blur-md);
+    --cmp-drawer-bg: var(--ds-drawer-bg);
+    --cmp-drawer-border: var(--ds-border-accent);
+    --cmp-drawer-blur: var(--fd-blur-lg);
+
+    --cmp-tab-active-bg: var(--ds-surface-tab-active);
+    --cmp-tab-active-text: var(--fd-text-primary);
+    --cmp-tab-indicator: var(--ds-accent);
+  }
+
+  html,
+  body,
+  #root {
+    width: 100%;
+    height: 100%;
+    height: 100dvh;
+    margin: 0;
+    padding: 0;
+    font-family: var(--fd-font-body);
+    background-color: var(--ds-bg-base);
+    overflow: hidden;
+    overscroll-behavior: none;
+  }
+
+  [data-scroll-area] {
+    touch-action: pan-y;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  h1,
+  h2,
+  h3,
+  .font-display {
+    font-family: var(--fd-font-display);
+  }
+}
+
+/* ============================================================================
+   CORE SPATIAL SATIN ACRYLIC SURFACES (100% DRIVEN BY --cmp-* & --fd-*)
+   Zero backdrop-filter so Chrome renders flat & 3D-rotated planes identically.
+   ============================================================================ */
+.mr-glass-card {
+  background: var(--cmp-glass-card-bg);
+  border: 1px solid var(--cmp-glass-card-border);
+  box-shadow:
+    var(--cmp-glass-card-shadow),
+    inset 0 1px 0 0 var(--cmp-glass-card-inset-top),
+    inset 0 -1px 0 0 var(--fd-inset-bottom);
+  contain: layout style paint;
+  transition:
+    background var(--fd-duration-slow) var(--fd-ease-standard),
+    border-color var(--fd-duration-slow) var(--fd-ease-standard),
+    box-shadow var(--fd-duration-slow) var(--fd-ease-standard);
+}
+
+.mr-stage-receded .mr-glass-card {
+  background: var(--cmp-glass-card-solid-bg);
+}
+
+.mr-glass-pill {
+  background: var(--cmp-glass-pill-bg);
+  border: 1px solid var(--cmp-glass-pill-border);
+  box-shadow:
+    inset 0 1px 0 var(--cmp-glass-card-inset-top),
+    var(--cmp-glass-pill-shadow);
+  transition:
+    background var(--fd-duration-normal) var(--fd-ease-standard),
+    border-color var(--fd-duration-normal) var(--fd-ease-standard);
+}
+
+/* ============================================================================
+   SERVICE SCREEN & COMPONENT DESIGN SYSTEM CLASSES (.ds-*)
+   ============================================================================ */
+.ds-modal-shell {
+  background: var(--cmp-modal-bg);
+  transition: background var(--fd-duration-slow) var(--fd-ease-standard);
+}
+
+.ds-modal-scrim {
+  background: var(--cmp-modal-scrim);
+}
+
+.ds-pane-results {
+  background: var(--cmp-modal-results-bg);
+  transition: background var(--fd-duration-slow) var(--fd-ease-standard);
+}
+
+.ds-floating-header {
+  background: var(--cmp-floating-header-bg);
+  border-bottom: 1px solid var(--cmp-floating-header-border);
+}
+
+.ds-dock {
+  background: var(--cmp-dock-bg);
+  border: 1px solid var(--cmp-dock-border);
+}
+
+.ds-dock-bar {
+  background: var(--cmp-dock-bg);
+  border-top: 1px solid var(--cmp-dock-bar-border);
+}
+
+.ds-drawer {
+  background: var(--cmp-drawer-bg);
+  border-right: 1px solid var(--cmp-drawer-border);
+}
+
+.ds-sheet-up {
+  background: var(--cmp-drawer-bg);
+  border-top: 1px solid var(--cmp-drawer-border);
+}
+
+.ds-surface-card {
+  background: var(--cmp-surface-card-bg);
+  border: 1px solid var(--cmp-surface-card-border);
+  transition:
+    background-color var(--fd-duration-fast) var(--fd-ease-standard),
+    border-color var(--fd-duration-fast) var(--fd-ease-standard),
+    box-shadow var(--fd-duration-fast) var(--fd-ease-standard);
+}
+
+.ds-surface-card:hover {
+  background: var(--cmp-surface-card-bg-hover);
+  border-color: var(--cmp-surface-card-border-hover);
+}
+
+.ds-surface-card-active {
+  background: var(--cmp-surface-card-active-bg);
+  border: 1px solid var(--cmp-surface-card-active-border);
+  box-shadow: var(--cmp-surface-card-active-shadow);
+}
+
+.ds-surface-deep {
+  background: var(--cmp-surface-deep-bg);
+  border: 1px solid var(--cmp-surface-card-border);
+}
+
+.ds-input,
+.ds-select {
+  background: var(--cmp-input-bg);
+  border: 1px solid var(--cmp-input-border);
+  color-scheme: inherit;
+  transition:
+    border-color var(--fd-duration-fast) var(--fd-ease-standard),
+    background-color var(--fd-duration-fast) var(--fd-ease-standard);
+}
+
+.ds-select:hover:not(:disabled) {
+  border-color: var(--ds-border-accent);
+}
+
+.ds-select option {
+  background-color: var(--ds-bg-base);
+  color: var(--ds-ink);
+}
+
+.ds-input:focus,
+.ds-select:focus,
+.ds-select[aria-expanded='true'],
+.ds-search-bar:focus-within {
+  border-color: var(--cmp-input-border-focus);
+}
+
+@keyframes ds-dropdown-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.ds-dropdown-menu {
+  background: var(--ds-drawer-bg);
+  border: 1px solid var(--ds-border-default);
+  box-shadow: var(--fd-shadow-lg);
+  border-radius: var(--fd-radius-md);
+  color: var(--ds-ink);
+  animation: ds-dropdown-in 140ms var(--fd-ease-snappy) both;
+}
+
+.ds-dropdown-option-selected {
+  background: var(--ds-accent-soft);
+  color: var(--ds-accent-text);
+}
+
+.ds-search-bar {
+  background: var(--cmp-search-bar-bg);
+  border: 1px solid var(--cmp-search-bar-border);
+  box-shadow: var(--cmp-search-bar-shadow);
+  transition:
+    border-color var(--fd-duration-fast) var(--fd-ease-standard),
+    box-shadow var(--fd-duration-fast) var(--fd-ease-standard);
+}
+
+.ds-btn-accent {
+  background: var(--cmp-btn-accent-bg);
+  color: var(--cmp-btn-accent-text);
+  transition:
+    background-color var(--fd-duration-fast) var(--fd-ease-standard),
+    transform var(--fd-duration-instant) var(--fd-ease-snappy);
+}
+
+.ds-btn-accent:hover:not(:disabled) {
+  background: var(--cmp-btn-accent-hover);
+}
+
+.ds-btn-solid {
+  background: var(--cmp-btn-solid-bg);
+  color: var(--cmp-btn-solid-text);
+  transition:
+    background-color var(--fd-duration-fast) var(--fd-ease-standard),
+    transform var(--fd-duration-instant) var(--fd-ease-snappy);
+}
+
+.ds-btn-solid:hover:not(:disabled) {
+  background: var(--cmp-btn-solid-hover);
+}
+
+.ds-btn-soft {
+  background: var(--cmp-btn-soft-bg);
+  border: 1px solid var(--cmp-btn-soft-border);
+  color: var(--cmp-btn-soft-text);
+  transition:
+    background-color var(--fd-duration-fast) var(--fd-ease-standard),
+    border-color var(--fd-duration-fast) var(--fd-ease-standard);
+}
+
+.ds-btn-soft:hover:not(:disabled) {
+  background: var(--cmp-btn-soft-hover);
+}
+
+.ds-btn-ghost {
+  background: var(--cmp-btn-ghost-bg);
+  border: 1px solid var(--cmp-btn-ghost-border);
+  color: var(--cmp-btn-ghost-text);
+  transition:
+    background-color var(--fd-duration-fast) var(--fd-ease-standard),
+    color var(--fd-duration-fast) var(--fd-ease-standard),
+    border-color var(--fd-duration-fast) var(--fd-ease-standard);
+}
+
+.ds-btn-ghost:hover:not(:disabled) {
+  background: var(--cmp-btn-ghost-hover);
+  border-color: var(--cmp-btn-ghost-border-hover);
+  color: var(--cmp-btn-ghost-text-hover);
+}
+
+.ds-btn-danger {
+  background: var(--cmp-btn-danger-bg);
+  border: 1px solid var(--cmp-btn-danger-border);
+  color: var(--cmp-btn-danger-text);
+  transition:
+    background-color var(--fd-duration-fast) var(--fd-ease-standard),
+    border-color var(--fd-duration-fast) var(--fd-ease-standard);
+}
+
+.ds-btn-danger:hover:not(:disabled) {
+  background: var(--cmp-btn-danger-hover);
+}
+
+.ds-accent-text {
+  color: var(--ds-accent-text);
+}
+
+.ds-accent-icon {
+  color: var(--ds-accent);
+}
+
+.ds-accent-badge {
+  background: var(--cmp-btn-soft-bg);
+  border: 1px solid var(--cmp-btn-soft-border);
+  color: var(--cmp-btn-soft-text);
+}
+
+.ds-badge-success {
+  background: var(--fd-status-success-soft);
+  border: 1px solid var(--fd-status-success-border);
+  color: var(--fd-status-success-text);
+}
+
+.ds-badge-warning {
+  background: var(--fd-status-warning-soft);
+  border: 1px solid var(--fd-status-warning-border);
+  color: var(--fd-status-warning-text);
+}
+
+.ds-badge-danger {
+  background: var(--fd-status-danger-soft);
+  border: 1px solid var(--fd-status-danger-border);
+  color: var(--fd-status-danger-text);
+}
+
+.ds-badge-info {
+  background: var(--fd-status-info-soft);
+  border: 1px solid var(--fd-status-info-border);
+  color: var(--fd-status-info-text);
+}
+
+.ds-accent-bar {
+  background: var(--cmp-tab-indicator);
+}
+
+.ds-tab-active {
+  background: var(--cmp-tab-active-bg);
+  color: var(--cmp-tab-active-text);
+}
+
+.ds-segment-group {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--cmp-segment-gap);
+  padding: var(--cmp-segment-pad);
+  border-radius: var(--cmp-segment-radius);
+  background: var(--cmp-segment-bg);
+  border: 1px solid var(--cmp-segment-border);
+}
+
+.ds-segment-item {
+  border-radius: var(--cmp-segment-item-radius);
+}
+
+.ds-bookmark-idle {
+  background: var(--cmp-surface-card-bg);
+  border-color: var(--cmp-surface-card-border-hover);
+  color: var(--fd-text-secondary);
+}
+
+.ds-bookmark-idle:hover {
+  background: var(--cmp-surface-card-bg-hover);
+  border-color: var(--cmp-surface-card-active-border);
+  color: var(--fd-text-primary);
+}
+
+.ds-horizon-glow {
+  background: radial-gradient(
+    ellipse 65% 58% at 50% 42%,
+    var(--ds-accent-glow) 0%,
+    var(--ds-accent-glow-soft) 46%,
+    transparent 76%
+  );
+}
+
+/* Tactile Spatial Range Slider */
+input[type='range'].mr-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  background: transparent;
+  cursor: pointer;
+}
+
+input[type='range'].mr-slider:focus-visible {
+  outline: 2px solid var(--ds-accent);
+  outline-offset: var(--fd-space-1);
+  border-radius: var(--fd-radius-full);
+}
+
+input[type='range'].mr-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 22px;
+  height: 22px;
+  border-radius: var(--fd-radius-full);
+  background: var(--fd-slider-thumb-bg);
+  border: 2px solid var(--fd-slider-thumb-border);
+  box-shadow: var(--fd-shadow-slider-thumb);
+  transition: transform var(--fd-duration-instant) var(--fd-ease-snappy);
+}
+
+input[type='range'].mr-slider::-webkit-slider-thumb:hover {
+  transform: scale(1.1);
+}
+
+input[type='range'].mr-slider::-moz-range-thumb {
+  width: 22px;
+  height: 22px;
+  border-radius: var(--fd-radius-full);
+  background: var(--fd-slider-thumb-bg);
+  border: 2px solid var(--fd-slider-thumb-border);
+  box-shadow: var(--fd-shadow-slider-thumb);
+  transition: transform var(--fd-duration-instant) var(--fd-ease-snappy);
+}
+
+/* Color wheel button conic gradient (driven by Tier 1 token) */
+.color-wheel-orb {
+  background: var(--fd-color-wheel-grad);
+}
+
+/* Sleek visionOS-inspired ultra-thin glass scrollbar (driven by Tier 1 tokens) */
+.mr-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: var(--fd-scrollbar-thumb) transparent;
+}
+
+.mr-scroll::-webkit-scrollbar {
+  width: var(--fd-space-1);
+  height: var(--fd-space-1);
+}
+
+.mr-scroll::-webkit-scrollbar-track {
+  background: transparent;
+  margin-block: var(--fd-space-1);
+}
+
+.mr-scroll::-webkit-scrollbar-thumb {
+  background: var(--fd-scrollbar-thumb);
+  border-radius: var(--fd-radius-full);
+  transition: background-color var(--fd-duration-fast) var(--fd-ease-standard);
+}
+
+.mr-scroll:hover::-webkit-scrollbar-thumb {
+  background: var(--fd-scrollbar-thumb-hover);
+}
+
+.mr-scroll::-webkit-scrollbar-thumb:hover {
+  background: var(--fd-scrollbar-thumb-active);
+}
+
+.mr-scroll::-webkit-scrollbar-button {
+  display: none;
+  width: 0;
+  height: 0;
+}
+
+.mr-scroll-fade {
+  -webkit-mask-image: linear-gradient(
+    to bottom,
+    transparent 0px,
+    var(--fd-mask-solid) var(--fd-space-2),
+    var(--fd-mask-solid) calc(100% - var(--fd-space-3)),
+    transparent 100%
+  );
+  mask-image: linear-gradient(
+    to bottom,
+    transparent 0px,
+    var(--fd-mask-solid) var(--fd-space-2),
+    var(--fd-mask-solid) calc(100% - var(--fd-space-3)),
+    transparent 100%
+  );
+}
+
+/* 3D Takoyaki-style sphere flip for Partner Gallery batch transitions */
+@keyframes partner-takoyaki-flip {
+  0% {
+    transform: perspective(760px) translateY(0px) rotateX(0deg) rotateZ(0deg) scale(1);
+  }
+  28% {
+    transform: perspective(760px) translateY(-18px) rotateX(115deg) rotateZ(-10deg) scale(1.08);
+  }
+  52% {
+    transform: perspective(760px) translateY(-22px) rotateX(215deg) rotateZ(8deg) scale(0.94);
+  }
+  78% {
+    transform: perspective(760px) translateY(3px) rotateX(348deg) rotateZ(-2deg) scale(1.03);
+  }
+  100% {
+    transform: perspective(760px) translateY(0px) rotateX(360deg) rotateZ(0deg) scale(1);
+  }
+}
+
+.partner-takoyaki-flip {
+  animation: partner-takoyaki-flip 560ms var(--fd-ease-spatial) both;
+  transform-style: preserve-3d;
+}
+
+/* Smooth in-place spinning luminous user orbs */
+@keyframes orb-core-spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes orb-core-spin-reverse {
+  from {
+    transform: rotate(360deg);
+  }
+  to {
+    transform: rotate(0deg);
+  }
+}
+
+.orb-core-spin {
+  animation: orb-core-spin 6s linear infinite;
+}
+
+.orb-core-spin-reverse {
+  animation: orb-core-spin-reverse 8.5s linear infinite;
+}
+
+.orb-ring-orbit {
+  animation: orb-core-spin 5.2s linear infinite;
+}
+
+/* Pause background infinite animations when stage is covered by modals or on angled side-wall mirrors */
+.mr-stage-receded .orb-core-spin,
+.mr-stage-receded .orb-core-spin-reverse,
+.mr-stage-receded .orb-ring-orbit,
+.mr-stage-receded .holo-float,
+.mr-stage-receded .holo-wire-rotate,
+.mr-side-wall .orb-core-spin,
+.mr-side-wall .orb-core-spin-reverse,
+.mr-side-wall .orb-ring-orbit {
+  animation-play-state: paused;
+}
+
+/* Levitating holographic geodesic wireframe projection */
+@keyframes holo-float {
+  0%,
+  100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-6px);
+  }
+}
+
+@keyframes holo-wire-rotate {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.holo-float {
+  animation: holo-float 5.2s ease-in-out infinite;
+  will-change: transform;
+}
+
+.holo-wire-rotate {
+  animation: holo-wire-rotate 34s linear infinite;
+  will-change: transform;
+}
+
+.holo-wire-rotate-reverse {
+  animation: holo-wire-rotate 46s linear infinite reverse;
+  will-change: transform;
+}
+
+/* ============================================================================
+   REAL 3D CHROME & COBALT GLASS REPORT ICON ANIMATIONS (Weekly / Monthly / Previous)
+   ============================================================================ */
+@keyframes r3d-idle-float {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0);
+  }
+  50% {
+    transform: translate3d(0, -2px, 0);
+  }
+}
+
+/* Weekly: Full 1-week extruded 3D cobalt prism bar pops toward viewer-left & returns */
+@keyframes r3d-week-row-pop {
+  0%,
+  14%,
+  100% {
+    transform: translate3d(0px, 0px, 0);
+  }
+  42%,
+  58% {
+    transform: translate3d(-5px, 1.5px, 0);
+  }
+}
+
+@keyframes r3d-week-shadow-pop {
+  0%,
+  14%,
+  100% {
+    opacity: 0.22;
+    transform: translate3d(0px, 0px, 0) scale(1);
+  }
+  42%,
+  58% {
+    opacity: 0.52;
+    transform: translate3d(2.4px, 2.2px, 0) scale(1.05);
+  }
+}
+
+/* Monthly: Every single 3D day cube ripples out toward viewer-left & back in a wave */
+@keyframes r3d-day-cube-pop {
+  0%,
+  18%,
+  72%,
+  100% {
+    transform: translate3d(0px, 0px, 0);
+  }
+  42% {
+    transform: translate3d(-4px, 1.2px, 0);
+  }
+}
+
+@keyframes r3d-day-shadow-pop {
+  0%,
+  18%,
+  72%,
+  100% {
+    opacity: 0.16;
+    transform: translate3d(0px, 0px, 0);
+  }
+  42% {
+    opacity: 0.46;
+    transform: translate3d(2px, 1.8px, 0);
+  }
+}
+
+/* Previous Report: 3D Clock hands & 3D Rewind Arrow pop forward & rewind counter-clockwise */
+@keyframes r3d-clock-pop {
+  0%,
+  12%,
+  100% {
+    transform: translate3d(0px, 0px, 0);
+  }
+  44%,
+  58% {
+    transform: translate3d(-3.8px, 1.2px, 0);
+  }
+}
+
+@keyframes r3d-arrow-rewind {
+  0%,
+  10%,
+  100% {
+    transform: translate3d(0px, 0px, 0) rotate(0deg);
+  }
+  44%,
+  58% {
+    transform: translate3d(-4.4px, 1.4px, 0) rotate(-13deg);
+  }
+}
+
+@keyframes r3d-hand-rewind {
+  0%,
+  12%,
+  100% {
+    transform: rotate(0deg);
+  }
+  46%,
+  60% {
+    transform: rotate(-72deg);
+  }
+}
+
+.r3d-float {
+  animation: r3d-idle-float 4.6s ease-in-out infinite;
+  will-change: transform;
+}
+
+.r3d-week-row {
+  animation: r3d-week-row-pop 3.2s cubic-bezier(0.34, 1.38, 0.64, 1) infinite;
+  will-change: transform;
+}
+
+.r3d-week-shadow {
+  animation: r3d-week-shadow-pop 3.2s cubic-bezier(0.34, 1.38, 0.64, 1) infinite;
+  transform-box: fill-box;
+  transform-origin: center;
+  will-change: transform, opacity;
+}
+
+.r3d-day-cube {
+  animation: r3d-day-cube-pop 2.8s cubic-bezier(0.34, 1.35, 0.64, 1) infinite;
+  will-change: transform;
+}
+
+.r3d-day-shadow {
+  animation: r3d-day-shadow-pop 2.8s cubic-bezier(0.34, 1.35, 0.64, 1) infinite;
+  will-change: transform, opacity;
+}
+
+.r3d-clock-pop {
+  animation: r3d-clock-pop 3.4s cubic-bezier(0.34, 1.35, 0.64, 1) infinite;
+  will-change: transform;
+}
+
+.r3d-arrow-rewind {
+  animation: r3d-arrow-rewind 3.4s cubic-bezier(0.34, 1.38, 0.64, 1) infinite;
+  transform-box: fill-box;
+  transform-origin: center;
+  will-change: transform;
+}
+
+.r3d-hand-rewind {
+  animation: r3d-hand-rewind 3.4s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+  transform-box: fill-box;
+  transform-origin: bottom center;
+  will-change: transform;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .r3d-float,
+  .r3d-week-row,
+  .r3d-week-shadow,
+  .r3d-day-cube,
+  .r3d-day-shadow,
+  .r3d-clock-pop,
+  .r3d-arrow-rewind,
+  .r3d-hand-rewind {
+    animation: none;
+  }
+}
+
+/* ============================================================================
+   CONNECTED PILL-NODE STEPPER (100% DRIVEN BY DESIGN SYSTEM TOKENS)
+   ============================================================================ */
+.ds-stepper-node {
+  background: var(--cmp-surface-card-bg);
+  border: 1px solid var(--cmp-surface-card-border);
+  color: var(--fd-text-secondary);
+  transition:
+    background-color var(--fd-duration-fast) var(--fd-ease-standard),
+    border-color var(--fd-duration-fast) var(--fd-ease-standard),
+    color var(--fd-duration-fast) var(--fd-ease-standard),
+    box-shadow var(--fd-duration-fast) var(--fd-ease-standard);
+}
+
+.ds-stepper-node:hover {
+  background: var(--cmp-surface-card-bg-hover);
+  border-color: var(--cmp-surface-card-border-hover);
+  color: var(--fd-text-primary);
+}
+
+.ds-stepper-node-done {
+  background: var(--cmp-btn-soft-bg);
+  border: 1px solid var(--cmp-btn-soft-border);
+  color: var(--fd-text-primary);
+  transition:
+    background-color var(--fd-duration-fast) var(--fd-ease-standard),
+    border-color var(--fd-duration-fast) var(--fd-ease-standard);
+}
+
+.ds-stepper-node-done:hover {
+  background: var(--cmp-btn-soft-hover);
+}
+
+.ds-stepper-node-active {
+  background: var(--cmp-btn-accent-bg);
+  border: 1px solid var(--ds-accent);
+  color: var(--cmp-btn-accent-text);
+  box-shadow: 0 8px 20px -8px var(--ds-accent-glow);
+}
+

@@ -1,0 +1,2482 @@
+/**
+ * @license
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  Bell,
+  Check,
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
+  Clock,
+  Image as ImageIcon,
+  Link2,
+  Palette,
+  Pause,
+  Play,
+  RotateCcw,
+  Search,
+  Settings,
+  Upload,
+  X,
+} from 'lucide-react';
+import {
+  ArchiveDocument,
+  BedroomState,
+  BoardCategory,
+  BoardPost,
+  BoardWidgetState,
+  CustomFolderNode,
+  DocumentFileFormat,
+  DocumentFolderKey,
+  INITIAL_BEDROOM_STATE,
+  INITIAL_BOARD_STATE,
+  INITIAL_CUSTOM_FOLDERS,
+  INITIAL_SEARCH_FILTER,
+  PERMISSION_LEVELS,
+  ROOM_COLOR_THEMES,
+  SAMPLE_ARCHIVE_DOCS,
+  SOUNDSCAPES,
+  ScreenAnchorId,
+  SearchFilterState,
+} from './types/bedroom';
+import { ambientAudio } from './utils/ambientAudio';
+import { AnimatePresence, motion } from 'motion/react';
+import { CARD_RIBBON_WIDTH } from './components/SpatialCardRibbon';
+import { TriWallRoomStage } from './components/TriWallRoomStage';
+import { PermissionOrb } from './components/PermissionOrb';
+import { AIChatModal, AIChatViewMode } from './components/AIChatModal';
+import { DocumentDetailModal } from './components/DocumentDetailModal';
+import { FolderBrowserModal } from './components/FolderBrowserModal';
+import { PartnerGalleryModal } from './components/PartnerGalleryModal';
+import { ProjectShuffleModal } from './components/ProjectShuffleModal';
+import { UserHierarchyModal } from './components/UserHierarchyModal';
+import { DocAutoGenModal, DocGenTab } from './components/DocAutoGenModal';
+import { ReportWriterModal } from './components/ReportWriterModal';
+import {
+  INITIAL_WORK_REPORTS,
+  ReportModalLaunchMode,
+  WorkReport,
+} from './data/reports';
+import { IntegratedSearchModal } from './components/IntegratedSearchModal';
+import { LoginScreen } from './components/LoginScreen';
+import {
+  AccountPopover,
+  ARCHIVED_DOC_HISTORY,
+  DocumentHistoryModal,
+  INITIAL_NOTIFICATIONS,
+  NotificationItem,
+  NotificationsPopover,
+  WorkspaceGuideModal,
+} from './components/TopBarPopovers';
+import { INITIAL_PARTNERS, PartnerItem } from './data/partners';
+import { INITIAL_PROJECTS, ProjectItem } from './data/projects';
+import {
+  INITIAL_USERS,
+  USER_AVATAR_URLS,
+  USER_RANKS,
+  UserItem,
+  UserRank,
+} from './data/users';
+import { SpinningUserOrb } from './components/SpinningUserOrb';
+import {
+  buildSlideArchiveDocuments,
+  INITIAL_SLIDES,
+  SlideItem,
+} from './data/slides';
+import {
+  applyDesignThemeToRoot,
+  BackgroundSelection,
+  DESIGN_BG_SELECTION_STORAGE_KEY,
+  DESIGN_CUSTOM_BG_STORAGE_KEY,
+  DESIGN_THEME_STORAGE_KEY,
+  getSpatialTheme,
+  resolveBackdropConfig,
+  SPATIAL_DESIGN_THEMES,
+} from './styles/designSystem';
+
+const SIDE_WALL_WIDTH = 560;
+
+const SCREEN_ANCHORS: Array<{
+  id: ScreenAnchorId;
+  label: string;
+  centerX: number;
+}> = [
+  { id: 'schedule', label: 'Schedule', centerX: 122 },
+  { id: 'climate', label: 'Night & Light', centerX: 407 },
+  { id: 'search', label: 'Search', centerX: 800 },
+  { id: 'docs', label: 'Docs', centerX: 1200 },
+  { id: 'board', label: 'Board', centerX: 1600 },
+  { id: 'partners', label: 'Partners', centerX: 2005 },
+  { id: 'projects', label: 'Projects', centerX: 2335 },
+  { id: 'users', label: 'Users', centerX: 2665 },
+  { id: 'docgen', label: 'Doc Gen', centerX: 3010 },
+  { id: 'reports', label: 'Reports', centerX: 3430 },
+];
+
+function clamp(v: number, min: number, max: number): number {
+  return Math.min(max, Math.max(min, v));
+}
+
+const SessionTimerPill: React.FC<{ isLoggedIn: boolean; hidden: boolean }> =
+  React.memo(({ isLoggedIn, hidden }) => {
+    const [sessionSeconds, setSessionSeconds] = useState<number>(38 * 60 + 1);
+    const [sessionExtended, setSessionExtended] = useState<boolean>(false);
+
+    useEffect(() => {
+      if (!isLoggedIn) return;
+      const timer = window.setInterval(() => {
+        if (!document.hidden) {
+          setSessionSeconds((prev) => (prev > 0 ? prev - 1 : 0));
+        }
+      }, 1000);
+      return () => window.clearInterval(timer);
+    }, [isLoggedIn]);
+
+    const handleExtendSession = useCallback(() => {
+      setSessionSeconds(60 * 60);
+      setSessionExtended(true);
+      window.setTimeout(() => setSessionExtended(false), 1400);
+    }, []);
+
+    return (
+      <button
+        type="button"
+        onClick={handleExtendSession}
+        aria-label="세션 남은 시간 (클릭 시 60분 연장)"
+        title="클릭하여 세션 시간 60분 연장"
+        className={`mr-glass-pill h-10 md:h-11 px-3 md:px-3.5 rounded-2xl items-center gap-1.5 text-xs md:text-[13px] font-semibold tabular-nums transition-all shrink-0 cursor-pointer hover:scale-[1.03] active:scale-95 ${
+          hidden ? 'hidden' : 'flex'
+        } ${
+          sessionExtended
+            ? 'ds-accent-badge'
+            : 'text-ds-ink/85 hover:text-ds-ink'
+        }`}
+      >
+        <Clock className="w-4 h-4 opacity-75 shrink-0" />
+        <span>
+          {String(Math.floor(sessionSeconds / 60)).padStart(2, '0')}:
+          {String(sessionSeconds % 60).padStart(2, '0')}
+        </span>
+      </button>
+    );
+  });
+
+export default function App() {
+  const [state, setState] = useState<BedroomState>(() => {
+    try {
+      const savedTheme = localStorage.getItem(DESIGN_THEME_STORAGE_KEY);
+      if (savedTheme && SPATIAL_DESIGN_THEMES.some((t) => t.id === savedTheme)) {
+        return { ...INITIAL_BEDROOM_STATE, themeId: savedTheme };
+      }
+    } catch {
+      // ignore storage errors
+    }
+    return INITIAL_BEDROOM_STATE;
+  });
+
+  const [bgSelection, setBgSelection] = useState<BackgroundSelection>(() => {
+    try {
+      const saved = localStorage.getItem(DESIGN_BG_SELECTION_STORAGE_KEY);
+      if (
+        saved === 'theme' ||
+        saved === 'custom' ||
+        (saved && SPATIAL_DESIGN_THEMES.some((t) => t.id === saved))
+      ) {
+        return saved as BackgroundSelection;
+      }
+    } catch {
+      // ignore storage errors
+    }
+    return 'theme';
+  });
+
+  const [customBgUrl, setCustomBgUrl] = useState<string | null>(() => {
+    try {
+      return localStorage.getItem(DESIGN_CUSTOM_BG_STORAGE_KEY);
+    } catch {
+      return null;
+    }
+  });
+  const customBgInputRef = useRef<HTMLInputElement>(null);
+
+  const activeDesignTheme = getSpatialTheme(state.themeId);
+  const backdropConfig = resolveBackdropConfig(
+    activeDesignTheme,
+    bgSelection,
+    customBgUrl
+  );
+
+  useEffect(() => {
+    applyDesignThemeToRoot(activeDesignTheme);
+    try {
+      localStorage.setItem(DESIGN_THEME_STORAGE_KEY, activeDesignTheme.id);
+    } catch {
+      // ignore storage errors
+    }
+  }, [activeDesignTheme]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(DESIGN_BG_SELECTION_STORAGE_KEY, bgSelection);
+    } catch {
+      // ignore storage errors
+    }
+  }, [bgSelection]);
+
+  const handleCustomBgUpload = useCallback(
+    (e: React.ChangeEvent<HTMLInputElement>) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        if (typeof reader.result === 'string') {
+          setCustomBgUrl(reader.result);
+          setBgSelection('custom');
+          try {
+            localStorage.setItem(DESIGN_CUSTOM_BG_STORAGE_KEY, reader.result);
+          } catch {
+            // large custom image stays active in session even if localStorage quota is exceeded
+          }
+        }
+      };
+      reader.readAsDataURL(file);
+      e.target.value = '';
+    },
+    []
+  );
+
+  const computeFrontWidth = (w: number, h: number) => {
+    if (w < 768) {
+      const mobileScale = Math.min(
+        1,
+        Math.max(0.62, Math.min((w - 18) / 476, (h - 196) / 435))
+      );
+      return Math.round(w / mobileScale);
+    }
+    return Math.round(Math.min(900, Math.max(460, w * 0.62)));
+  };
+
+  const [frontWidth, setFrontWidth] = useState<number>(() =>
+    typeof window !== 'undefined'
+      ? computeFrontWidth(window.innerWidth, window.innerHeight)
+      : 880
+  );
+
+  const [openPopover, setOpenPopover] = useState<
+    'color' | 'notifications' | 'account' | null
+  >(null);
+  const [isMobileTopBarOpen, setIsMobileTopBarOpen] = useState<boolean>(false);
+  const topHandleDragYRef = useRef<number | null>(null);
+  const [isTopSearchHovered, setIsTopSearchHovered] = useState<boolean>(false);
+  const [isTopSearchFocused, setIsTopSearchFocused] = useState<boolean>(false);
+  const [isMobileSearchOpen, setIsMobileSearchOpen] = useState<boolean>(false);
+  const topSearchInputRef = useRef<HTMLInputElement>(null);
+  const topSearchFormRef = useRef<HTMLFormElement>(null);
+  const [notifications, setNotifications] = useState<NotificationItem[]>(
+    INITIAL_NOTIFICATIONS
+  );
+  const [isDocHistoryOpen, setIsDocHistoryOpen] = useState<boolean>(false);
+  const [isGuideOpen, setIsGuideOpen] = useState<boolean>(false);
+  const [isIntegratedSearchOpen, setIsIntegratedSearchOpen] =
+    useState<boolean>(false);
+  const searchExpandTimerRef = useRef<number | null>(null);
+  const [searchFilter, setSearchFilter] = useState<SearchFilterState>(
+    INITIAL_SEARCH_FILTER
+  );
+
+  const [wallAngle, setWallAngle] = useState<number>(66);
+  const [autoFlow, setAutoFlow] = useState<boolean>(false);
+  const [reducedMotion, setReducedMotion] = useState<boolean>(false);
+  const [isChatOpen, setIsChatOpen] = useState<boolean>(false);
+  const [chatMode, setChatMode] = useState<AIChatViewMode>('mini');
+  const [orbPos, setOrbPos] = useState<{ x: number; y: number } | null>(null);
+  const [isDraggingOrb, setIsDraggingOrb] = useState<boolean>(false);
+  const orbSuppressClickRef = useRef<boolean>(false);
+  const orbDragSessionRef = useRef<{
+    pointerId: number;
+    startClientX: number;
+    startClientY: number;
+    startOrbX: number;
+    startOrbY: number;
+    moved: boolean;
+  } | null>(null);
+  const [documents, setDocuments] = useState<ArchiveDocument[]>(() => [
+    ...SAMPLE_ARCHIVE_DOCS,
+    ...buildSlideArchiveDocuments(INITIAL_SLIDES),
+  ]);
+  const [customFolders, setCustomFolders] = useState<CustomFolderNode[]>(
+    INITIAL_CUSTOM_FOLDERS
+  );
+  const [selectedDocument, setSelectedDocument] =
+    useState<ArchiveDocument | null>(null);
+  const [activeFolder, setActiveFolder] = useState<DocumentFolderKey | null>(
+    null
+  );
+  const [recentUploadName, setRecentUploadName] = useState<string | null>(null);
+  const [favoriteDocIds, setFavoriteDocIds] = useState<string[]>(['doc-1']);
+  const [boardState, setBoardState] =
+    useState<BoardWidgetState>(INITIAL_BOARD_STATE);
+  const [partners, setPartners] = useState<PartnerItem[]>(INITIAL_PARTNERS);
+  const [isPartnerGalleryOpen, setIsPartnerGalleryOpen] =
+    useState<boolean>(false);
+  const [projects, setProjects] = useState<ProjectItem[]>(INITIAL_PROJECTS);
+  const [isProjectShuffleOpen, setIsProjectShuffleOpen] =
+    useState<boolean>(false);
+  const [users, setUsers] = useState<UserItem[]>(INITIAL_USERS);
+  const [isUserHierarchyOpen, setIsUserHierarchyOpen] =
+    useState<boolean>(false);
+  const [slides, setSlides] = useState<SlideItem[]>(INITIAL_SLIDES);
+  const [selectedSlideIds, setSelectedSlideIds] = useState<string[]>([]);
+  const [isDocAutoGenOpen, setIsDocAutoGenOpen] = useState<boolean>(false);
+  const [docGenInitialTab, setDocGenInitialTab] = useState<DocGenTab>('search');
+  const [docGenInitialQuery, setDocGenInitialQuery] = useState<string>('');
+  const [reports, setReports] = useState<WorkReport[]>(() => {
+    try {
+      const saved = localStorage.getItem('dseeker_work_reports_v1');
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+      }
+    } catch {
+      // ignore storage errors
+    }
+    return INITIAL_WORK_REPORTS;
+  });
+  const [isReportWriterOpen, setIsReportWriterOpen] = useState<boolean>(false);
+  const [reportLaunchMode, setReportLaunchMode] =
+    useState<ReportModalLaunchMode>({ view: 'hub' });
+  const [isLoggedIn, setIsLoggedIn] = useState<boolean>(true);
+  const [viewport, setViewport] = useState<{ w: number; h: number }>(() =>
+    typeof window !== 'undefined'
+      ? { w: window.innerWidth, h: window.innerHeight }
+      : { w: 1280, h: 720 }
+  );
+
+  const tiltUpdaterRef = useRef<((nx: number) => void) | null>(null);
+  const wakeScrollLoopRef = useRef<() => void>(() => {});
+
+  const INITIAL_SCROLL_X = -180;
+  const [scrollX, setScrollX] = useState<number>(INITIAL_SCROLL_X);
+
+  const scrollXRef = useRef<number>(INITIAL_SCROLL_X);
+  const targetScrollXRef = useRef<number>(INITIAL_SCROLL_X);
+  const velXRef = useRef<number>(0);
+  const autoFlowRef = useRef<boolean>(false);
+  const autoDirectionRef = useRef<number>(-1);
+  const isDraggingRef = useRef<boolean>(false);
+  const dragStartXRef = useRef<number>(0);
+  const dragStartYRef = useRef<number>(0);
+  const dragStartScrollRef = useRef<number>(INITIAL_SCROLL_X);
+  const dragAxisRef = useRef<'none' | 'x' | 'y'>('none');
+  const dragInScrollAreaRef = useRef<boolean>(false);
+  const frontWidthRef = useRef<number>(frontWidth);
+  const viewportRef = useRef<{ w: number; h: number }>(viewport);
+  const isChatOpenRef = useRef<boolean>(false);
+  const isDocOpenRef = useRef<boolean>(false);
+  const keyScrollDirRef = useRef<-1 | 0 | 1>(0);
+  const keyHoldStartRef = useRef<number>(0);
+
+  useEffect(() => {
+    frontWidthRef.current = frontWidth;
+    wakeScrollLoopRef.current();
+  }, [frontWidth]);
+
+  useEffect(() => {
+    viewportRef.current = viewport;
+  }, [viewport]);
+
+  useEffect(() => {
+    autoFlowRef.current = autoFlow;
+    if (autoFlow) {
+      wakeScrollLoopRef.current();
+    }
+  }, [autoFlow]);
+
+  useEffect(() => {
+    isChatOpenRef.current = isChatOpen && chatMode === 'popup';
+  }, [isChatOpen, chatMode]);
+
+  useEffect(() => {
+    return () => {
+      if (searchExpandTimerRef.current !== null) {
+        window.clearTimeout(searchExpandTimerRef.current);
+      }
+    };
+  }, []);
+
+  useEffect(() => {
+    isDocOpenRef.current = Boolean(
+      !isLoggedIn ||
+        selectedDocument ||
+        activeFolder ||
+        isPartnerGalleryOpen ||
+        isProjectShuffleOpen ||
+        isUserHierarchyOpen ||
+        isDocAutoGenOpen ||
+        isReportWriterOpen ||
+        isIntegratedSearchOpen ||
+        isDocHistoryOpen ||
+        isGuideOpen
+    );
+  }, [
+    isLoggedIn,
+    selectedDocument,
+    activeFolder,
+    isPartnerGalleryOpen,
+    isProjectShuffleOpen,
+    isUserHierarchyOpen,
+    isDocAutoGenOpen,
+    isReportWriterOpen,
+    isIntegratedSearchOpen,
+    isDocHistoryOpen,
+    isGuideOpen,
+  ]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('dseeker_work_reports_v1', JSON.stringify(reports));
+    } catch {
+      // ignore storage errors
+    }
+  }, [reports]);
+
+  const handleLogout = useCallback(() => {
+    if (searchExpandTimerRef.current !== null) {
+      window.clearTimeout(searchExpandTimerRef.current);
+      searchExpandTimerRef.current = null;
+    }
+    setOpenPopover(null);
+    setIsMobileTopBarOpen(false);
+    setIsChatOpen(false);
+    setChatMode('mini');
+    setSelectedDocument(null);
+    setActiveFolder(null);
+    setIsPartnerGalleryOpen(false);
+    setIsProjectShuffleOpen(false);
+    setIsUserHierarchyOpen(false);
+    setIsDocAutoGenOpen(false);
+    setIsIntegratedSearchOpen(false);
+    setIsDocHistoryOpen(false);
+    setIsGuideOpen(false);
+    setAutoFlow(false);
+    autoFlowRef.current = false;
+    setIsLoggedIn(false);
+  }, []);
+
+  const getBounds = useCallback((fw: number) => {
+    if (viewportRef.current.w < 768) {
+      const maxScroll = Math.round(fw / 2 - 122);
+      const minScroll = Math.round(fw / 2 - 3010);
+      return { minScroll, maxScroll };
+    }
+    const maxScroll = 240;
+    const minScroll = -(CARD_RIBBON_WIDTH - fw + 240);
+    return { minScroll, maxScroll };
+  }, []);
+
+  useEffect(() => {
+    const syncViewport = () => {
+      const w = window.innerWidth;
+      const h = window.innerHeight;
+      viewportRef.current = { w, h };
+      const nextW = computeFrontWidth(w, h);
+      setFrontWidth(nextW);
+      setViewport((prev) => (prev.w === w && prev.h === h ? prev : { w, h }));
+    };
+
+    syncViewport();
+    window.addEventListener('resize', syncViewport);
+
+    const ro =
+      typeof ResizeObserver !== 'undefined'
+        ? new ResizeObserver(syncViewport)
+        : null;
+    ro?.observe(document.documentElement);
+
+    return () => {
+      window.removeEventListener('resize', syncViewport);
+      ro?.disconnect();
+    };
+  }, []);
+
+  useEffect(() => {
+    const mq = window.matchMedia('(prefers-reduced-motion: reduce)');
+    setReducedMotion(mq.matches);
+    const handler = (e: MediaQueryListEvent) => setReducedMotion(e.matches);
+    mq.addEventListener('change', handler);
+    return () => mq.removeEventListener('change', handler);
+  }, []);
+
+  // Demand-driven spring physics & optional Auto Flow (idles at 0fps / 0% CPU when settled)
+  useEffect(() => {
+    let rafId = 0;
+    let lastTime = performance.now();
+    let lastEmittedSnapped = Math.round(scrollXRef.current * 2);
+
+    const tick = (now: number) => {
+      if (document.hidden) {
+        rafId = 0;
+        return;
+      }
+
+      const dt = Math.min(0.05, (now - lastTime) / 1000);
+      lastTime = now;
+
+      const { minScroll, maxScroll } = getBounds(frontWidthRef.current);
+
+      const isKeyGliding =
+        keyScrollDirRef.current !== 0 &&
+        !isChatOpenRef.current &&
+        !isDocOpenRef.current &&
+        !isDraggingRef.current;
+
+      const isAutoFlowing =
+        autoFlowRef.current && !isDraggingRef.current && !reducedMotion;
+
+      if (isKeyGliding) {
+        if (now - keyHoldStartRef.current > 140) {
+          targetScrollXRef.current -= keyScrollDirRef.current * 980 * dt;
+        }
+      } else if (isAutoFlowing) {
+        targetScrollXRef.current += autoDirectionRef.current * 92 * dt;
+        if (targetScrollXRef.current <= minScroll + 20) {
+          targetScrollXRef.current = minScroll + 20;
+          autoDirectionRef.current = 1;
+        } else if (targetScrollXRef.current >= maxScroll - 20) {
+          targetScrollXRef.current = maxScroll - 20;
+          autoDirectionRef.current = -1;
+        }
+      }
+
+      const clampedTarget = clamp(targetScrollXRef.current, minScroll, maxScroll);
+      targetScrollXRef.current = clampedTarget;
+
+      const stiffness = isDraggingRef.current ? 190 : 48;
+      const damping = isDraggingRef.current ? 24 : 13.5;
+      const diff = clampedTarget - scrollXRef.current;
+      const accel = diff * stiffness - velXRef.current * damping;
+
+      velXRef.current += accel * dt;
+      scrollXRef.current += velXRef.current * dt;
+
+      const settled =
+        Math.abs(diff) < 0.08 && Math.abs(velXRef.current) < 0.08;
+      if (settled) {
+        scrollXRef.current = clampedTarget;
+        velXRef.current = 0;
+      }
+
+      const snapped = Math.round(scrollXRef.current * 2);
+      if (snapped !== lastEmittedSnapped) {
+        lastEmittedSnapped = snapped;
+        setScrollX(scrollXRef.current);
+      }
+
+      if (
+        !settled ||
+        isDraggingRef.current ||
+        isKeyGliding ||
+        isAutoFlowing
+      ) {
+        rafId = window.requestAnimationFrame(tick);
+      } else {
+        rafId = 0;
+      }
+    };
+
+    const wake = () => {
+      if (rafId !== 0 || document.hidden) return;
+      lastTime = performance.now();
+      rafId = window.requestAnimationFrame(tick);
+    };
+
+    wakeScrollLoopRef.current = wake;
+    wake();
+
+    const onVisibility = () => {
+      if (!document.hidden && (autoFlowRef.current || isDraggingRef.current)) {
+        wake();
+      }
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+
+    return () => {
+      document.removeEventListener('visibilitychange', onVisibility);
+      wakeScrollLoopRef.current = () => {};
+      if (rafId !== 0) window.cancelAnimationFrame(rafId);
+    };
+  }, [getBounds, reducedMotion]);
+
+  const glideToAnchor = useCallback(
+    (anchorId: ScreenAnchorId) => {
+      const anchor = SCREEN_ANCHORS.find((a) => a.id === anchorId);
+      if (!anchor) return;
+      const { minScroll, maxScroll } = getBounds(frontWidthRef.current);
+      const desired = frontWidthRef.current / 2 - anchor.centerX;
+      setAutoFlow(false);
+      autoFlowRef.current = false;
+      targetScrollXRef.current = clamp(desired, minScroll, maxScroll);
+      wakeScrollLoopRef.current();
+    },
+    [getBounds]
+  );
+
+  const stepScreen = useCallback(
+    (direction: -1 | 1) => {
+      const { minScroll, maxScroll } = getBounds(frontWidthRef.current);
+      setAutoFlow(false);
+      autoFlowRef.current = false;
+      const stepPx = 300;
+      targetScrollXRef.current = clamp(
+        targetScrollXRef.current - direction * stepPx,
+        minScroll,
+        maxScroll
+      );
+      wakeScrollLoopRef.current();
+    },
+    [getBounds]
+  );
+
+  const resetHeroCornerView = useCallback(() => {
+    setAutoFlow(false);
+    autoFlowRef.current = false;
+    targetScrollXRef.current = INITIAL_SCROLL_X;
+    wakeScrollLoopRef.current();
+  }, [INITIAL_SCROLL_X]);
+
+  useEffect(() => {
+    const onWheel = (e: WheelEvent) => {
+      if (isChatOpenRef.current || isDocOpenRef.current) return;
+      const target = e.target as HTMLElement | null;
+      if (target?.closest('[data-chat-mini]')) {
+        return;
+      }
+      if (
+        target?.closest('[data-scroll-area]') &&
+        Math.abs(e.deltaY) >= Math.abs(e.deltaX)
+      ) {
+        return;
+      }
+      const dominant =
+        Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
+      if (Math.abs(dominant) < 1) return;
+      e.preventDefault();
+      const { minScroll, maxScroll } = getBounds(frontWidthRef.current);
+      setAutoFlow(false);
+      autoFlowRef.current = false;
+      targetScrollXRef.current = clamp(
+        targetScrollXRef.current - dominant * 1.15,
+        minScroll,
+        maxScroll
+      );
+      wakeScrollLoopRef.current();
+    };
+
+    window.addEventListener('wheel', onWheel, { passive: false });
+    return () => window.removeEventListener('wheel', onWheel);
+  }, [getBounds]);
+
+  useEffect(() => {
+    const isEditableElement = (el: HTMLElement | null): boolean => {
+      if (!el) return false;
+      const tag = el.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return true;
+      if (el.isContentEditable) return true;
+      return Boolean(el.closest('[contenteditable="true"]'));
+    };
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
+      if (isChatOpenRef.current || isDocOpenRef.current) {
+        keyScrollDirRef.current = 0;
+        return;
+      }
+      const activeEl =
+        (e.target as HTMLElement | null) ??
+        (document.activeElement as HTMLElement | null);
+      if (isEditableElement(activeEl)) return;
+
+      e.preventDefault();
+      const dir: -1 | 1 = e.key === 'ArrowRight' ? 1 : -1;
+
+      if (!e.repeat || keyScrollDirRef.current !== dir) {
+        keyScrollDirRef.current = dir;
+        keyHoldStartRef.current = performance.now();
+        stepScreen(dir);
+      }
+    };
+
+    const onKeyUp = (e: KeyboardEvent) => {
+      if (e.key === 'ArrowRight' && keyScrollDirRef.current === 1) {
+        keyScrollDirRef.current = 0;
+      } else if (e.key === 'ArrowLeft' && keyScrollDirRef.current === -1) {
+        keyScrollDirRef.current = 0;
+      }
+    };
+
+    const onBlur = () => {
+      keyScrollDirRef.current = 0;
+    };
+
+    window.addEventListener('keydown', onKeyDown, true);
+    window.addEventListener('keyup', onKeyUp, true);
+    window.addEventListener('blur', onBlur);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown, true);
+      window.removeEventListener('keyup', onKeyUp, true);
+      window.removeEventListener('blur', onBlur);
+    };
+  }, [stepScreen]);
+
+  const handleStagePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (isChatOpenRef.current || isDocOpenRef.current) return;
+    const targetEl = e.target as HTMLElement;
+    if (
+      targetEl.closest(
+        'button, input, textarea, select, label, a, form, [data-ui-chrome]'
+      )
+    ) {
+      return;
+    }
+    isDraggingRef.current = true;
+    dragStartXRef.current = e.clientX;
+    dragStartYRef.current = e.clientY;
+    dragStartScrollRef.current = targetScrollXRef.current;
+    dragInScrollAreaRef.current = Boolean(targetEl.closest('[data-scroll-area]'));
+    dragAxisRef.current = e.pointerType === 'touch' ? 'none' : 'x';
+
+    if (e.pointerType !== 'touch') {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    }
+    setAutoFlow(false);
+    autoFlowRef.current = false;
+    wakeScrollLoopRef.current();
+  };
+
+  const handleStagePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (
+      !reducedMotion &&
+      !isDocOpenRef.current &&
+      !isChatOpenRef.current &&
+      e.pointerType !== 'touch' &&
+      viewportRef.current.w >= 768
+    ) {
+      const nx = (e.clientX / window.innerWidth - 0.5) * 2;
+      tiltUpdaterRef.current?.(nx);
+    }
+
+    if (!isDraggingRef.current) return;
+    const dx = e.clientX - dragStartXRef.current;
+    const dy = e.clientY - dragStartYRef.current;
+
+    if (dragAxisRef.current === 'none') {
+      if (Math.abs(dx) < 7 && Math.abs(dy) < 7) return;
+      if (dragInScrollAreaRef.current && Math.abs(dy) > Math.abs(dx)) {
+        dragAxisRef.current = 'y';
+        isDraggingRef.current = false;
+        return;
+      }
+      dragAxisRef.current = 'x';
+    }
+    if (dragAxisRef.current !== 'x') return;
+
+    const { w, h } = viewportRef.current;
+    const mobileScale =
+      w < 768
+        ? Math.min(1, Math.max(0.62, Math.min((w - 18) / 476, (h - 196) / 435)))
+        : 1;
+    const gain = w < 768 ? 1.15 / mobileScale : 1.25;
+    const { minScroll, maxScroll } = getBounds(frontWidthRef.current);
+    targetScrollXRef.current = clamp(
+      dragStartScrollRef.current + dx * gain,
+      minScroll,
+      maxScroll
+    );
+    wakeScrollLoopRef.current();
+  };
+
+  const handleStagePointerUp = () => {
+    isDraggingRef.current = false;
+    dragAxisRef.current = 'none';
+  };
+
+  const updateState = useCallback((patch: Partial<BedroomState>) => {
+    setState((prev) => ({ ...prev, ...patch }));
+  }, []);
+
+  const handleAddSchedule = useCallback(
+    (time: string, title: string, location: string) => {
+      setState((prev) => ({
+        ...prev,
+        schedules: [
+          ...prev.schedules,
+          { id: `sch-${Date.now()}`, time, title, location },
+        ],
+      }));
+    },
+    []
+  );
+
+  const handleCreateFolder = useCallback(
+    (parentId: string, name: string, colorIndex: number): CustomFolderNode => {
+      const next: CustomFolderNode = {
+        id: `cf-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+        name,
+        parentId,
+        colorIndex,
+      };
+      setCustomFolders((prev) => [...prev, next]);
+      return next;
+    },
+    []
+  );
+
+  const handleUploadFiles = useCallback(
+    (files: FileList, targetFolderId?: string) => {
+      const today = new Date();
+      const dateStr = `${today.getFullYear()}-${String(
+        today.getMonth() + 1
+      ).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
+
+      const formatBytes = (bytes: number): string => {
+        if (bytes >= 1024 * 1024) {
+          return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+        }
+        return `${Math.max(1, Math.round(bytes / 1024))} KB`;
+      };
+
+      const detectFormat = (name: string): DocumentFileFormat => {
+        const ext = name.split('.').pop()?.toLowerCase() ?? '';
+        if (ext === 'pptx' || ext === 'ppt') return 'PPTX';
+        if (ext === 'xlsx' || ext === 'xls' || ext === 'csv') return 'XLSX';
+        if (ext === 'hwp' || ext === 'hwpx') return 'HWP';
+        if (ext === 'docx' || ext === 'doc') return 'DOCX';
+        return 'PDF';
+      };
+
+      const created: ArchiveDocument[] = Array.from(files).map((file, idx) => {
+        const format = detectFormat(file.name);
+        const cleanTitle = file.name.replace(/\.[^.]+$/, '') || file.name;
+        const sizeLabel = formatBytes(file.size);
+        return {
+          id: `doc-up-${Date.now()}-${idx}`,
+          title: cleanTitle,
+          author: '사용자',
+          content: `빠른 업로드로 등록된 ${format} 문서 (${sizeLabel})`,
+          docType: '기타산출물',
+          date: dateStr,
+          minPermission: state.permissionLevel,
+          fileFormat: format,
+          fileSize: sizeLabel,
+          fileName: file.name,
+          summary: `빠른 업로드 위젯을 통해 등록된 파일「${file.name}」입니다. 현재 권한 등급(Lv.${state.permissionLevel}) 이상의 사용자에게 열람 및 AI 출처 검색이 허용됩니다.`,
+          project: 'ICT 스마트 공간 고도화 프로젝트',
+          department: 'ICT수행팀',
+          division: 'ICT사업본부',
+          docCode: `DOC-USR-${today.getFullYear()}-${String(
+            Math.floor(100 + Math.random() * 899)
+          )}`,
+          isUserUpload: true,
+          customFolderId: targetFolderId,
+          previewSections: [
+            {
+              heading: '1. 업로드 파일 기본 정보',
+              body: `파일명 ${file.name} (${sizeLabel})이 사용자 폴더에 안전하게 등록되었습니다.`,
+              table: {
+                headers: ['항목', '내용'],
+                rows: [
+                  ['원본 파일명', file.name],
+                  ['파일 형식', format],
+                  ['파일 크기', sizeLabel],
+                  ['등록 일자', dateStr],
+                  ['열람 권한', `Lv.${state.permissionLevel} 이상`],
+                ],
+              },
+            },
+          ],
+        };
+      });
+
+      if (created.length === 0) return;
+      setDocuments((prev) => [...created, ...prev]);
+      const newNotifications: NotificationItem[] = created.map((doc) => ({
+        id: `noti-${doc.id}`,
+        type: 'upload',
+        title: '새 문서 등록',
+        fileName: doc.fileName,
+        actor: '안현정',
+        date: dateStr,
+        unread: true,
+      }));
+      setNotifications((prev) => [...newNotifications, ...prev]);
+      const label =
+        created.length === 1
+          ? `${created[0].title} 등록됨`
+          : `${created.length}개 파일 등록됨`;
+      setRecentUploadName(label);
+      window.setTimeout(() => {
+        setRecentUploadName((curr) => (curr === label ? null : curr));
+      }, 3600);
+    },
+    [state.permissionLevel]
+  );
+
+  const handleUpdateBoard = useCallback((patch: Partial<BoardWidgetState>) => {
+    setBoardState((prev) => ({ ...prev, ...patch }));
+  }, []);
+
+  const handleAddBoardPost = useCallback(
+    (category: BoardCategory, title: string, content: string) => {
+      const now = new Date();
+      const mm = String(now.getMonth() + 1).padStart(2, '0');
+      const dd = String(now.getDate()).padStart(2, '0');
+      const newPost: BoardPost = {
+        id: `post-${Date.now()}`,
+        category,
+        title,
+        content,
+        author: '나',
+        date: `${mm}-${dd}`,
+        views: 1,
+        pinned: category === '공지',
+        bookmarked: false,
+        comments: [],
+      };
+      setBoardState((prev) => ({
+        ...prev,
+        posts: [newPost, ...prev.posts],
+        isComposing: false,
+        draftTitle: '',
+        draftContent: '',
+        selectedPostId: null,
+      }));
+    },
+    []
+  );
+
+  const handleToggleBoardBookmark = useCallback((postId: string) => {
+    setBoardState((prev) => ({
+      ...prev,
+      posts: prev.posts.map((p) =>
+        p.id === postId ? { ...p, bookmarked: !p.bookmarked } : p
+      ),
+    }));
+  }, []);
+
+  const handleOpenBoardPost = useCallback((postId: string) => {
+    setBoardState((prev) => ({
+      ...prev,
+      selectedPostId: postId,
+      isComposing: false,
+      draftComment: '',
+      posts: prev.posts.map((p) =>
+        p.id === postId ? { ...p, views: p.views + 1 } : p
+      ),
+    }));
+  }, []);
+
+  const handleAddBoardComment = useCallback((postId: string, text: string) => {
+    const now = new Date();
+    const mm = String(now.getMonth() + 1).padStart(2, '0');
+    const dd = String(now.getDate()).padStart(2, '0');
+    setBoardState((prev) => ({
+      ...prev,
+      draftComment: '',
+      myCommentCount: prev.myCommentCount + 1,
+      posts: prev.posts.map((p) =>
+        p.id === postId
+          ? {
+              ...p,
+              comments: [
+                ...p.comments,
+                {
+                  id: `cm-${Date.now()}`,
+                  author: '나',
+                  date: `${mm}-${dd}`,
+                  text,
+                },
+              ],
+            }
+          : p
+      ),
+    }));
+  }, []);
+
+  useEffect(() => {
+    if (state.isPlaying && !state.isMuted && state.volume > 0) {
+      ambientAudio.start(state.trackId, state.volume);
+    } else {
+      ambientAudio.stop();
+    }
+  }, [state.isPlaying, state.isMuted, state.trackId]);
+
+  useEffect(() => {
+    if (!state.isMuted) {
+      ambientAudio.setVolume(state.volume);
+    }
+  }, [state.volume, state.isMuted]);
+
+  useEffect(() => {
+    return () => ambientAudio.stop();
+  }, []);
+
+  useEffect(() => {
+    if (!state.isPlaying) return;
+    const track =
+      SOUNDSCAPES.find((t) => t.id === state.trackId) ?? SOUNDSCAPES[0];
+    const interval = window.setInterval(() => {
+      setState((prev) => {
+        if (!prev.isPlaying) return prev;
+        const nextSec = prev.elapsedSec + 1;
+        return {
+          ...prev,
+          elapsedSec: nextSec >= track.durationSec ? 0 : nextSec,
+        };
+      });
+    }, 1000);
+    return () => window.clearInterval(interval);
+  }, [state.isPlaying, state.trackId]);
+
+  const frontCenterInRibbon = frontWidth / 2 - scrollX;
+  let activeAnchorId: ScreenAnchorId = 'climate';
+  let minDist = Infinity;
+  for (const anchor of SCREEN_ANCHORS) {
+    const d = Math.abs(anchor.centerX - frontCenterInRibbon);
+    if (d < minDist) {
+      minDist = d;
+      activeAnchorId = anchor.id;
+    }
+  }
+
+  const isMobileViewport = viewport.w < 768;
+  const isMobileSearchActive = isMobileViewport && isMobileSearchOpen;
+  const isTopSearchExpanded = isMobileViewport
+    ? isMobileSearchOpen
+    : isTopSearchHovered || isTopSearchFocused;
+
+  useEffect(() => {
+    if (!isMobileViewport) {
+      setIsMobileSearchOpen(false);
+      return;
+    }
+    if (!isMobileSearchOpen) return;
+    const handlePointerDownOutside = (e: PointerEvent) => {
+      const formEl = topSearchFormRef.current;
+      if (formEl && !formEl.contains(e.target as Node)) {
+        setIsMobileSearchOpen(false);
+        setIsTopSearchFocused(false);
+        topSearchInputRef.current?.blur();
+      }
+    };
+    document.addEventListener('pointerdown', handlePointerDownOutside, true);
+    return () => {
+      document.removeEventListener(
+        'pointerdown',
+        handlePointerDownOutside,
+        true
+      );
+    };
+  }, [isMobileViewport, isMobileSearchOpen]);
+
+  const openIntegratedSearchModal = useCallback(() => {
+    if (searchExpandTimerRef.current !== null) {
+      window.clearTimeout(searchExpandTimerRef.current);
+      searchExpandTimerRef.current = null;
+    }
+    setOpenPopover(null);
+    setIsMobileSearchOpen(false);
+    setActiveFolder(null);
+    setSelectedDocument(null);
+    setIsPartnerGalleryOpen(false);
+    setIsProjectShuffleOpen(false);
+    setIsUserHierarchyOpen(false);
+    setIsDocAutoGenOpen(false);
+    setIsChatOpen(false);
+    setIsDocHistoryOpen(false);
+    setIsGuideOpen(false);
+    setIsMobileTopBarOpen(false);
+    setAutoFlow(false);
+    autoFlowRef.current = false;
+    setIsIntegratedSearchOpen(true);
+  }, []);
+
+  const handleTopSearchSubmit = useCallback(
+    (e?: React.FormEvent) => {
+      e?.preventDefault();
+      if (searchExpandTimerRef.current !== null) {
+        window.clearTimeout(searchExpandTimerRef.current);
+        searchExpandTimerRef.current = null;
+      }
+      setSearchFilter((prev) => ({
+        ...prev,
+        filterOpen: false,
+        appliedCount: prev.appliedCount + 1,
+      }));
+      setOpenPopover(null);
+      setIsMobileSearchOpen(false);
+      setActiveFolder(null);
+      setSelectedDocument(null);
+      setIsPartnerGalleryOpen(false);
+      setIsProjectShuffleOpen(false);
+      setIsUserHierarchyOpen(false);
+      setIsDocAutoGenOpen(false);
+      setIsChatOpen(false);
+      setIsDocHistoryOpen(false);
+      setIsGuideOpen(false);
+      setIsMobileTopBarOpen(false);
+      glideToAnchor('search');
+      topSearchInputRef.current?.blur();
+
+      const searchAnchor = SCREEN_ANCHORS.find((a) => a.id === 'search');
+      const currentCenter = frontWidthRef.current / 2 - scrollXRef.current;
+      const alreadyCentered = searchAnchor
+        ? Math.abs(currentCenter - searchAnchor.centerX) < 40
+        : false;
+      const delayMs = reducedMotion || alreadyCentered ? 140 : 440;
+
+      searchExpandTimerRef.current = window.setTimeout(() => {
+        searchExpandTimerRef.current = null;
+        setIsIntegratedSearchOpen(true);
+      }, delayMs);
+    },
+    [glideToAnchor, reducedMotion]
+  );
+
+  const activePermission =
+    PERMISSION_LEVELS.find((p) => p.level === state.permissionLevel) ??
+    PERMISSION_LEVELS[4];
+
+  const responsiveSideWidth = viewport.w < 1024 ? 380 : SIDE_WALL_WIDTH;
+
+  const hasOtherModalOpen = Boolean(
+    selectedDocument ||
+      activeFolder ||
+      isPartnerGalleryOpen ||
+      isProjectShuffleOpen ||
+      isUserHierarchyOpen ||
+      isDocAutoGenOpen ||
+      isReportWriterOpen ||
+      isIntegratedSearchOpen
+  );
+  const hasActiveModal = Boolean(
+    hasOtherModalOpen || (isChatOpen && chatMode === 'popup')
+  );
+  const isTopBarCollapsed = isMobileViewport && hasActiveModal && isLoggedIn;
+  const showMobileTopOverlay =
+    isTopBarCollapsed &&
+    (isMobileTopBarOpen || openPopover !== null || isMobileSearchOpen);
+
+  useEffect(() => {
+    setIsMobileTopBarOpen(false);
+    setIsMobileSearchOpen(false);
+  }, [hasActiveModal, isMobileViewport]);
+
+  const closeMobileTopOverlay = useCallback(() => {
+    setIsMobileTopBarOpen(false);
+    setIsMobileSearchOpen(false);
+    setOpenPopover(null);
+  }, []);
+
+  // Floating AI Agent Orb default top-right coordinates & clamping bounds
+  const clampOrbPos = useCallback(
+    (x: number, y: number, vw: number, vh: number) => ({
+      x: clamp(x, -24, Math.max(-24, vw - 108)),
+      y: clamp(y, -18, Math.max(-18, vh - 100)),
+    }),
+    []
+  );
+
+  const defaultChatOrbPos = {
+    x: Math.max(8, viewport.w - (isMobileViewport ? 98 : 118)),
+    y: isMobileViewport ? -16 : -12,
+  };
+
+  const activeChatOrbPos = orbPos
+    ? clampOrbPos(orbPos.x, orbPos.y, viewport.w, viewport.h)
+    : defaultChatOrbPos;
+
+  const activeOrbAnchorCenter = {
+    x: activeChatOrbPos.x + 66,
+    y: activeChatOrbPos.y + 58,
+  };
+
+  // Reset custom dragged position when chat is closed
+  useEffect(() => {
+    if (!isChatOpen) {
+      setOrbPos(null);
+      setIsDraggingOrb(false);
+      orbDragSessionRef.current = null;
+    }
+  }, [isChatOpen]);
+
+  // Smooth window-level dragging for both the AI agent orb and the linked mini chat header
+  const handleStartOrbDrag = useCallback(
+    (e: React.PointerEvent) => {
+      if (!isChatOpen || e.button !== 0) return;
+      e.stopPropagation();
+
+      const startX = activeChatOrbPos.x;
+      const startY = activeChatOrbPos.y;
+      orbSuppressClickRef.current = false;
+      orbDragSessionRef.current = {
+        pointerId: e.pointerId,
+        startClientX: e.clientX,
+        startClientY: e.clientY,
+        startOrbX: startX,
+        startOrbY: startY,
+        moved: false,
+      };
+
+      const onPointerMove = (ev: PointerEvent) => {
+        const session = orbDragSessionRef.current;
+        if (!session || ev.pointerId !== session.pointerId) return;
+        const dx = ev.clientX - session.startClientX;
+        const dy = ev.clientY - session.startClientY;
+        if (!session.moved && Math.hypot(dx, dy) >= 5) {
+          session.moved = true;
+          orbSuppressClickRef.current = true;
+          setIsDraggingOrb(true);
+        }
+        if (session.moved) {
+          const { w, h } = viewportRef.current;
+          setOrbPos(
+            clampOrbPos(session.startOrbX + dx, session.startOrbY + dy, w, h)
+          );
+        }
+      };
+
+      const endDrag = (ev: PointerEvent) => {
+        const session = orbDragSessionRef.current;
+        if (!session || ev.pointerId !== session.pointerId) return;
+        window.removeEventListener('pointermove', onPointerMove);
+        window.removeEventListener('pointerup', endDrag);
+        window.removeEventListener('pointercancel', endDrag);
+        orbDragSessionRef.current = null;
+        setIsDraggingOrb(false);
+        if (session.moved) {
+          // Clear click suppression right after the synthetic click event cycle finishes
+          window.setTimeout(() => {
+            orbSuppressClickRef.current = false;
+          }, 0);
+        }
+      };
+
+      window.addEventListener('pointermove', onPointerMove);
+      window.addEventListener('pointerup', endDrag);
+      window.addEventListener('pointercancel', endDrag);
+    },
+    [isChatOpen, activeChatOrbPos.x, activeChatOrbPos.y, clampOrbPos]
+  );
+
+  return (
+    <div
+      className="relative w-screen h-[100dvh] overflow-hidden cursor-grab active:cursor-grabbing touch-pan-y"
+      onPointerDown={handleStagePointerDown}
+      onPointerMove={handleStagePointerMove}
+      onPointerUp={handleStagePointerUp}
+      onPointerCancel={handleStagePointerUp}
+      onPointerLeave={() => {
+        isDraggingRef.current = false;
+        dragAxisRef.current = 'none';
+        tiltUpdaterRef.current?.(0);
+      }}
+    >
+      {/* Hidden file input for independent custom background upload */}
+      <input
+        ref={customBgInputRef}
+        type="file"
+        accept="image/*"
+        onChange={handleCustomBgUpload}
+        className="hidden"
+      />
+
+      {/* 3D Tri-Wall Architectural Stage + Synchronized Corner-Folding UI Ribbon */}
+      <TriWallRoomStage
+        state={state}
+        backdropSrc={backdropConfig.src}
+        backdropTransformLoggedIn={backdropConfig.transformLoggedIn}
+        backdropTransformLoggedOut={backdropConfig.transformLoggedOut}
+        searchFilter={searchFilter}
+        onUpdateSearchFilter={(patch) =>
+          setSearchFilter((prev) => ({ ...prev, ...patch }))
+        }
+        onResetSearchFilter={() =>
+          setSearchFilter((prev) => ({
+            ...INITIAL_SEARCH_FILTER,
+            filterOpen: prev.filterOpen,
+          }))
+        }
+        onOpenIntegratedSearch={openIntegratedSearchModal}
+        onJumpToAnchor={glideToAnchor}
+        scrollX={scrollX}
+        frontWidth={frontWidth}
+        sideWidth={responsiveSideWidth}
+        viewportW={viewport.w}
+        viewportH={viewport.h}
+        wallAngle={wallAngle}
+        tiltUpdaterRef={tiltUpdaterRef}
+        onUpdate={updateState}
+        onAddSchedule={handleAddSchedule}
+        onOpenSettings={() =>
+          setOpenPopover((prev) => (prev === 'account' ? null : 'account'))
+        }
+        isReceded={Boolean(
+          !isLoggedIn ||
+            selectedDocument ||
+            activeFolder ||
+            isPartnerGalleryOpen ||
+            isProjectShuffleOpen ||
+            isUserHierarchyOpen ||
+            isDocAutoGenOpen ||
+            isReportWriterOpen ||
+            isIntegratedSearchOpen
+        )}
+        isLoggedIn={isLoggedIn}
+        documents={documents}
+        favoriteDocIds={favoriteDocIds}
+        onSelectDocument={(doc) => {
+          setOpenPopover(null);
+          setActiveFolder(null);
+          setIsPartnerGalleryOpen(false);
+          setIsProjectShuffleOpen(false);
+          setIsUserHierarchyOpen(false);
+          setIsDocAutoGenOpen(false);
+          setIsReportWriterOpen(false);
+          setAutoFlow(false);
+          autoFlowRef.current = false;
+          setSelectedDocument(doc);
+        }}
+        onUploadFiles={handleUploadFiles}
+        onOpenFolder={(folder) => {
+          setOpenPopover(null);
+          setIsPartnerGalleryOpen(false);
+          setIsProjectShuffleOpen(false);
+          setIsUserHierarchyOpen(false);
+          setIsDocAutoGenOpen(false);
+          setIsReportWriterOpen(false);
+          setAutoFlow(false);
+          autoFlowRef.current = false;
+          setActiveFolder(folder);
+        }}
+        recentUploadName={recentUploadName}
+        boardState={boardState}
+        onUpdateBoard={handleUpdateBoard}
+        onAddBoardPost={handleAddBoardPost}
+        onToggleBoardBookmark={handleToggleBoardBookmark}
+        onOpenBoardPost={handleOpenBoardPost}
+        onAddBoardComment={handleAddBoardComment}
+        partners={partners}
+        onOpenPartnerGallery={() => {
+          setOpenPopover(null);
+          setActiveFolder(null);
+          setSelectedDocument(null);
+          setIsProjectShuffleOpen(false);
+          setIsUserHierarchyOpen(false);
+          setIsDocAutoGenOpen(false);
+          setIsReportWriterOpen(false);
+          setAutoFlow(false);
+          autoFlowRef.current = false;
+          setIsPartnerGalleryOpen(true);
+        }}
+        projects={projects}
+        onOpenProjectShuffle={() => {
+          setOpenPopover(null);
+          setActiveFolder(null);
+          setSelectedDocument(null);
+          setIsPartnerGalleryOpen(false);
+          setIsUserHierarchyOpen(false);
+          setIsDocAutoGenOpen(false);
+          setIsReportWriterOpen(false);
+          setAutoFlow(false);
+          autoFlowRef.current = false;
+          setIsProjectShuffleOpen(true);
+        }}
+        users={users}
+        onOpenUserHierarchy={() => {
+          setOpenPopover(null);
+          setActiveFolder(null);
+          setSelectedDocument(null);
+          setIsPartnerGalleryOpen(false);
+          setIsProjectShuffleOpen(false);
+          setIsDocAutoGenOpen(false);
+          setIsReportWriterOpen(false);
+          setAutoFlow(false);
+          autoFlowRef.current = false;
+          setIsUserHierarchyOpen(true);
+        }}
+        slides={slides}
+        selectedSlideIds={selectedSlideIds}
+        onOpenDocAutoGen={(tab, initialQuery) => {
+          setOpenPopover(null);
+          setActiveFolder(null);
+          setSelectedDocument(null);
+          setIsPartnerGalleryOpen(false);
+          setIsProjectShuffleOpen(false);
+          setIsUserHierarchyOpen(false);
+          setIsReportWriterOpen(false);
+          setAutoFlow(false);
+          autoFlowRef.current = false;
+          setDocGenInitialTab(tab);
+          setDocGenInitialQuery(initialQuery ?? '');
+          setIsDocAutoGenOpen(true);
+        }}
+        reports={reports}
+        onOpenReportWriter={(mode) => {
+          setOpenPopover(null);
+          setActiveFolder(null);
+          setSelectedDocument(null);
+          setIsPartnerGalleryOpen(false);
+          setIsProjectShuffleOpen(false);
+          setIsUserHierarchyOpen(false);
+          setIsDocAutoGenOpen(false);
+          setAutoFlow(false);
+          autoFlowRef.current = false;
+          setReportLaunchMode(mode);
+          setIsReportWriterOpen(true);
+        }}
+      />
+
+      {/* ==================== MOBILE MODAL TOP PULL-DOWN GRABBER LINE ==================== */}
+      <AnimatePresence>
+        {isTopBarCollapsed &&
+          !showMobileTopOverlay &&
+          !isDocAutoGenOpen &&
+          !isReportWriterOpen &&
+          !isPartnerGalleryOpen &&
+          !isProjectShuffleOpen &&
+          !isUserHierarchyOpen && (
+          <motion.button
+            key="mobile-top-grabber"
+            type="button"
+            data-ui-chrome
+            initial={{ opacity: 0, y: -8 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -8 }}
+            transition={{ duration: 0.22 }}
+            aria-label="상단 제어 메뉴 열기"
+            onClick={() => setIsMobileTopBarOpen(true)}
+            onTouchStart={(e) => {
+              if (e.touches.length === 1) {
+                topHandleDragYRef.current = e.touches[0].clientY;
+              }
+            }}
+            onTouchMove={(e) => {
+              if (topHandleDragYRef.current === null || e.touches.length !== 1) return;
+              if (e.touches[0].clientY - topHandleDragYRef.current >= 14) {
+                topHandleDragYRef.current = null;
+                setIsMobileTopBarOpen(true);
+              }
+            }}
+            onTouchEnd={() => {
+              topHandleDragYRef.current = null;
+            }}
+            className="fixed top-0 left-1/2 -translate-x-1/2 z-[55] w-40 h-7 flex items-start justify-center pt-2 cursor-pointer focus:outline-none touch-none"
+          >
+            <span className="w-14 h-[4px] rounded-full bg-white/45 shadow-sm transition-all active:w-16 active:bg-white/75" />
+          </motion.button>
+        )}
+      </AnimatePresence>
+
+      {/* ==================== MOBILE OVERLAY DIM BACKDROP ==================== */}
+      <AnimatePresence>
+        {showMobileTopOverlay && (
+          <motion.div
+            key="mobile-top-overlay-backdrop"
+            data-ui-chrome
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.2 }}
+            onClick={closeMobileTopOverlay}
+            className="fixed inset-0 z-[48] ds-modal-scrim"
+          />
+        )}
+      </AnimatePresence>
+
+      {/* ==================== TOP-CENTER FLOATING SPATIAL BAR ==================== */}
+      <header
+        data-ui-chrome
+        onTouchStart={(e) => {
+          if (showMobileTopOverlay && e.touches.length === 1) {
+            topHandleDragYRef.current = e.touches[0].clientY;
+          }
+        }}
+        onTouchMove={(e) => {
+          if (
+            showMobileTopOverlay &&
+            topHandleDragYRef.current !== null &&
+            e.touches.length === 1 &&
+            topHandleDragYRef.current - e.touches[0].clientY >= 24
+          ) {
+            topHandleDragYRef.current = null;
+            closeMobileTopOverlay();
+          }
+        }}
+        onTouchEnd={() => {
+          topHandleDragYRef.current = null;
+        }}
+        className={`fixed top-3 sm:top-5 left-1/2 -translate-x-1/2 z-50 flex flex-col items-center gap-2.5 sm:gap-3 transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+          isDocAutoGenOpen ||
+          isReportWriterOpen ||
+          isIntegratedSearchOpen ||
+          isPartnerGalleryOpen ||
+          isProjectShuffleOpen ||
+          isUserHierarchyOpen ||
+          (isTopBarCollapsed && !showMobileTopOverlay)
+            ? '-translate-y-24 opacity-0 pointer-events-none'
+            : 'translate-y-0 opacity-100 pointer-events-auto'
+        }`}
+      >
+          <div
+            className={`flex flex-col items-center ${
+              showMobileTopOverlay
+                ? 'mr-glass-card rounded-2xl px-3 pt-2.5 pb-1.5 shadow-2xl border-ds-ink/20'
+                : ''
+            }`}
+          >
+            <div className="flex flex-nowrap items-center justify-center gap-2 max-w-[96vw]">
+              {/* Session Countdown Timer Pill (isolated component so 1s ticks never re-render the 3-wall stage) */}
+              <SessionTimerPill
+                isLoggedIn={isLoggedIn}
+                hidden={isMobileSearchActive}
+              />
+
+              {/* Inline Document Search Bar (Desktop: hover/focus expand; Mobile: tap expands to full single row & outside-click closes) */}
+              <form
+                ref={topSearchFormRef}
+                onSubmit={handleTopSearchSubmit}
+                onMouseEnter={() => {
+                  if (!isMobileViewport) setIsTopSearchHovered(true);
+                }}
+                onMouseLeave={() => {
+                  if (!isMobileViewport) setIsTopSearchHovered(false);
+                }}
+                onClick={() => {
+                  if (isMobileViewport && !isMobileSearchOpen) {
+                    setOpenPopover(null);
+                    setIsMobileSearchOpen(true);
+                  }
+                  topSearchInputRef.current?.focus();
+                }}
+                className={`mr-glass-pill h-10 md:h-11 rounded-2xl flex items-center overflow-hidden shrink-0 transition-[width,box-shadow] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] cursor-text ${
+                  isMobileSearchActive
+                    ? 'w-[min(340px,90vw)] ring-2 ring-ds-accent/75'
+                    : isTopSearchExpanded
+                      ? `w-[272px] ${
+                          isTopSearchFocused ? 'ring-2 ring-ds-accent/75' : ''
+                        }`
+                      : 'w-10 md:w-11'
+                }`}
+              >
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    if (isMobileViewport) {
+                      if (!isMobileSearchOpen) {
+                        setOpenPopover(null);
+                        setIsMobileSearchOpen(true);
+                        topSearchInputRef.current?.focus();
+                      } else if (searchFilter.query.trim()) {
+                        handleTopSearchSubmit();
+                      } else {
+                        topSearchInputRef.current?.focus();
+                      }
+                      return;
+                    }
+                    if (isTopSearchExpanded && searchFilter.query.trim()) {
+                      handleTopSearchSubmit();
+                    } else {
+                      topSearchInputRef.current?.focus();
+                    }
+                  }}
+                  aria-label="자료 검색"
+                  title="자료 검색 (Enter로 검색 위젯 이동)"
+                  className="w-10 md:w-11 h-full flex items-center justify-center text-ds-ink/90 hover:text-ds-ink shrink-0 cursor-pointer"
+                >
+                  <Search className="w-[18px] h-[18px] md:w-5 md:h-5" />
+                </button>
+                <input
+                  ref={topSearchInputRef}
+                  type="text"
+                  value={searchFilter.query}
+                  onFocus={() => {
+                    setIsTopSearchFocused(true);
+                    setOpenPopover(null);
+                  }}
+                  onBlur={() => setIsTopSearchFocused(false)}
+                  onChange={(e) =>
+                    setSearchFilter((prev) => ({
+                      ...prev,
+                      query: e.target.value,
+                    }))
+                  }
+                  onKeyDown={(e) => {
+                    if (e.key === 'Escape') {
+                      setIsMobileSearchOpen(false);
+                      e.currentTarget.blur();
+                    }
+                  }}
+                  placeholder={
+                    searchFilter.scope === 'title'
+                      ? '제목으로 자료 검색...'
+                      : searchFilter.scope === 'author'
+                        ? '게시자 이름으로 검색...'
+                        : '자료 검색 후 Enter...'
+                  }
+                  aria-label="상단 빠른 자료 검색"
+                  className={`min-w-0 bg-transparent text-sm md:text-[13px] text-ds-ink placeholder:text-ds-ink/45 focus:outline-none transition-opacity duration-200 ${
+                    isTopSearchExpanded
+                      ? 'flex-1 opacity-100 pr-2'
+                      : 'w-0 opacity-0 pointer-events-none'
+                  }`}
+                />
+                {isTopSearchExpanded && searchFilter.query && (
+                  <button
+                    type="button"
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setSearchFilter((prev) => ({ ...prev, query: '' }));
+                      topSearchInputRef.current?.focus();
+                    }}
+                    aria-label="검색어 지우기"
+                    className="w-6 h-6 mr-2 rounded-full flex items-center justify-center text-ds-ink/55 hover:text-ds-ink hover:bg-ds-ink/10 shrink-0 cursor-pointer transition-colors"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                )}
+              </form>
+
+              {/* Spatial Theme, Background & Framing Studio Switcher Button (Desktop only; moved into Account Popover on mobile) */}
+              <button
+                type="button"
+                onClick={() =>
+                  setOpenPopover((prev) => (prev === 'color' ? null : 'color'))
+                }
+                aria-label="공간 스타일, 배경 및 화면 설정"
+                title="공간 스타일 · 배경 · 화면 설정"
+                className={`hidden md:block w-11 h-11 rounded-full p-[3px] bg-white/90 shadow-lg shrink-0 transition-transform hover:scale-105 cursor-pointer ${
+                  openPopover === 'color'
+                    ? 'ring-2 ring-ds-accent ring-offset-2 ring-offset-ds-base'
+                    : ''
+                }`}
+              >
+                <span className="block w-full h-full rounded-full color-wheel-orb" />
+              </button>
+
+              {/* Notification Bell Button */}
+              <button
+                type="button"
+                onClick={() =>
+                  setOpenPopover((prev) =>
+                    prev === 'notifications' ? null : 'notifications'
+                  )
+                }
+                aria-label="알림"
+                title="알림"
+                className={`mr-glass-pill relative w-10 h-10 md:w-11 md:h-11 rounded-2xl items-center justify-center shrink-0 transition-all cursor-pointer ${
+                  isMobileSearchActive ? 'hidden' : 'flex'
+                } ${
+                  openPopover === 'notifications'
+                    ? 'ds-btn-solid'
+                    : 'text-ds-ink/90 hover:text-ds-ink hover:scale-105'
+                }`}
+              >
+                <Bell className="w-[18px] h-[18px] md:w-5 md:h-5" />
+                {notifications.some((n) => n.unread) && (
+                  <span
+                    aria-hidden="true"
+                    className="absolute top-2 right-2 w-2 h-2 rounded-full bg-ds-accent ring-2 ring-ds-base"
+                  />
+                )}
+              </button>
+
+              {/* My Account Profile Trigger (Portrait-in-Rank-Orb + Name + Department/Rank) */}
+              {(() => {
+                const activeUserRank: UserRank =
+                  USER_RANKS.find(
+                    (r) => r.permissionLevel === state.permissionLevel
+                  )?.rank ?? '책임';
+                return (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setOpenPopover((prev) =>
+                        prev === 'account' ? null : 'account'
+                      )
+                    }
+                    aria-label="내 계정 및 권한 설정"
+                    title="내 계정"
+                    className={`mr-glass-pill w-10 h-10 p-1 rounded-full justify-center md:w-auto md:h-11 md:pl-2 md:pr-3 md:rounded-2xl items-center md:gap-2.5 shrink-0 transition-all cursor-pointer ${
+                      isMobileSearchActive ? 'hidden' : 'flex'
+                    } ${
+                      openPopover === 'account'
+                        ? 'ring-2 ring-ds-accent/75'
+                        : 'hover:scale-[1.02]'
+                    }`}
+                  >
+                    <span className="shrink-0 flex items-center justify-center">
+                      <SpinningUserOrb
+                        rank={activeUserRank}
+                        size={32}
+                        avatarUrl={USER_AVATAR_URLS[0]}
+                        userName="안현정"
+                        showFloorGlow={false}
+                        spinDurationSec={6.2}
+                      />
+                    </span>
+                    <span className="hidden md:flex flex-col text-left leading-tight">
+                      <span className="text-[13px] font-semibold text-ds-ink whitespace-nowrap">
+                        안현정
+                      </span>
+                      <span className="text-[10px] text-ds-ink/60 whitespace-nowrap">
+                        AX 연구소 · 연구원
+                      </span>
+                    </span>
+                    <ChevronDown
+                      className={`hidden md:block w-3.5 h-3.5 text-ds-ink/60 transition-transform duration-200 shrink-0 ${
+                        openPopover === 'account' ? 'rotate-180' : ''
+                      }`}
+                    />
+                  </button>
+                );
+              })()}
+            </div>
+
+            {/* Bottom Tuck-Up Grabber inside Mobile Overlay */}
+            {showMobileTopOverlay && (
+              <button
+                type="button"
+                onClick={closeMobileTopOverlay}
+                aria-label="상단 제어 메뉴 접기"
+                className="mt-2 w-24 h-3 flex items-center justify-center cursor-pointer focus:outline-none"
+              >
+                <span className="w-10 h-[3.5px] rounded-full bg-ds-ink/30" />
+              </button>
+            )}
+          </div>
+
+        {/* Popover: Notifications */}
+        {openPopover === 'notifications' && (
+          <NotificationsPopover
+            notifications={notifications}
+            onClearAll={() => setNotifications([])}
+            onSelectNotification={(item) => {
+              setNotifications((prev) =>
+                prev.map((n) =>
+                  n.id === item.id ? { ...n, unread: false } : n
+                )
+              );
+              setOpenPopover(null);
+              const matchedDoc = documents.find(
+                (d) =>
+                  d.fileName === item.fileName ||
+                  item.fileName.startsWith(d.title)
+              );
+              if (matchedDoc) {
+                setSelectedDocument(matchedDoc);
+              } else {
+                setActiveFolder('all');
+              }
+            }}
+            onViewAllHistory={() => {
+              setNotifications((prev) =>
+                prev.map((n) => ({ ...n, unread: false }))
+              );
+              setOpenPopover(null);
+              setIsDocHistoryOpen(true);
+            }}
+          />
+        )}
+
+        {/* Popover: My Account (Profile, Guide, 7-Permission Switcher, Logout) */}
+        {openPopover === 'account' && (
+          <AccountPopover
+            userName="안현정"
+            userTeam="AX 연구소"
+            userTitle="연구원"
+            userRank={
+              USER_RANKS.find(
+                (r) => r.permissionLevel === state.permissionLevel
+              )?.rank ?? '책임'
+            }
+            userAvatarUrl={USER_AVATAR_URLS[0]}
+            userEmail="hyunjung.ahn@d-seeker.io"
+            permissionLevel={state.permissionLevel}
+            activePermission={activePermission}
+            activeThemeName={activeDesignTheme.name}
+            onOpenThemeStudio={() => setOpenPopover('color')}
+            onChangePermission={(level) =>
+              updateState({ permissionLevel: level })
+            }
+            onOpenGuide={() => setIsGuideOpen(true)}
+            onLogout={handleLogout}
+            onClose={() => setOpenPopover(null)}
+          />
+        )}
+
+        {/* Popover: 5 Spatial Design System Themes + Independent Background Switcher */}
+        {openPopover === 'color' && (
+          <div className="mr-glass-card w-[min(368px,92vw)] max-h-[76dvh] overflow-y-auto mr-scroll rounded-2xl p-4 text-ds-ink flex flex-col gap-4">
+            {/* Popover Header */}
+            <div className="flex items-center justify-between gap-4">
+              <div className="flex items-center gap-2">
+                <Palette className="w-4 h-4 ds-accent-icon shrink-0" />
+                <div className="flex flex-col">
+                  <span className="font-display text-sm font-semibold leading-tight">
+                    공간 스타일 · 배경
+                  </span>
+                  <span className="text-[10.5px] text-ds-ink/55">
+                    위젯 · 버튼 · 서비스 화면 전체에 일관 적용
+                  </span>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setOpenPopover(null)}
+                aria-label="스타일 설정 닫기"
+                className="p-1 rounded-full text-ds-ink/60 hover:text-ds-ink cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {/* Section 1: 5 Curated Spatial Style Themes */}
+            <div className="flex flex-col gap-2">
+              <div className="flex items-center justify-between text-[11px]">
+                <span className="font-semibold text-ds-ink/80">
+                  공간 스타일 테마 (5가지)
+                </span>
+                <span className="ds-accent-text font-medium">
+                  {activeDesignTheme.name} · {activeDesignTheme.subtitle}
+                </span>
+              </div>
+
+              <div className="grid grid-cols-2 gap-2">
+                {SPATIAL_DESIGN_THEMES.map((theme, idx) => {
+                  const active = theme.id === activeDesignTheme.id;
+                  return (
+                    <button
+                      key={theme.id}
+                      type="button"
+                      onClick={() =>
+                        updateState({ themeId: theme.id, lightOn: true })
+                      }
+                      className={`group relative rounded-xl px-3 py-2.5 text-left transition-all cursor-pointer flex items-center gap-2.5 ${
+                        idx === 0 ? 'col-span-2' : ''
+                      } ${
+                        active ? 'ds-surface-card-active' : 'ds-surface-card'
+                      }`}
+                    >
+                      {/* 3-Tone Palette Swatch */}
+                      <span
+                        className="w-8 h-8 rounded-lg shrink-0 border border-ds-ink/20 shadow-inner relative overflow-hidden"
+                        style={{
+                          background: `linear-gradient(135deg, ${theme.previewSwatches[0]} 0%, ${theme.previewSwatches[2]} 100%)`,
+                        }}
+                      >
+                        <span
+                          className="absolute right-1 bottom-1 w-2.5 h-2.5 rounded-full shadow-sm"
+                          style={{ background: theme.previewSwatches[1] }}
+                        />
+                      </span>
+
+                      <div className="flex-1 min-w-0">
+                        <div className="text-xs font-bold text-ds-ink truncate">
+                          {theme.name}
+                        </div>
+                        <div className="text-[10.5px] text-ds-ink/60 truncate">
+                          {theme.subtitle}
+                        </div>
+                      </div>
+
+                      {active && (
+                        <span className="w-5 h-5 rounded-full ds-btn-accent flex items-center justify-center shrink-0">
+                          <Check className="w-3 h-3 stroke-[3]" />
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className="h-px bg-ds-ink/12" />
+
+            {/* Section 2: Independent Background Switcher */}
+            <div className="flex flex-col gap-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <span className="flex items-center gap-1.5 text-[11px] font-semibold text-ds-ink/80">
+                  <ImageIcon className="w-3.5 h-3.5 ds-accent-icon shrink-0" />
+                  <span>배경만 따로 변경</span>
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setBgSelection('theme')}
+                  className={`px-2.5 py-1 rounded-full text-[10.5px] font-semibold flex items-center gap-1 transition-all cursor-pointer ${
+                    bgSelection === 'theme' ? 'ds-btn-accent' : 'ds-btn-ghost'
+                  }`}
+                >
+                  <Link2 className="w-3 h-3" />
+                  <span>테마 연동</span>
+                </button>
+              </div>
+
+              <div className="grid grid-cols-3 gap-2">
+                {SPATIAL_DESIGN_THEMES.map((theme) => {
+                  const isSelectedBg = bgSelection === theme.id;
+                  const isLinkedBg =
+                    bgSelection === 'theme' &&
+                    activeDesignTheme.id === theme.id;
+                  return (
+                    <button
+                      key={`bg-${theme.id}`}
+                      type="button"
+                      onClick={() => setBgSelection(theme.id)}
+                      title={`${theme.name} 배경만 적용 (스타일 유지)`}
+                      className={`group relative aspect-[16/10] rounded-xl overflow-hidden border transition-all cursor-pointer ${
+                        isSelectedBg
+                          ? 'border-ds-accent ring-2 ring-ds-accent/70 scale-[1.02]'
+                          : isLinkedBg
+                            ? 'border-ds-ink/50'
+                            : 'border-ds-ink/18 hover:border-ds-ink/40'
+                      }`}
+                    >
+                      <img
+                        src={theme.backgroundSrc}
+                        alt={theme.name}
+                        className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                      />
+                      <span
+                        aria-hidden="true"
+                        className="absolute inset-x-0 bottom-0 h-7 bg-gradient-to-t from-black/85 via-black/45 to-transparent"
+                      />
+                      <span className="absolute bottom-1 left-1.5 right-1.5 text-[10px] font-semibold text-white truncate text-left">
+                        {theme.name}
+                      </span>
+                      {(isSelectedBg || isLinkedBg) && (
+                        <span className="absolute top-1 right-1 w-4 h-4 rounded-full ds-btn-accent flex items-center justify-center shadow">
+                          <Check className="w-2.5 h-2.5 stroke-[3]" />
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
+
+                {/* 6th Tile: Custom User Background Upload */}
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (customBgUrl && bgSelection !== 'custom') {
+                      setBgSelection('custom');
+                    } else {
+                      customBgInputRef.current?.click();
+                    }
+                  }}
+                  title="내 이미지로 배경 변경"
+                  className={`group relative aspect-[16/10] rounded-xl overflow-hidden border border-dashed transition-all cursor-pointer flex flex-col items-center justify-center gap-1 ${
+                    bgSelection === 'custom' && customBgUrl
+                      ? 'border-solid border-ds-accent ring-2 ring-ds-accent/70'
+                      : 'border-ds-ink/28 bg-ds-ink/[0.06] hover:bg-ds-ink/[0.12] hover:border-ds-ink/50'
+                  }`}
+                >
+                  {customBgUrl ? (
+                    <>
+                      <img
+                        src={customBgUrl}
+                        alt="사용자 배경"
+                        className="w-full h-full object-cover"
+                      />
+                      <span
+                        aria-hidden="true"
+                        className="absolute inset-x-0 bottom-0 h-7 bg-gradient-to-t from-black/85 via-black/45 to-transparent"
+                      />
+                      <span className="absolute bottom-1 left-1.5 right-1.5 text-[10px] font-semibold text-white truncate text-left">
+                        내 배경
+                      </span>
+                      {bgSelection === 'custom' && (
+                        <span className="absolute top-1 right-1 w-4 h-4 rounded-full ds-btn-accent flex items-center justify-center shadow">
+                          <Check className="w-2.5 h-2.5 stroke-[3]" />
+                        </span>
+                      )}
+                    </>
+                  ) : (
+                    <>
+                      <Upload className="w-3.5 h-3.5 ds-accent-icon" />
+                      <span className="text-[10px] font-semibold text-ds-ink/85">
+                        내 사진
+                      </span>
+                    </>
+                  )}
+                </button>
+              </div>
+
+              {customBgUrl && (
+                <div className="flex items-center justify-between text-[10.5px] text-ds-ink/60">
+                  <span>현재 배경: {backdropConfig.label}</span>
+                  <button
+                    type="button"
+                    onClick={() => customBgInputRef.current?.click()}
+                    className="ds-accent-text hover:underline cursor-pointer font-medium"
+                  >
+                    다른 사진 불러오기
+                  </button>
+                </div>
+              )}
+            </div>
+
+            <div className="hidden md:block h-px bg-ds-ink/12" />
+
+            {/* Section 3: Spatial Framing Settings (Corner Fold Angle + Reset, Desktop only) */}
+            <div className="hidden md:flex flex-col gap-2.5">
+              <div className="flex items-center justify-between text-[11px]">
+                <span className="flex items-center gap-1.5 font-semibold text-ds-ink/80">
+                  <Settings className="w-3.5 h-3.5 ds-accent-icon shrink-0" />
+                  <span>공간 화면 설정</span>
+                </span>
+                <span className="font-semibold text-ds-ink tabular-nums">
+                  {wallAngle}°
+                </span>
+              </div>
+
+              <div className="flex flex-col gap-1.5">
+                <div className="flex justify-between text-[11px] text-ds-ink/65">
+                  <span>Corner Fold Angle</span>
+                </div>
+                <div className="relative h-6 flex items-center">
+                  <div className="w-full h-1.5 rounded-full bg-ds-ink/18 border border-ds-ink/10 overflow-hidden pointer-events-none">
+                    <div
+                      className="h-full rounded-full bg-ds-accent transition-[width] duration-75"
+                      style={{
+                        width: `${((wallAngle - 42) / (80 - 42)) * 100}%`,
+                      }}
+                    />
+                  </div>
+                  <input
+                    type="range"
+                    min={42}
+                    max={80}
+                    value={wallAngle}
+                    onChange={(e) => setWallAngle(Number(e.target.value))}
+                    aria-label="Wall corner fold angle"
+                    className="mr-slider absolute inset-0 w-full h-full"
+                  />
+                </div>
+              </div>
+
+              <button
+                type="button"
+                onClick={resetHeroCornerView}
+                className="w-full py-2 rounded-xl bg-ds-ink/12 hover:bg-ds-ink/20 text-xs font-medium flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
+              >
+                <RotateCcw className="w-3.5 h-3.5" />
+                <span>Reset Corner Bend Framing</span>
+              </button>
+            </div>
+          </div>
+        )}
+      </header>
+
+      {/* ==================== BOTTOM DEAD-CENTER ROLLING PERMISSION ORB + SYMMETRIC CONTROLS ==================== */}
+      <footer
+        data-ui-chrome
+        className={`fixed bottom-3.5 sm:bottom-6 inset-x-0 z-40 grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 sm:gap-3.5 px-2.5 sm:px-4 pointer-events-none transition-all duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+          activeFolder ||
+          isPartnerGalleryOpen ||
+          isProjectShuffleOpen ||
+          isUserHierarchyOpen ||
+          isDocAutoGenOpen ||
+          isReportWriterOpen ||
+          isIntegratedSearchOpen
+            ? 'translate-y-[140px] opacity-0'
+            : 'translate-y-0 opacity-100'
+        }`}
+      >
+        {/* Left Navigation Pill */}
+        <div className="justify-self-end max-w-full pointer-events-auto mr-glass-pill rounded-full px-1.5 sm:px-2 py-1.5 flex items-center gap-0.5 xl:gap-1 overflow-hidden">
+          <button
+            type="button"
+            onClick={() => stepScreen(-1)}
+            aria-label="Slide cards rightward around wall corner"
+            className="w-8 h-8 rounded-full bg-ds-ink/10 hover:bg-ds-ink/20 flex items-center justify-center text-ds-ink transition-colors cursor-pointer shrink-0"
+          >
+            <ChevronLeft className="w-4 h-4" />
+          </button>
+
+          <div
+            className="hidden lg:flex items-center gap-0.5 xl:gap-1 pr-0.5 overflow-x-auto mr-scroll"
+            role="group"
+            aria-label="Left wall panels"
+          >
+            {SCREEN_ANCHORS.slice(0, 5).map((anchor) => {
+              const active = activeAnchorId === anchor.id;
+              return (
+                <button
+                  key={anchor.id}
+                  type="button"
+                  onClick={() => glideToAnchor(anchor.id)}
+                  className={`px-2 xl:px-2.5 py-1 rounded-full text-[11px] xl:text-xs font-medium transition-all whitespace-nowrap cursor-pointer ${
+                    active
+                      ? 'ds-btn-solid shadow-sm'
+                      : 'text-ds-ink/75 hover:text-ds-ink hover:bg-ds-ink/12'
+                  }`}
+                >
+                  {anchor.label}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* Center Spacer Cradle for the Floating Rolling Orb (mathematically dead-center at 50vw) */}
+        <div
+          aria-hidden="true"
+          className="justify-self-center transition-[width] duration-300 shrink-0"
+          style={{
+            width: isChatOpen ? '0px' : isMobileViewport ? '80px' : '96px',
+            height: '46px',
+          }}
+        />
+
+        {/* Right Navigation & Wall Flow Pill */}
+        <div className="justify-self-start max-w-full pointer-events-auto mr-glass-pill rounded-full px-1.5 sm:px-2 py-1.5 flex items-center gap-0.5 xl:gap-1 overflow-hidden">
+          <div
+            className="hidden lg:flex items-center gap-0.5 xl:gap-1 pl-0.5 overflow-x-auto mr-scroll"
+            role="group"
+            aria-label="Right wall panels"
+          >
+            {SCREEN_ANCHORS.slice(5).map((anchor) => {
+              const active = activeAnchorId === anchor.id;
+              return (
+                <button
+                  key={anchor.id}
+                  type="button"
+                  onClick={() => glideToAnchor(anchor.id)}
+                  className={`px-2 xl:px-2.5 py-1 rounded-full text-[11px] xl:text-xs font-medium transition-all whitespace-nowrap cursor-pointer ${
+                    active
+                      ? 'ds-btn-solid shadow-sm'
+                      : 'text-ds-ink/75 hover:text-ds-ink hover:bg-ds-ink/12'
+                  }`}
+                >
+                  {anchor.label}
+                </button>
+              );
+            })}
+          </div>
+
+          <button
+            type="button"
+            onClick={() => stepScreen(1)}
+            aria-label="Slide cards leftward around wall corner"
+            className="w-8 h-8 rounded-full bg-ds-ink/10 hover:bg-ds-ink/20 flex items-center justify-center text-ds-ink transition-colors cursor-pointer shrink-0"
+          >
+            <ChevronRight className="w-4 h-4" />
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setAutoFlow((prev) => !prev)}
+            aria-label={autoFlow ? '자동 흐름 일시정지' : '자동 흐름 시작'}
+            className={`w-8 h-8 sm:w-auto sm:h-auto sm:px-2.5 xl:px-3 sm:py-1 rounded-full text-[11px] xl:text-xs font-medium flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap cursor-pointer shrink-0 ${
+              autoFlow
+                ? 'ds-btn-solid'
+                : 'bg-ds-ink/10 text-ds-ink hover:bg-ds-ink/20'
+            }`}
+          >
+            {autoFlow ? (
+              <Pause className="w-3 h-3" />
+            ) : (
+              <Play className="w-3 h-3" />
+            )}
+            <span className="hidden sm:inline">
+              {autoFlow ? 'Flowing' : 'Wall Flow'}
+            </span>
+          </button>
+        </div>
+      </footer>
+
+      {/* ==================== 3D FANNED FOLDER CABINET OVERLAY ==================== */}
+      <FolderBrowserModal
+        activeFolder={activeFolder}
+        onClose={() => setActiveFolder(null)}
+        documents={documents}
+        customFolders={customFolders}
+        favoriteDocIds={favoriteDocIds}
+        permissionLevel={state.permissionLevel}
+        onToggleFavorite={(docId) =>
+          setFavoriteDocIds((prev) =>
+            prev.includes(docId)
+              ? prev.filter((id) => id !== docId)
+              : [...prev, docId]
+          )
+        }
+        onSelectDocument={(doc) => {
+          setSelectedDocument(doc);
+        }}
+        onUploadFiles={handleUploadFiles}
+        onCreateFolder={handleCreateFolder}
+        hasDocumentDetailOpen={Boolean(selectedDocument)}
+      />
+
+      {/* ==================== TWO-PANEL SPATIAL DOCUMENT DETAIL & PREVIEW ==================== */}
+      <DocumentDetailModal
+        document={selectedDocument}
+        slides={slides}
+        elevated={isIntegratedSearchOpen || Boolean(activeFolder)}
+        isFavorite={
+          selectedDocument ? favoriteDocIds.includes(selectedDocument.id) : false
+        }
+        onToggleFavorite={(docId) =>
+          setFavoriteDocIds((prev) =>
+            prev.includes(docId)
+              ? prev.filter((id) => id !== docId)
+              : [...prev, docId]
+          )
+        }
+        onClose={() => setSelectedDocument(null)}
+      />
+
+      {/* ==================== 3D REVOLVING PARTNER GALLERY OVERLAY ==================== */}
+      <PartnerGalleryModal
+        isOpen={isPartnerGalleryOpen}
+        onClose={() => setIsPartnerGalleryOpen(false)}
+        partners={partners}
+        onAddPartner={(newPartner) =>
+          setPartners((prev) => [newPartner, ...prev])
+        }
+        theme={
+          ROOM_COLOR_THEMES.find((t) => t.id === state.themeId) ??
+          ROOM_COLOR_THEMES[0]
+        }
+      />
+
+      {/* ==================== 3D CARD SHUFFLE PROJECT LIST OVERLAY ==================== */}
+      <ProjectShuffleModal
+        isOpen={isProjectShuffleOpen}
+        onClose={() => setIsProjectShuffleOpen(false)}
+        projects={projects}
+        onAddProject={(newProject) =>
+          setProjects((prev) => [newProject, ...prev])
+        }
+        theme={
+          ROOM_COLOR_THEMES.find((t) => t.id === state.themeId) ??
+          ROOM_COLOR_THEMES[0]
+        }
+      />
+
+      {/* ==================== LUMINOUS ORB USER HIERARCHY OVERLAY ==================== */}
+      <UserHierarchyModal
+        isOpen={isUserHierarchyOpen}
+        onClose={() => setIsUserHierarchyOpen(false)}
+        users={users}
+        onAddUser={(newUser) => setUsers((prev) => [newUser, ...prev])}
+      />
+
+      {/* ==================== FULL-SCREEN INTEGRATED DOCUMENT SEARCH STUDIO ==================== */}
+      <IntegratedSearchModal
+        isOpen={isIntegratedSearchOpen}
+        onClose={() => setIsIntegratedSearchOpen(false)}
+        documents={documents}
+        favoriteDocIds={favoriteDocIds}
+        permissionLevel={state.permissionLevel}
+        searchFilter={searchFilter}
+        onUpdateSearchFilter={(patch) =>
+          setSearchFilter((prev) => ({ ...prev, ...patch }))
+        }
+        onResetSearchFilter={() =>
+          setSearchFilter((prev) => ({
+            ...INITIAL_SEARCH_FILTER,
+            filterOpen: prev.filterOpen,
+          }))
+        }
+        onToggleFavorite={(docId) =>
+          setFavoriteDocIds((prev) =>
+            prev.includes(docId)
+              ? prev.filter((id) => id !== docId)
+              : [...prev, docId]
+          )
+        }
+        onSelectDocument={(doc) => setSelectedDocument(doc)}
+        hasDocumentModalOpen={Boolean(selectedDocument)}
+      />
+
+      {/* ==================== DOCUMENT AUTO-GENERATION & SLIDE SEARCH STUDIO ==================== */}
+      <DocAutoGenModal
+        isOpen={isDocAutoGenOpen}
+        onClose={() => setIsDocAutoGenOpen(false)}
+        initialTab={docGenInitialTab}
+        initialQuery={docGenInitialQuery}
+        slides={slides}
+        onAddUserSlides={(newSlides) => {
+          setSlides((prev) => [...newSlides, ...prev]);
+          const addedDocs = buildSlideArchiveDocuments(newSlides);
+          if (addedDocs.length > 0) {
+            setDocuments((prev) => {
+              const existingNames = new Set(prev.map((d) => d.fileName));
+              const uniqueNew = addedDocs.filter(
+                (d) => !existingNames.has(d.fileName)
+              );
+              return uniqueNew.length > 0 ? [...uniqueNew, ...prev] : prev;
+            });
+          }
+        }}
+        selectedSlideIds={selectedSlideIds}
+        onChangeSelectedSlideIds={setSelectedSlideIds}
+      />
+
+      {/* ==================== REPORT WRITER WORKSPACE (주간보고 / 월간보고 / 이전 보고서 활용) ==================== */}
+      <ReportWriterModal
+        isOpen={isReportWriterOpen}
+        launchMode={reportLaunchMode}
+        reports={reports}
+        onSaveReport={(saved) =>
+          setReports((prev) => [
+            saved,
+            ...prev.filter((item) => item.id !== saved.id),
+          ])
+        }
+        onDeleteReport={(reportId) =>
+          setReports((prev) => prev.filter((item) => item.id !== reportId))
+        }
+        onClose={() => setIsReportWriterOpen(false)}
+      />
+
+      {/* ==================== NON-DESTRUCTIVE AI CHATBOT OVERLAY (MINI FLOATING <-> EXPANDED POPUP) ==================== */}
+      <AIChatModal
+        isOpen={isChatOpen}
+        mode={chatMode}
+        onChangeMode={setChatMode}
+        onClose={() => {
+          setIsChatOpen(false);
+          setChatMode('mini');
+        }}
+        state={state}
+        documents={documents}
+        onOpenSettings={() =>
+          setOpenPopover((prev) => (prev === 'account' ? null : 'account'))
+        }
+        hasOtherModalOpen={hasOtherModalOpen}
+        anchorCenter={activeOrbAnchorCenter}
+        viewport={viewport}
+        isMobileViewport={isMobileViewport}
+        isDraggingAnchor={isDraggingOrb}
+        onHeaderDragStart={handleStartOrbDrag}
+      />
+
+      {/* ==================== DOCUMENT CHANGE HISTORY & WORKSPACE GUIDE MODALS ==================== */}
+      <DocumentHistoryModal
+        isOpen={isDocHistoryOpen}
+        items={[...notifications, ...ARCHIVED_DOC_HISTORY]}
+        onClose={() => setIsDocHistoryOpen(false)}
+        onOpenFolder={() => setActiveFolder('all')}
+      />
+      <WorkspaceGuideModal
+        isOpen={isGuideOpen}
+        onClose={() => setIsGuideOpen(false)}
+      />
+
+      {/* ==================== FLOATING ROLLING AI ORB (BOTTOM CENTER <-> FREE-DRAGGABLE IN CHAT) ==================== */}
+      <motion.div
+        data-ui-chrome
+        initial={false}
+        onPointerDown={(e) => {
+          if (isChatOpen) {
+            handleStartOrbDrag(e);
+          }
+        }}
+        animate={
+          isChatOpen
+            ? {
+                x: activeChatOrbPos.x,
+                y: activeChatOrbPos.y,
+                scale: isMobileViewport ? 0.62 : 0.72,
+                opacity: 1,
+              }
+            : activeFolder ||
+                isPartnerGalleryOpen ||
+                isProjectShuffleOpen ||
+                isUserHierarchyOpen ||
+                isDocAutoGenOpen ||
+                isReportWriterOpen ||
+                isIntegratedSearchOpen
+              ? {
+                  x: viewport.w / 2 - 66,
+                  y: viewport.h + 100,
+                  scale: 0.85,
+                  opacity: 0,
+                }
+              : {
+                  x: viewport.w / 2 - 66,
+                  y: viewport.h - (isMobileViewport ? 94 : 105),
+                  scale: isMobileViewport ? 0.82 : 1,
+                  opacity: 1,
+                }
+        }
+        transition={
+          isDraggingOrb
+            ? { duration: 0 }
+            : reducedMotion
+              ? { duration: 0.15 }
+              : {
+                  type: 'spring',
+                  stiffness: 165,
+                  damping: 22,
+                  mass: 0.9,
+                }
+        }
+        className={`fixed top-0 left-0 touch-none ${isChatOpen ? 'z-[85]' : 'z-50'} ${
+          !isChatOpen &&
+          (activeFolder ||
+            isPartnerGalleryOpen ||
+            isProjectShuffleOpen ||
+            isUserHierarchyOpen ||
+            isDocAutoGenOpen ||
+            isReportWriterOpen ||
+            isIntegratedSearchOpen)
+            ? 'pointer-events-none'
+            : 'pointer-events-auto'
+        }`}
+        style={{ width: '132px', height: '116px' }}
+      >
+        <PermissionOrb
+          permissionLevel={state.permissionLevel}
+          tooltipText={isChatOpen ? '대화 닫기' : '대화 신청'}
+          isTopRight={isChatOpen}
+          tooltipSide={
+            activeOrbAnchorCenter.x < viewport.w * 0.3 ? 'right' : 'left'
+          }
+          isDragging={isDraggingOrb}
+          paused={Boolean(!isLoggedIn || (!isChatOpen && hasOtherModalOpen))}
+          onClick={() => {
+            if (orbSuppressClickRef.current) return;
+            setIsChatOpen((prev) => {
+              const next = !prev;
+              if (next) {
+                setOpenPopover(null);
+                setChatMode('mini');
+              } else {
+                setChatMode('mini');
+              }
+              return next;
+            });
+          }}
+        />
+      </motion.div>
+
+      {/* ==================== D-SEEKER SPATIAL LOGIN SCREEN (ON LOGOUT) ==================== */}
+      <AnimatePresence>
+        {!isLoggedIn && (
+          <LoginScreen
+            onLogin={() => setIsLoggedIn(true)}
+            backdropSrc={backdropConfig.src}
+          />
+        )}
+      </AnimatePresence>
+    </div>
+  );
+}
