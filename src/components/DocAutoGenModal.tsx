@@ -36,7 +36,11 @@ import {
 } from '../data/slides';
 import { SlideThumbnailSvg } from './SlideThumbnailSvg';
 import { exportSlidesToPptx } from '../utils/pptxExporter';
-import { ProposalGeneratorTab } from './ProposalGeneratorTab';
+import {
+  ProposalGeneratorTab,
+  RegisterProposalDocInput,
+} from './ProposalGeneratorTab';
+import { PermissionLevelId } from '../types/bedroom';
 import {
   FavoriteFolder,
   FavoritesSheetDock,
@@ -72,6 +76,8 @@ interface DocAutoGenModalProps {
   onAddUserSlides: (newSlides: SlideItem[]) => void;
   selectedSlideIds: string[];
   onChangeSelectedSlideIds: (next: string[]) => void;
+  onRegisterProposalDoc?: (input: RegisterProposalDocInput) => void;
+  defaultPermissionLevel?: PermissionLevelId;
 }
 
 type LeftAccordionKey = 'filter' | 'examples' | 'recommended' | 'recent' | 'upload';
@@ -237,6 +243,8 @@ export const DocAutoGenModal: React.FC<DocAutoGenModalProps> = ({
   onAddUserSlides,
   selectedSlideIds,
   onChangeSelectedSlideIds,
+  onRegisterProposalDoc,
+  defaultPermissionLevel,
 }) => {
   const [activeTab, setActiveTab] = useState<DocGenTab>(initialTab);
 
@@ -1942,6 +1950,8 @@ export const DocAutoGenModal: React.FC<DocAutoGenModalProps> = ({
               onAddUserSlides={onAddUserSlides}
               onPreviewSlide={setPreviewSlide}
               onNotify={showToast}
+              onRegisterProposalDoc={onRegisterProposalDoc}
+              defaultPermissionLevel={defaultPermissionLevel}
               renderTopNav={renderModeSwitcherBar}
             />
           )}

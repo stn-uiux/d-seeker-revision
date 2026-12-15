@@ -12,6 +12,7 @@ import {
   Database,
   Download,
   Eye,
+  FilePlus2,
   FileStack,
   FolderOpen,
   Layers,
@@ -28,6 +29,7 @@ import {
   X,
 } from 'lucide-react';
 import { SlideItem, searchAndScoreSlides } from '../data/slides';
+import { PERMISSION_LEVELS, PermissionLevelId } from '../types/bedroom';
 import { SlideThumbnailSvg } from './SlideThumbnailSvg';
 import {
   ProposalThemeId,
@@ -39,6 +41,23 @@ import {
 } from '../styles/designSystem';
 import { DSDropdown } from './ui/DesignSystem';
 
+export interface RegisterProposalDocInput {
+  title: string;
+  clientName: string;
+  projectType: string;
+  docType: string;
+  minPermission: PermissionLevelId;
+  slideCount: number;
+  sections: Array<{
+    order: number;
+    sectionTitle: string;
+    slideTitle: string;
+    sourceFile: string;
+    score: number;
+  }>;
+  summary: string;
+}
+
 interface ProposalGeneratorTabProps {
   slides: SlideItem[];
   selectedSlideIds: string[];
@@ -46,6 +65,8 @@ interface ProposalGeneratorTabProps {
   onAddUserSlides: (newSlides: SlideItem[]) => void;
   onPreviewSlide: (slide: SlideItem) => void;
   onNotify: (msg: string) => void;
+  onRegisterProposalDoc?: (input: RegisterProposalDocInput) => void;
+  defaultPermissionLevel?: PermissionLevelId;
   renderTopNav?: (compact?: boolean) => React.ReactNode;
 }
 
@@ -498,6 +519,8 @@ export const ProposalGeneratorTab: React.FC<ProposalGeneratorTabProps> = ({
   onAddUserSlides,
   onPreviewSlide,
   onNotify,
+  onRegisterProposalDoc,
+  defaultPermissionLevel = 1,
   renderTopNav,
 }) => {
   // Top header mode & stepper
@@ -621,6 +644,19 @@ export const ProposalGeneratorTab: React.FC<ProposalGeneratorTabProps> = ({
   const [pvCandMode, setPvCandMode] = useState<'replace' | 'before' | 'after' | null>(null);
   const [pvNlInput, setPvNlInput] = useState<string>('');
   const [pvNlInfo, setPvNlInfo] = useState<{ query: string; mode: 'replace' | 'after'; keywords: string[] } | null>(null);
+
+  // Proposal Result Preview Modal (제안서 미리보기 — pure viewer)
+  const [proposalPreviewOpen, setProposalPreviewOpen] = useState<boolean>(false);
+  const [proposalPreviewIdx, setProposalPreviewIdx] = useState<number>(0);
+  const [proposalPreviewExtraIdx, setProposalPreviewExtraIdx] = useState<number>(-1);
+  const [proposalPreviewInfoOpen, setProposalPreviewInfoOpen] = useState<boolean>(false);
+
+  // Register Generated Proposal into Archive Documents Modal (문서 등록)
+  const [registerDocModalOpen, setRegisterDocModalOpen] = useState<boolean>(false);
+  const [registerDocTitle, setRegisterDocTitle] = useState<string>('');
+  const [registerDocType, setRegisterDocType] = useState<string>('제안서');
+  const [registerDocPermission, setRegisterDocPermission] = useState<PermissionLevelId>(defaultPermissionLevel);
+  const [registeredBuiltAt, setRegisteredBuiltAt] = useState<number | null>(null);
 
   // Source Reference Deck Preview Modal (srcView)
   const [sourceDeckPreview, setSourceDeckPreview] = useState<{
@@ -753,9 +789,37 @@ export const ProposalGeneratorTab: React.FC<ProposalGeneratorTabProps> = ({
     return () => window.removeEventListener('keydown', onKey);
   }, [pvIndex, previewDeckItems.length]);
 
+  // Keyboard navigation inside Proposal Result Preview Modal
+  useEffect(() => {
+    if (!proposalPreviewOpen || !studioResult) return;
+    const maxIdx = Math.max(0, studioResult.assetPlan.length - 1);
+    const onKey = (e: KeyboardEvent) => {
+      const tag = (e.target as HTMLElement | null)?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+      if (e.key === 'ArrowUp' || e.key === 'ArrowLeft') {
+        e.preventDefault();
+        setProposalPreviewIdx((prev) => Math.max(0, prev - 1));
+        setProposalPreviewExtraIdx(-1);
+      } else if (e.key === 'ArrowDown' || e.key === 'ArrowRight') {
+        e.preventDefault();
+        setProposalPreviewIdx((prev) => Math.min(maxIdx, prev + 1));
+        setProposalPreviewExtraIdx(-1);
+      } else if (e.key === 'Escape') {
+        e.stopPropagation();
+        if (proposalPreviewInfoOpen) {
+          setProposalPreviewInfoOpen(false);
+        } else {
+          setProposalPreviewOpen(false);
+        }
+      }
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, [proposalPreviewOpen, studioResult, proposalPreviewInfoOpen]);
+
   // Close reference bookmark drawer on Escape before modal closes
   useEffect(() => {
-    if (!refDrawerTab || pvIndex !== null || sourceDeckPreview) return;
+    if (!refDrawerTab || pvIndex !== null || sourceDeckPreview || proposalPreviewOpen || registerDocModalOpen) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         e.stopPropagation();
@@ -764,7 +828,7 @@ export const ProposalGeneratorTab: React.FC<ProposalGeneratorTabProps> = ({
     };
     window.addEventListener('keydown', onKey, true);
     return () => window.removeEventListener('keydown', onKey, true);
-  }, [refDrawerTab, pvIndex, sourceDeckPreview]);
+  }, [refDrawerTab, pvIndex, sourceDeckPreview, proposalPreviewOpen, registerDocModalOpen]);
 
   const handleFillExample = () => {
     setClient('한국철도공사');
@@ -1089,47 +1153,125 @@ export const ProposalGeneratorTab: React.FC<ProposalGeneratorTabProps> = ({
     if (mode === 'replace') {
       setOverrides((prev) => ({ ...prev, [sectionId]: slide.id }));
       setExcludedIds((prev) => prev.filter((id) => id !== slide.id));
-      setStudioResult((prev) => {
-        if (!prev) return prev;
-        return {
-          ...prev,
-          assetPlan: prev.assetPlan.map((entry) =>
-            entry.sectionId === sectionId
-              ? {
-                  ...entry,
-                  slide,
-                  selectionSource: 'manual_override',
-                  score: 1.24,
-                  reason: '사용자 수동 선택 (적용하려면 다시 생성)',
-                }
-              : entry
-          ),
-        };
-      });
-      onNotify('슬라이드 교체가 선택되었습니다. ‘선택 반영해서 다시 생성’으로 적용하세요.');
+      onNotify('슬라이드 교체가 예약되었습니다. 하단 노란색 ‘선택 반영 다시 생성’ 버튼으로 반영하세요.');
     } else {
+      const alreadyApplied =
+        studioResult?.assetPlan
+          .find((e) => e.sectionId === sectionId)
+          ?.extraSlides.some((s) => s.id === slide.id) ?? false;
+      if (alreadyApplied) {
+        onNotify('이미 해당 섹션에 반영된 슬라이드입니다.');
+        setOpenCandCard(null);
+        return;
+      }
       setAddedBySection((prev) => {
         const list = prev[sectionId] || [];
         if (list.includes(slide.id)) return prev;
         return { ...prev, [sectionId]: [...list, slide.id] };
       });
-      setStudioResult((prev) => {
-        if (!prev) return prev;
-        return {
-          ...prev,
-          assetPlan: prev.assetPlan.map((entry) =>
-            entry.sectionId === sectionId &&
-            !entry.extraSlides.some((s) => s.id === slide.id)
-              ? { ...entry, extraSlides: [...entry.extraSlides, slide] }
-              : entry
-          ),
-        };
-      });
-      onNotify('해당 섹션에 슬라이드를 추가했습니다. ‘선택 반영해서 다시 생성’으로 적용하세요.');
+      onNotify('슬라이드 추가가 예약되었습니다. 하단 노란색 ‘선택 반영 다시 생성’ 버튼으로 반영하세요.');
     }
     setHasPendingStudioChanges(true);
     setActiveStep(4);
     setOpenCandCard(null);
+  };
+
+  const recomputePendingFlag = (
+    nextOverrides: Record<string, string>,
+    nextAdded: Record<string, string[]>,
+    nextExcluded: string[]
+  ) => {
+    if (!studioResult) {
+      setHasPendingStudioChanges(false);
+      return;
+    }
+    const stillPending = studioResult.assetPlan.some((entry) => {
+      const ov = nextOverrides[entry.sectionId];
+      const hasRep = Boolean(ov && ov !== entry.slide?.id);
+      const appliedIds = new Set(entry.extraSlides.map((s) => s.id));
+      const hasAdd = (nextAdded[entry.sectionId] || []).some(
+        (id) => !appliedIds.has(id)
+      );
+      const hasExcl =
+        entry.slide !== null && nextExcluded.includes(entry.slide.id);
+      return hasRep || hasAdd || hasExcl;
+    });
+    setHasPendingStudioChanges(stillPending);
+  };
+
+  const handleCancelPendingReplace = (sectionId: string) => {
+    const appliedSlide =
+      studioResult?.assetPlan.find((e) => e.sectionId === sectionId)?.slide ?? null;
+    setOverrides((prev) => {
+      const next = { ...prev };
+      if (
+        appliedSlide &&
+        studioResult?.assetPlan.find((e) => e.sectionId === sectionId)
+          ?.selectionSource === 'manual_override'
+      ) {
+        next[sectionId] = appliedSlide.id;
+      } else {
+        delete next[sectionId];
+      }
+      recomputePendingFlag(next, addedBySection, excludedIds);
+      return next;
+    });
+    onNotify('예약된 슬라이드 교체를 취소했습니다.');
+  };
+
+  const handleCancelPendingAdd = (sectionId: string, slideId: string) => {
+    setAddedBySection((prev) => {
+      const nextList = (prev[sectionId] || []).filter((id) => id !== slideId);
+      const next = { ...prev, [sectionId]: nextList };
+      recomputePendingFlag(overrides, next, excludedIds);
+      return next;
+    });
+    onNotify('예약된 슬라이드 추가를 취소했습니다.');
+  };
+
+  const pendingStudioSummary = useMemo(() => {
+    if (!studioResult) return { replaceCount: 0, addCount: 0, excludeCount: 0, total: 0 };
+    let replaceCount = 0;
+    let addCount = 0;
+    let excludeCount = 0;
+    studioResult.assetPlan.forEach((entry) => {
+      const ov = overrides[entry.sectionId];
+      if (ov && ov !== entry.slide?.id) replaceCount += 1;
+      const appliedIds = new Set(entry.extraSlides.map((s) => s.id));
+      addCount += (addedBySection[entry.sectionId] || []).filter(
+        (id) => !appliedIds.has(id)
+      ).length;
+      if (entry.slide && excludedIds.includes(entry.slide.id)) excludeCount += 1;
+    });
+    return {
+      replaceCount,
+      addCount,
+      excludeCount,
+      total: replaceCount + addCount + excludeCount,
+    };
+  }, [studioResult, overrides, addedBySection, excludedIds]);
+
+  const handleCancelAllPending = () => {
+    if (!studioResult) return;
+    const restoredOverrides: Record<string, string> = {};
+    const restoredAdded: Record<string, string[]> = {};
+    const appliedSlideIds = new Set<string>();
+    studioResult.assetPlan.forEach((entry) => {
+      if (entry.slide) {
+        appliedSlideIds.add(entry.slide.id);
+        if (entry.selectionSource === 'manual_override') {
+          restoredOverrides[entry.sectionId] = entry.slide.id;
+        }
+      }
+      if (entry.extraSlides.length > 0) {
+        restoredAdded[entry.sectionId] = entry.extraSlides.map((s) => s.id);
+      }
+    });
+    setOverrides(restoredOverrides);
+    setAddedBySection(restoredAdded);
+    setExcludedIds((prev) => prev.filter((id) => !appliedSlideIds.has(id)));
+    setHasPendingStudioChanges(false);
+    onNotify('예약된 변경사항을 모두 취소했습니다.');
   };
 
   const handleExcludeSlide = (sectionId: string, slideId: string) => {
@@ -1141,7 +1283,7 @@ export const ProposalGeneratorTab: React.FC<ProposalGeneratorTabProps> = ({
     });
     setHasPendingStudioChanges(true);
     setActiveStep(4);
-    onNotify('해당 슬라이드를 제외했습니다. 다시 생성하면 다른 장표로 자동 선정됩니다.');
+    onNotify('해당 슬라이드를 제외 예약했습니다. 하단 노란색 버튼으로 다시 생성하면 반영됩니다.');
   };
 
   const handleExportStudioPptx = async () => {
@@ -1172,6 +1314,61 @@ export const ProposalGeneratorTab: React.FC<ProposalGeneratorTabProps> = ({
     } finally {
       setIsExporting(false);
     }
+  };
+
+  const handleOpenProposalPreview = () => {
+    if (!studioResult || studioResult.assetPlan.length === 0) return;
+    setProposalPreviewIdx(0);
+    setProposalPreviewExtraIdx(-1);
+    setProposalPreviewInfoOpen(false);
+    setProposalPreviewOpen(true);
+  };
+
+  const handleOpenRegisterDocModal = () => {
+    if (!studioResult) return;
+    const defaultTitle =
+      effectiveProject ||
+      freeText.slice(0, 32).trim() ||
+      'D-Seeker 자동 생성 제안서';
+    setRegisterDocTitle(defaultTitle);
+    setRegisterDocType('제안서');
+    setRegisterDocPermission(defaultPermissionLevel);
+    setRegisterDocModalOpen(true);
+  };
+
+  const handleConfirmRegisterDoc = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!studioResult) return;
+    const trimmedTitle = registerDocTitle.trim() || 'D-Seeker 자동 생성 제안서';
+    const mappedSections = studioResult.assetPlan.map((entry, idx) => ({
+      order: idx + 1,
+      sectionTitle: entry.sectionTitle,
+      slideTitle: entry.slide?.title ?? '미지정 슬라이드',
+      sourceFile: entry.slide?.fileName ?? '-',
+      score: entry.score,
+    }));
+
+    const summary = `${effectiveClient || 'STN'} 대상 ${projectType} 제안서 (${totalStudioSlides}장 · ${
+      THEME_OPTIONS.find((t) => t.id === studioResult.themeId)?.label.split(' ')[0] ?? 'Soft Blue'
+    } 테마)입니다. ${mappedSections
+      .slice(0, 4)
+      .map((s) => s.sectionTitle)
+      .join(', ')} 등 총 ${mappedSections.length}개 섹션으로 구성되었습니다.`;
+
+    onRegisterProposalDoc?.({
+      title: trimmedTitle,
+      clientName: effectiveClient || 'STN 통합 제안서',
+      projectType,
+      docType: registerDocType,
+      minPermission: registerDocPermission,
+      slideCount: totalStudioSlides,
+      sections: mappedSections,
+      summary,
+    });
+
+    setRegisteredBuiltAt(studioResult.builtAt);
+    setRegisterDocModalOpen(false);
+    onNotify(`「${trimmedTitle}」 제안서가 문서함에 등록되었습니다.`);
   };
 
   const handleSyncStudioToBasket = () => {
@@ -2276,60 +2473,145 @@ export const ProposalGeneratorTab: React.FC<ProposalGeneratorTabProps> = ({
                 </span>
               </button>
 
-              {/* Inner Clipped Viewport (Floating Header + Reference Drawer + Scrollable Results) */}
+              {/* Inner Clipped Viewport (Pinned/Floating Header + Reference Drawer + Scrollable Results + Bottom Floating Bar) */}
               <div className="relative flex-1 min-h-0 overflow-hidden flex flex-col">
-                {/* Floating Translucent Scroll-Aware Header Bar (ONLY this hides on scroll-down!) */}
-                <div
-                  className={`absolute top-0 inset-x-0 z-20 px-5 sm:px-7 py-3.5 ds-floating-header transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
-                    isResultHeaderHidden
-                      ? '-translate-y-full opacity-0 pointer-events-none'
-                      : 'translate-y-0 opacity-100'
-                  }`}
-                >
-                  <div className="flex flex-wrap items-center justify-between gap-2">
+                {viewMode === 'studio' && studioResult ? (
+                  /* Always-visible Pinned Top Action Bar for Studio Result */
+                  <div className="relative z-20 shrink-0 pl-12 sm:pl-14 pr-5 sm:pr-7 py-3 ds-floating-header border-b border-ds-ink/12 flex flex-wrap items-center justify-between gap-2.5">
                     <div className="flex flex-col gap-0.5 min-w-0">
                       <div className="flex items-baseline gap-2 text-xs sm:text-[13.5px]">
-                        <span className="font-bold text-ds-ink">
-                          {viewMode === 'studio'
-                            ? `생성된 제안서 (${totalStudioSlides}장)`
-                            : viewMode === 'compose'
-                              ? '원본 덱 합본 결과'
-                              : viewMode === 'generating'
-                                ? '제안서 생성 중...'
-                                : `관련 참고 자료 (${kitMatches.decks.length}건)`}
+                        <span className="font-bold text-ds-ink whitespace-nowrap">
+                          생성된 제안서 ({totalStudioSlides}장)
                         </span>
-                        <span className="text-ds-ink/55 truncate max-w-[200px] sm:max-w-[280px]">
+                        <span className="text-ds-ink/55 truncate max-w-[180px] sm:max-w-[260px]">
                           · {effectiveProject || freeText.slice(0, 26) || '제안서 초안'}
                         </span>
                       </div>
-                      <span className="text-[10.5px] text-ds-ink/55 truncate">
-                        {STEPPER_STEPS.find((s) => s.n === activeStep)?.label ?? '생성 결과'} · 슬라이드 교체·미리보기·PPT 다운로드 지원
+                      <span className="text-[10.5px] text-ds-ink/50 truncate hidden sm:block">
+                        아래 구성안에서 장표를 교체·추가한 뒤 하단 노란색 버튼으로 반영할 수 있습니다.
                       </span>
                     </div>
 
-                    <div className="flex items-center gap-1.5 shrink-0">
-                      {studioResult && viewMode !== 'studio' && (
-                        <button
-                          type="button"
-                          onClick={() => setViewMode('studio')}
-                          className="px-3 py-1.5 rounded-full ds-btn-solid text-[11px] font-bold cursor-pointer whitespace-nowrap"
-                        >
-                          스튜디오 보기
-                        </button>
-                      )}
+                    <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 shrink-0">
+                      <button
+                        type="button"
+                        onClick={handleOpenProposalPreview}
+                        className="h-8 sm:h-9 px-3 sm:px-3.5 rounded-full ds-btn-accent text-[11px] sm:text-xs font-bold flex items-center gap-1.5 transition-all active:scale-[0.98] cursor-pointer whitespace-nowrap shadow-sm"
+                      >
+                        <Eye className="w-3.5 h-3.5 shrink-0" />
+                        <span>제안서 미리보기</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={handleOpenRegisterDocModal}
+                        className={`h-8 sm:h-9 px-3 sm:px-3.5 rounded-full text-[11px] sm:text-xs font-bold flex items-center gap-1.5 transition-all active:scale-[0.98] cursor-pointer whitespace-nowrap ${
+                          registeredBuiltAt === studioResult.builtAt
+                            ? 'ds-badge-success border border-status-success/40'
+                            : 'bg-ds-ink/12 hover:bg-ds-ink/20 border border-ds-ink/20 text-ds-ink'
+                        }`}
+                      >
+                        {registeredBuiltAt === studioResult.builtAt ? (
+                          <>
+                            <Check className="w-3.5 h-3.5 shrink-0" />
+                            <span>문서 등록 완료</span>
+                          </>
+                        ) : (
+                          <>
+                            <FilePlus2 className="w-3.5 h-3.5 shrink-0" />
+                            <span>문서 등록</span>
+                          </>
+                        )}
+                      </button>
+
+                      <button
+                        type="button"
+                        disabled={isExporting}
+                        onClick={handleExportStudioPptx}
+                        className="h-8 sm:h-9 px-3.5 sm:px-4 rounded-full ds-btn-solid disabled:opacity-60 text-[11px] sm:text-xs font-bold flex items-center gap-1.5 transition-all active:scale-[0.98] cursor-pointer whitespace-nowrap shadow-md"
+                      >
+                        <Download className="w-3.5 h-3.5 shrink-0" />
+                        <span>
+                          {isExporting
+                            ? '생성 중...'
+                            : `PPT 다운로드 (${totalStudioSlides}장)`}
+                        </span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={handleSyncStudioToBasket}
+                        title="생성된 장표를 담은 장표함에 추가"
+                        className="h-8 sm:h-9 px-2.5 sm:px-3 rounded-full bg-ds-ink/8 hover:bg-ds-ink/16 border border-ds-ink/14 text-[11px] font-semibold text-ds-ink/85 flex items-center gap-1 cursor-pointer whitespace-nowrap"
+                      >
+                        <Layers className="w-3.5 h-3.5 shrink-0" />
+                        <span className="hidden sm:inline">담은 장표</span>
+                      </button>
+
                       {/* Mobile-only back to search conditions button */}
                       <button
                         type="button"
                         onClick={closeProposalResults}
                         title="검색 조건 입력 화면으로 이동"
-                        className="flex lg:hidden px-3 py-1.5 rounded-full ds-btn-ghost text-[11px] font-semibold items-center gap-1 cursor-pointer whitespace-nowrap"
+                        className="flex lg:hidden h-8 px-2.5 rounded-full ds-btn-ghost text-[11px] font-semibold items-center gap-1 cursor-pointer whitespace-nowrap"
                       >
                         <ChevronLeft className="w-3.5 h-3.5" />
-                        <span>검색 조건</span>
+                        <span>조건</span>
                       </button>
                     </div>
                   </div>
-                </div>
+                ) : (
+                  /* Floating Translucent Scroll-Aware Header Bar for Kit / Generating / Compose */
+                  <div
+                    className={`absolute top-0 inset-x-0 z-20 px-5 sm:px-7 py-3.5 ds-floating-header transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+                      isResultHeaderHidden
+                        ? '-translate-y-full opacity-0 pointer-events-none'
+                        : 'translate-y-0 opacity-100'
+                    }`}
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex flex-col gap-0.5 min-w-0">
+                        <div className="flex items-baseline gap-2 text-xs sm:text-[13.5px]">
+                          <span className="font-bold text-ds-ink">
+                            {viewMode === 'compose'
+                              ? '원본 덱 합본 결과'
+                              : viewMode === 'generating'
+                                ? '제안서 생성 중...'
+                                : `관련 참고 자료 (${kitMatches.decks.length}건)`}
+                          </span>
+                          <span className="text-ds-ink/55 truncate max-w-[200px] sm:max-w-[280px]">
+                            · {effectiveProject || freeText.slice(0, 26) || '제안서 초안'}
+                          </span>
+                        </div>
+                        <span className="text-[10.5px] text-ds-ink/55 truncate">
+                          {STEPPER_STEPS.find((s) => s.n === activeStep)?.label ?? '생성 결과'} · 슬라이드 교체·미리보기·PPT 다운로드 지원
+                        </span>
+                      </div>
+
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        {studioResult && (
+                          <button
+                            type="button"
+                            onClick={() => setViewMode('studio')}
+                            className="px-3 py-1.5 rounded-full ds-btn-solid text-[11px] font-bold cursor-pointer whitespace-nowrap"
+                          >
+                            스튜디오 보기
+                          </button>
+                        )}
+                        {/* Mobile-only back to search conditions button */}
+                        <button
+                          type="button"
+                          onClick={closeProposalResults}
+                          title="검색 조건 입력 화면으로 이동"
+                          className="flex lg:hidden px-3 py-1.5 rounded-full ds-btn-ghost text-[11px] font-semibold items-center gap-1 cursor-pointer whitespace-nowrap"
+                        >
+                          <ChevronLeft className="w-3.5 h-3.5" />
+                          <span>검색 조건</span>
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                )}
 
             {/* ==================== SLIDE-OUT LEFT REFERENCE DRAWER (참고 자료 서랍) ==================== */}
             <AnimatePresence>
@@ -2549,7 +2831,11 @@ export const ProposalGeneratorTab: React.FC<ProposalGeneratorTabProps> = ({
               ref={resultScrollRef}
               data-scroll-area
               onScroll={handleProposalResultScroll}
-              className="mr-scroll flex-1 min-h-0 overflow-y-auto pl-12 sm:pl-14 pr-5 sm:pr-7 pt-[92px] sm:pt-[80px] pb-24 flex flex-col gap-5"
+              className={`mr-scroll flex-1 min-h-0 overflow-y-auto pl-12 sm:pl-14 pr-5 sm:pr-7 flex flex-col gap-5 ${
+                viewMode === 'studio' && studioResult
+                  ? 'pt-5 pb-28'
+                  : 'pt-[92px] sm:pt-[80px] pb-24'
+              }`}
             >
 
           {/* ── STATE A: GENERATING PROGRESS ── */}
@@ -2890,63 +3176,41 @@ export const ProposalGeneratorTab: React.FC<ProposalGeneratorTabProps> = ({
                 </div>
               </div>
 
-              {/* 다운로드 & 다시 생성 CTA Row */}
-              <div className="flex flex-wrap items-center gap-2">
-                <button
-                  type="button"
-                  disabled={isExporting}
-                  onClick={handleExportStudioPptx}
-                  className="w-full sm:flex-1 sm:min-w-[200px] py-2.5 sm:py-3 px-4 sm:px-5 rounded-full ds-btn-solid disabled:opacity-60 text-xs font-bold flex items-center justify-center gap-2 transition-all active:scale-[0.98] cursor-pointer shadow-lg"
-                >
-                  <Download className="w-4 h-4 shrink-0" />
-                  <span>
-                    {isExporting
-                      ? 'PPT 생성 중...'
-                      : `제안서 장표 PPT 다운로드 (${totalStudioSlides}장)`}
-                  </span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={handleSyncStudioToBasket}
-                  className="flex-1 sm:flex-none justify-center px-3 sm:px-4 py-2.5 sm:py-3 rounded-full bg-ds-ink/12 hover:bg-ds-ink/22 border border-ds-ink/20 text-[11px] sm:text-xs font-semibold text-ds-ink flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
-                >
-                  <Layers className="w-3.5 h-3.5 shrink-0" />
-                  <span>담은 장표에 추가</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => runProposalGeneration(true)}
-                  className={`flex-1 sm:flex-none justify-center px-3 sm:px-4 py-2.5 sm:py-3 rounded-full text-[11px] sm:text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer whitespace-nowrap ${
-                    hasPendingStudioChanges
-                      ? 'bg-status-warning text-paper-ink hover:opacity-90 shadow-md'
-                      : 'bg-ds-ink/10 hover:bg-ds-ink/18 border border-ds-ink/18 text-ds-ink/90'
-                  }`}
-                >
-                  <RefreshCw className="w-3.5 h-3.5 shrink-0" />
-                  <span>
-                    {hasPendingStudioChanges
-                      ? '● 선택 반영 다시 생성'
-                      : '↻ 선택 반영 다시 생성'}
-                  </span>
-                </button>
-              </div>
-
               {/* 최종 제안서 구성안 (섹션별 슬라이드 교체/추가/제외) */}
               <div className="flex flex-col gap-2.5">
-                <h3 className="text-xs font-bold text-ds-ink border-l-2 border-ds-ink pl-2.5">
-                  최종 제안서 구성안{' '}
-                  <span className="font-normal text-ds-ink/55">
-                    — 섹션별 슬라이드 교체·추가·제외 가능
-                  </span>
-                </h3>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h3 className="text-xs font-bold text-ds-ink border-l-2 border-ds-ink pl-2.5">
+                    최종 제안서 구성안{' '}
+                    <span className="font-normal text-ds-ink/55">
+                      — 섹션별 슬라이드 교체·추가·제외 가능
+                    </span>
+                  </h3>
+                  {pendingStudioSummary.total > 0 && (
+                    <span className="px-2.5 py-0.5 rounded-full ds-badge-warning border border-status-warning/45 text-[10.5px] font-bold">
+                      반영 대기 {pendingStudioSummary.total}건 · 하단 노란색 버튼으로 다시 생성
+                    </span>
+                  )}
+                </div>
 
                 <div className="flex flex-col gap-2.5">
                   {studioResult.assetPlan.map((entry, idx) => {
                     const isLow = entry.score < 0.8;
                     const isExcluded =
                       entry.slide !== null && excludedIds.includes(entry.slide.id);
+                    const stagedOverrideId = overrides[entry.sectionId];
+                    const pendingReplaceSlide =
+                      stagedOverrideId && stagedOverrideId !== entry.slide?.id
+                        ? slides.find((s) => s.id === stagedOverrideId) ?? null
+                        : null;
+                    const appliedExtraIds = new Set(entry.extraSlides.map((s) => s.id));
+                    const pendingAddedSlides = (addedBySection[entry.sectionId] || [])
+                      .filter((id) => !appliedExtraIds.has(id))
+                      .map((id) => slides.find((s) => s.id === id))
+                      .filter((s): s is SlideItem => Boolean(s));
+                    const hasPendingReplace = Boolean(pendingReplaceSlide);
+                    const hasPendingAdd = pendingAddedSlides.length > 0;
+                    const hasPendingEdit = hasPendingReplace || hasPendingAdd;
+
                     const candOpenHere =
                       openCandCard?.sectionId === entry.sectionId
                         ? openCandCard.mode
@@ -2958,10 +3222,14 @@ export const ProposalGeneratorTab: React.FC<ProposalGeneratorTabProps> = ({
                     return (
                       <div
                         key={entry.sectionId}
-                        className={`rounded-2xl p-3.5 border transition-colors ${
-                          isLow
-                            ? 'bg-status-warning/10 border-status-warning/40'
-                            : 'bg-ds-ink/[0.05] border-ds-ink/14'
+                        className={`rounded-2xl p-3.5 transition-all ${
+                          hasPendingEdit
+                            ? 'border-2 border-status-warning bg-status-warning/[0.08] ring-2 ring-status-warning/25 shadow-[0_0_24px_-8px_rgba(251,191,36,0.45)]'
+                            : isExcluded
+                              ? 'border-2 border-status-danger/70 bg-status-danger/[0.08] ring-2 ring-status-danger/20'
+                              : isLow
+                                ? 'border bg-status-warning/10 border-status-warning/40'
+                                : 'border bg-ds-ink/[0.05] border-ds-ink/14'
                         }`}
                       >
                         <div className="flex flex-wrap items-center gap-1.5">
@@ -2991,19 +3259,29 @@ export const ProposalGeneratorTab: React.FC<ProposalGeneratorTabProps> = ({
                                 ? '도형 복제(편집)'
                                 : '원본 삽입'}
                           </span>
-                          {isLow && (
+                          {isLow && !hasPendingEdit && (
                             <span className="px-2 py-0.5 rounded-md ds-badge-warning text-[10px] font-semibold">
                               ⚠ 확인 권장
                             </span>
                           )}
                           {isExcluded && (
                             <span className="px-2 py-0.5 rounded-md ds-badge-danger text-[10px] font-semibold">
-                              제외됨 · 다시 생성 필요
+                              제외 예정 · 다시 생성 필요
                             </span>
                           )}
                           {entry.extraSlides.length > 0 && (
                             <span className="px-2 py-0.5 rounded-md ds-btn-solid text-[10px] font-bold">
                               +{entry.extraSlides.length}장 추가됨
+                            </span>
+                          )}
+                          {hasPendingReplace && (
+                            <span className="px-2 py-0.5 rounded-md bg-status-warning text-paper-ink text-[10px] font-bold">
+                              교체 예정 · 반영 대기
+                            </span>
+                          )}
+                          {hasPendingAdd && (
+                            <span className="px-2 py-0.5 rounded-md bg-status-warning text-paper-ink text-[10px] font-bold">
+                              +{pendingAddedSlides.length}장 추가 예정 · 반영 대기
                             </span>
                           )}
                         </div>
@@ -3057,6 +3335,118 @@ export const ProposalGeneratorTab: React.FC<ProposalGeneratorTabProps> = ({
                           </p>
                         )}
 
+                        {/* Applied Extra Slides (already reflected in current build) */}
+                        {entry.extraSlides.length > 0 && (
+                          <div className="mt-2.5 rounded-xl border border-ds-ink/12 bg-ds-ink/[0.04] p-2.5 space-y-1.5">
+                            <div className="text-[10.5px] font-semibold text-ds-ink/70">
+                              반영된 추가 슬라이드 ({entry.extraSlides.length}장)
+                            </div>
+                            <div className="flex flex-col gap-1.5">
+                              {entry.extraSlides.map((exSlide, exIdx) => (
+                                <div
+                                  key={`${exSlide.id}-${exIdx}`}
+                                  className="flex items-center gap-2 text-[11px]"
+                                >
+                                  <button
+                                    type="button"
+                                    onClick={() => onPreviewSlide(exSlide)}
+                                    className="w-[54px] aspect-[16/10] rounded-md overflow-hidden bg-paper-bg border border-ds-ink/18 shrink-0 cursor-pointer"
+                                  >
+                                    <SlideThumbnailSvg slide={exSlide} />
+                                  </button>
+                                  <div className="min-w-0 flex-1">
+                                    <div className="font-semibold text-ds-ink/90 truncate">
+                                      {exSlide.title}
+                                    </div>
+                                    <div className="text-[10px] text-ds-ink/50 truncate">
+                                      {exSlide.fileName} · p.{exSlide.pageNumber}
+                                    </div>
+                                  </div>
+                                </div>
+                              ))}
+                            </div>
+                          </div>
+                        )}
+
+                        {/* Staged Pending Replacement Callout (applies when yellow Regenerate button is clicked) */}
+                        {pendingReplaceSlide && (
+                          <div className="mt-2.5 rounded-xl border border-dashed border-status-warning/80 bg-status-warning/12 p-2.5 flex items-center gap-2.5">
+                            <button
+                              type="button"
+                              onClick={() => onPreviewSlide(pendingReplaceSlide)}
+                              className="w-[64px] aspect-[16/10] rounded-lg overflow-hidden bg-paper-bg border border-status-warning/60 shrink-0 cursor-pointer"
+                            >
+                              <SlideThumbnailSvg slide={pendingReplaceSlide} />
+                            </button>
+                            <div className="flex-1 min-w-0">
+                              <div className="text-[10.5px] font-bold text-status-warning-text flex items-center gap-1.5">
+                                <span>교체 예정 슬라이드</span>
+                                <span className="font-normal text-ds-ink/60">
+                                  (하단 ‘선택 반영 다시 생성’ 클릭 시 반영)
+                                </span>
+                              </div>
+                              <div className="text-[11.5px] font-semibold text-ds-ink truncate mt-0.5">
+                                {pendingReplaceSlide.title}
+                              </div>
+                              <div className="text-[10px] text-ds-ink/55 truncate">
+                                {pendingReplaceSlide.fileName} · p.{pendingReplaceSlide.pageNumber}
+                              </div>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => handleCancelPendingReplace(entry.sectionId)}
+                              className="px-2 py-1 rounded-lg bg-ds-ink/10 hover:bg-ds-ink/20 text-[10.5px] font-semibold text-ds-ink/80 cursor-pointer shrink-0"
+                            >
+                              취소
+                            </button>
+                          </div>
+                        )}
+
+                        {/* Staged Pending Additions Callout (applies when yellow Regenerate button is clicked) */}
+                        {pendingAddedSlides.length > 0 && (
+                          <div className="mt-2.5 rounded-xl border border-dashed border-status-warning/80 bg-status-warning/12 p-2.5 space-y-2">
+                            <div className="text-[10.5px] font-bold text-status-warning-text flex flex-wrap items-center gap-1.5">
+                              <span>추가 예정 슬라이드 ({pendingAddedSlides.length}장)</span>
+                              <span className="font-normal text-ds-ink/60">
+                                (하단 ‘선택 반영 다시 생성’ 클릭 시 반영)
+                              </span>
+                            </div>
+                            <div className="space-y-1.5">
+                              {pendingAddedSlides.map((addSlide) => (
+                                <div
+                                  key={addSlide.id}
+                                  className="flex items-center gap-2.5"
+                                >
+                                  <button
+                                    type="button"
+                                    onClick={() => onPreviewSlide(addSlide)}
+                                    className="w-[60px] aspect-[16/10] rounded-lg overflow-hidden bg-paper-bg border border-status-warning/60 shrink-0 cursor-pointer"
+                                  >
+                                    <SlideThumbnailSvg slide={addSlide} />
+                                  </button>
+                                  <div className="flex-1 min-w-0">
+                                    <div className="text-[11px] font-semibold text-ds-ink truncate">
+                                      {addSlide.title}
+                                    </div>
+                                    <div className="text-[10px] text-ds-ink/55 truncate">
+                                      {addSlide.fileName} · p.{addSlide.pageNumber}
+                                    </div>
+                                  </div>
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      handleCancelPendingAdd(entry.sectionId, addSlide.id)
+                                    }
+                                    className="px-2 py-1 rounded-lg bg-ds-ink/10 hover:bg-ds-ink/20 text-[10.5px] font-semibold text-ds-ink/80 cursor-pointer shrink-0"
+                                  >
+                                    취소
+                                  </button>
+                                </div>
+                              ))}
+                            </div>
+                          </div>
+                        )}
+
                         {/* Action Buttons */}
                         <div className="mt-2.5 flex flex-wrap gap-1.5">
                           <button
@@ -3072,10 +3462,12 @@ export const ProposalGeneratorTab: React.FC<ProposalGeneratorTabProps> = ({
                             className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold cursor-pointer transition-colors ${
                               candOpenHere === 'replace'
                                 ? 'ds-btn-solid'
-                                : 'bg-ds-ink/10 hover:bg-ds-ink/20 text-ds-ink/90'
+                                : hasPendingReplace
+                                  ? 'bg-status-warning/20 border border-status-warning/60 text-status-warning-text hover:bg-status-warning/30'
+                                  : 'bg-ds-ink/10 hover:bg-ds-ink/20 text-ds-ink/90'
                             }`}
                           >
-                            슬라이드 교체
+                            {hasPendingReplace ? '교체 슬라이드 변경' : '슬라이드 교체'}
                           </button>
                           <button
                             type="button"
@@ -3090,10 +3482,14 @@ export const ProposalGeneratorTab: React.FC<ProposalGeneratorTabProps> = ({
                             className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold cursor-pointer transition-colors ${
                               candOpenHere === 'add'
                                 ? 'ds-btn-solid'
-                                : 'bg-ds-ink/10 hover:bg-ds-ink/20 text-ds-ink/90'
+                                : hasPendingAdd
+                                  ? 'bg-status-warning/20 border border-status-warning/60 text-status-warning-text hover:bg-status-warning/30'
+                                  : 'bg-ds-ink/10 hover:bg-ds-ink/20 text-ds-ink/90'
                             }`}
                           >
-                            슬라이드 추가
+                            {hasPendingAdd
+                              ? `슬라이드 추가 (+${pendingAddedSlides.length} 예정)`
+                              : '슬라이드 추가'}
                           </button>
                           {entry.slide && (
                             <>
@@ -3130,13 +3526,26 @@ export const ProposalGeneratorTab: React.FC<ProposalGeneratorTabProps> = ({
                                 const isCur =
                                   candOpenHere === 'replace' &&
                                   entry.slide?.id === cSlide.id;
+                                const isStagedReplace =
+                                  candOpenHere === 'replace' &&
+                                  pendingReplaceSlide?.id === cSlide.id;
+                                const isStagedAdd =
+                                  candOpenHere === 'add' &&
+                                  pendingAddedSlides.some((s) => s.id === cSlide.id);
+                                const isAlreadyAdded =
+                                  candOpenHere === 'add' &&
+                                  appliedExtraIds.has(cSlide.id);
+                                const disabledPick =
+                                  isCur || isStagedReplace || isStagedAdd || isAlreadyAdded;
                                 return (
                                   <div
                                     key={cSlide.id}
                                     className={`rounded-xl p-2 border flex flex-col gap-1.5 ${
-                                      isCur
-                                        ? 'bg-status-success/10 border-status-success/45'
-                                        : 'bg-ds-surface-deep border-ds-ink/12'
+                                      isStagedReplace || isStagedAdd
+                                        ? 'bg-status-warning/12 border-status-warning/75'
+                                        : isCur || isAlreadyAdded
+                                          ? 'bg-status-success/10 border-status-success/45'
+                                          : 'bg-ds-surface-deep border-ds-ink/12'
                                     }`}
                                   >
                                     <div className="w-full aspect-[16/10] rounded-lg overflow-hidden bg-paper-bg">
@@ -3151,7 +3560,7 @@ export const ProposalGeneratorTab: React.FC<ProposalGeneratorTabProps> = ({
                                     </div>
                                     <button
                                       type="button"
-                                      disabled={isCur}
+                                      disabled={disabledPick}
                                       onClick={() =>
                                         handlePickCandidate(
                                           entry.sectionId,
@@ -3160,16 +3569,24 @@ export const ProposalGeneratorTab: React.FC<ProposalGeneratorTabProps> = ({
                                         )
                                       }
                                       className={`w-full py-1.5 rounded-lg text-[11px] font-bold transition-colors cursor-pointer ${
-                                        isCur
-                                          ? 'bg-ds-ink/15 text-ds-ink/55 cursor-default'
-                                          : 'ds-btn-solid'
+                                        isStagedReplace || isStagedAdd
+                                          ? 'bg-status-warning text-paper-ink cursor-default'
+                                          : isCur || isAlreadyAdded
+                                            ? 'bg-ds-ink/15 text-ds-ink/55 cursor-default'
+                                            : 'ds-btn-solid'
                                       }`}
                                     >
-                                      {isCur
-                                        ? '현재 선택됨'
-                                        : candOpenHere === 'add'
-                                          ? '이 섹션에 추가'
-                                          : '이 슬라이드 선택'}
+                                      {isStagedReplace
+                                        ? '교체 예정됨'
+                                        : isStagedAdd
+                                          ? '추가 예정됨'
+                                          : isCur
+                                            ? '현재 선택됨'
+                                            : isAlreadyAdded
+                                              ? '이미 추가됨'
+                                              : candOpenHere === 'add'
+                                                ? '이 섹션에 추가'
+                                                : '이 슬라이드 선택'}
                                     </button>
                                   </div>
                                 );
@@ -3185,6 +3602,71 @@ export const ProposalGeneratorTab: React.FC<ProposalGeneratorTabProps> = ({
             </div>
           )}
               </div>
+
+              {/* Contextual Bottom Floating Amber Bar — ONLY visible when replace/add/exclude changes are pending */}
+              <AnimatePresence>
+                {viewMode === 'studio' &&
+                  studioResult &&
+                  (hasPendingStudioChanges || pendingStudioSummary.total > 0) && (
+                    <motion.div
+                      key="pending-studio-floating-bar"
+                      initial={{ opacity: 0, y: 24, scale: 0.97 }}
+                      animate={{ opacity: 1, y: 0, scale: 1 }}
+                      exit={{ opacity: 0, y: 20, scale: 0.97 }}
+                      transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+                      className="absolute bottom-4 inset-x-4 sm:inset-x-6 z-25 pointer-events-none flex justify-center"
+                    >
+                      <div className="pointer-events-auto w-full max-w-[680px] rounded-2xl ds-dock border-2 border-status-warning/85 bg-ds-surface-deep/95 backdrop-blur-xl px-4 py-2.5 shadow-[0_14px_40px_rgba(0,0,0,0.55),0_0_28px_-6px_rgba(251,191,36,0.5)] flex flex-wrap items-center justify-between gap-2.5">
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <span className="w-2.5 h-2.5 rounded-full bg-status-warning shrink-0 shadow-[0_0_10px_rgba(251,191,36,0.9)]" />
+                          <div className="min-w-0">
+                            <div className="text-xs font-bold text-ds-ink truncate">
+                              {[
+                                pendingStudioSummary.replaceCount > 0
+                                  ? `교체 ${pendingStudioSummary.replaceCount}건`
+                                  : null,
+                                pendingStudioSummary.addCount > 0
+                                  ? `추가 ${pendingStudioSummary.addCount}건`
+                                  : null,
+                                pendingStudioSummary.excludeCount > 0
+                                  ? `제외 ${pendingStudioSummary.excludeCount}건`
+                                  : null,
+                              ]
+                                .filter(Boolean)
+                                .join(' · ') || '변경사항'}{' '}
+                              반영 대기 중
+                            </div>
+                            <div className="text-[10.5px] text-ds-ink/60 truncate">
+                              다시 생성을 누르면 수정한 구성안이 제안서에 반영됩니다.
+                            </div>
+                          </div>
+                        </div>
+
+                        <div className="flex items-center gap-2 shrink-0">
+                          <button
+                            type="button"
+                            onClick={handleCancelAllPending}
+                            className="px-3 py-2 rounded-xl bg-ds-ink/10 hover:bg-ds-ink/18 text-[11px] font-semibold text-ds-ink/80 cursor-pointer transition-colors whitespace-nowrap"
+                          >
+                            변경 취소
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => runProposalGeneration(true)}
+                            className="px-4 py-2 rounded-xl bg-status-warning hover:opacity-95 text-paper-ink text-xs font-bold flex items-center gap-1.5 transition-all active:scale-[0.98] cursor-pointer shadow-md whitespace-nowrap"
+                          >
+                            <RefreshCw className="w-3.5 h-3.5 shrink-0" />
+                            <span>
+                              {pendingStudioSummary.total > 0
+                                ? `선택 반영 다시 생성 (${pendingStudioSummary.total}건)`
+                                : '선택 반영 다시 생성'}
+                            </span>
+                          </button>
+                        </div>
+                      </div>
+                    </motion.div>
+                  )}
+              </AnimatePresence>
               </div>
             </div>
             </motion.section>
@@ -3950,6 +4432,461 @@ export const ProposalGeneratorTab: React.FC<ProposalGeneratorTabProps> = ({
                 ))}
               </div>
             </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* ==================== PROPOSAL RESULT PREVIEW MODAL (제안서 미리보기 — 순수 열람용, z-[212]) ==================== */}
+      <AnimatePresence>
+        {proposalPreviewOpen && studioResult && (() => {
+          const plan = studioResult.assetPlan;
+          const safeIdx = Math.min(Math.max(0, proposalPreviewIdx), Math.max(0, plan.length - 1));
+          const activeEntry = plan[safeIdx] ?? null;
+          if (!activeEntry) return null;
+
+          const activeDisplaySlide =
+            proposalPreviewExtraIdx >= 0 && activeEntry.extraSlides[proposalPreviewExtraIdx]
+              ? activeEntry.extraSlides[proposalPreviewExtraIdx]
+              : activeEntry.slide;
+
+          return (
+            <motion.div
+              key="proposal-result-preview-modal"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              onClick={() => setProposalPreviewOpen(false)}
+              className="fixed inset-0 z-[212] bg-black/78 backdrop-blur-md flex items-center justify-center p-2 sm:p-5"
+            >
+              <motion.div
+                initial={{ opacity: 0, scale: 0.96, y: 12 }}
+                animate={{ opacity: 1, scale: 1, y: 0 }}
+                exit={{ opacity: 0, scale: 0.96, y: 10 }}
+                transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+                onClick={(e) => e.stopPropagation()}
+                className="ds-modal-shell border border-ds-ink/18 rounded-2xl w-full max-w-[1120px] h-[min(88dvh,760px)] flex flex-col overflow-hidden text-ds-ink shadow-2xl"
+              >
+                {/* Top Header Bar */}
+                <div className="relative px-4 sm:px-6 py-3.5 border-b border-ds-ink/12 flex flex-wrap items-center justify-between gap-3 shrink-0 bg-ds-ink/[0.03]">
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <h2 className="font-display text-base sm:text-lg font-bold tracking-tight text-ds-ink whitespace-nowrap">
+                      제안서 생성 결과
+                    </h2>
+                    <span className="text-ds-ink/40 font-bold">·</span>
+                    <span className="font-display text-base sm:text-lg font-bold text-ds-ink tabular-nums whitespace-nowrap">
+                      {totalStudioSlides}장
+                    </span>
+                  </div>
+
+                  <div className="flex items-center gap-2 sm:gap-2.5 shrink-0">
+                    {/* 생성 정보 dropdown */}
+                    <div className="relative">
+                      <button
+                        type="button"
+                        onClick={() => setProposalPreviewInfoOpen((v) => !v)}
+                        className={`h-9 px-3 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap ${
+                          proposalPreviewInfoOpen
+                            ? 'bg-ds-ink/16 text-ds-ink border border-ds-ink/24'
+                            : 'text-ds-ink/75 hover:text-ds-ink hover:bg-ds-ink/10 border border-transparent'
+                        }`}
+                      >
+                        <span>생성 정보</span>
+                        <ChevronDown
+                          className={`w-3.5 h-3.5 transition-transform ${
+                            proposalPreviewInfoOpen ? 'rotate-180' : ''
+                          }`}
+                        />
+                      </button>
+
+                      {proposalPreviewInfoOpen && (
+                        <div className="absolute right-0 top-full mt-2 z-30 w-[300px] sm:w-[340px] ds-dock rounded-2xl p-3.5 shadow-2xl border border-ds-ink/18">
+                          <div className="text-xs font-bold text-ds-ink mb-2.5 flex items-center justify-between">
+                            <span>제안서 생성 정보</span>
+                            <span className="px-2 py-0.5 rounded-full ds-badge-success text-[10px] font-bold">
+                              자동 검증 통과
+                            </span>
+                          </div>
+                          <div className="grid grid-cols-2 gap-1.5 text-[11px]">
+                            {[
+                              {
+                                k: '출력 형식',
+                                v:
+                                  studioResult.proposalFormat === 'proposal_deck'
+                                    ? '제안서 장표형'
+                                    : '세로 계획서형',
+                              },
+                              {
+                                k: '장표 테마',
+                                v:
+                                  THEME_OPTIONS.find((t) => t.id === studioResult.themeId)
+                                    ?.label.split(' ')[0] ?? 'Soft Blue',
+                              },
+                              { k: '기준 스타일', v: 'OTDR 운영관리' },
+                              { k: '사용 슬라이드', v: `${totalStudioSlides}장` },
+                              { k: '수동 교체', v: `${studioResult.manualOverridesCount}건` },
+                              { k: '제외', v: `${studioResult.excludedCount}건` },
+                              {
+                                k: '간지 (Ⅰ~Ⅳ)',
+                                v: studioResult.includeDividers ? '포함' : '미포함',
+                              },
+                              {
+                                k: '출력 방식',
+                                v:
+                                  studioResult.assemblyMode === 'editable_recompose'
+                                    ? `편집 가능 (${studioResult.extractionConfidence}%)`
+                                    : '빠른 이미지형',
+                              },
+                            ].map((row) => (
+                              <div
+                                key={row.k}
+                                className="rounded-lg bg-ds-surface-deep border border-ds-ink/10 px-2.5 py-1.5"
+                              >
+                                <div className="text-[10px] text-ds-ink/50">{row.k}</div>
+                                <div className="font-semibold text-ds-ink truncate mt-0.5">
+                                  {row.v}
+                                </div>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={handleOpenRegisterDocModal}
+                      className={`h-9 px-3.5 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap ${
+                        registeredBuiltAt === studioResult.builtAt
+                          ? 'ds-badge-success border border-status-success/40'
+                          : 'bg-ds-ink/10 hover:bg-ds-ink/18 border border-ds-ink/18 text-ds-ink'
+                      }`}
+                    >
+                      {registeredBuiltAt === studioResult.builtAt ? (
+                        <>
+                          <Check className="w-3.5 h-3.5" />
+                          <span>문서 등록 완료</span>
+                        </>
+                      ) : (
+                        <>
+                          <FilePlus2 className="w-3.5 h-3.5" />
+                          <span>문서 등록</span>
+                        </>
+                      )}
+                    </button>
+
+                    <button
+                      type="button"
+                      disabled={isExporting}
+                      onClick={handleExportStudioPptx}
+                      className="h-9 px-4 sm:px-5 rounded-xl ds-btn-accent disabled:opacity-60 text-xs font-bold flex items-center gap-1.5 transition-all active:scale-[0.98] cursor-pointer whitespace-nowrap shadow-md"
+                    >
+                      <Download className="w-3.5 h-3.5 shrink-0" />
+                      <span>{isExporting ? '생성 중...' : 'PPT 다운로드'}</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => setProposalPreviewOpen(false)}
+                      aria-label="제안서 미리보기 닫기"
+                      className="w-9 h-9 rounded-xl bg-ds-ink/8 hover:bg-ds-ink/16 border border-ds-ink/12 flex items-center justify-center text-ds-ink/80 hover:text-ds-ink transition-colors cursor-pointer"
+                    >
+                      <X className="w-4 h-4" />
+                    </button>
+                  </div>
+                </div>
+
+                {/* 2-Column Pure Preview Body: Left (최종 구성안) | Right (장표 미리보기) */}
+                <div className="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-[260px_1fr] divide-y lg:divide-y-0 lg:divide-x divide-ds-ink/10 overflow-hidden">
+                  {/* Left Column: 최종 구성안 */}
+                  <aside className="flex flex-col min-h-0 bg-ds-ink/[0.025] max-h-[180px] lg:max-h-none">
+                    <div className="px-4 pt-4 pb-2.5 flex items-center justify-between shrink-0">
+                      <h3 className="font-display text-sm font-bold text-ds-ink">
+                        최종 구성안
+                      </h3>
+                      <span className="text-[11px] text-ds-ink/50 tabular-nums">
+                        {plan.length}개 섹션
+                      </span>
+                    </div>
+
+                    <div
+                      data-scroll-area
+                      className="flex-1 min-h-0 overflow-y-auto mr-scroll px-3 pb-4 space-y-1.5"
+                    >
+                      {plan.map((entry, idx) => {
+                        const selected = idx === safeIdx;
+                        const numLabel = String(idx + 1).padStart(2, '0');
+                        return (
+                          <button
+                            key={entry.sectionId}
+                            type="button"
+                            onClick={() => {
+                              setProposalPreviewIdx(idx);
+                              setProposalPreviewExtraIdx(-1);
+                            }}
+                            className={`w-full text-left px-3 py-2.5 rounded-xl flex items-center justify-between gap-2 transition-all cursor-pointer ${
+                              selected
+                                ? 'ds-surface-card-active text-ds-ink font-bold shadow-sm'
+                                : 'bg-ds-ink/[0.03] hover:bg-ds-ink/[0.08] text-ds-ink/75 hover:text-ds-ink'
+                            }`}
+                          >
+                            <div className="flex items-center gap-2 min-w-0">
+                              <span
+                                className={`text-xs font-mono tabular-nums shrink-0 ${
+                                  selected ? 'ds-accent-text font-bold' : 'text-ds-ink/45'
+                                }`}
+                              >
+                                {numLabel}
+                              </span>
+                              <span className="text-xs truncate">{entry.sectionTitle}</span>
+                            </div>
+                            {entry.extraSlides.length > 0 && (
+                              <span className="px-1.5 py-0.5 rounded bg-ds-ink/12 text-[9.5px] font-bold text-ds-ink/85 tabular-nums shrink-0">
+                                +{entry.extraSlides.length}
+                              </span>
+                            )}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </aside>
+
+                  {/* Right Main Canvas: Pure Slide Preview */}
+                  <div
+                    data-scroll-area
+                    className="flex-1 min-h-0 overflow-y-auto mr-scroll px-5 sm:px-9 py-5 flex flex-col items-center justify-between gap-4"
+                  >
+                    {/* Section Heading + Optional Extra Slide Tabs */}
+                    <div className="w-full flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <span className="font-mono text-base font-bold ds-accent-text tabular-nums">
+                          {String(safeIdx + 1).padStart(2, '0')}
+                        </span>
+                        <h3 className="font-display text-base sm:text-lg font-bold text-ds-ink truncate">
+                          {activeEntry.sectionTitle}
+                        </h3>
+                      </div>
+
+                      {activeEntry.extraSlides.length > 0 && (
+                        <div className="flex items-center gap-1">
+                          <button
+                            type="button"
+                            onClick={() => setProposalPreviewExtraIdx(-1)}
+                            className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold cursor-pointer ${
+                              proposalPreviewExtraIdx === -1
+                                ? 'ds-btn-solid'
+                                : 'bg-ds-ink/8 text-ds-ink/70 hover:text-ds-ink'
+                            }`}
+                          >
+                            기본 장표
+                          </button>
+                          {activeEntry.extraSlides.map((ex, eIdx) => (
+                            <button
+                              key={`${ex.id}-${eIdx}`}
+                              type="button"
+                              onClick={() => setProposalPreviewExtraIdx(eIdx)}
+                              className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold cursor-pointer ${
+                                proposalPreviewExtraIdx === eIdx
+                                  ? 'ds-btn-solid'
+                                  : 'bg-ds-ink/8 text-ds-ink/70 hover:text-ds-ink'
+                              }`}
+                            >
+                              추가 {eIdx + 1}
+                            </button>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+
+                    {/* Large 16:10 Slide Preview Frame */}
+                    <div className="w-full max-w-[780px] flex-1 flex flex-col items-center justify-center my-auto">
+                      <div className="w-full aspect-[16/10] rounded-2xl overflow-hidden border border-ds-ink/18 bg-ds-surface-deep shadow-[0_20px_54px_rgba(0,0,0,0.38)] relative flex items-center justify-center">
+                        {activeDisplaySlide ? (
+                          <SlideThumbnailSvg slide={activeDisplaySlide} />
+                        ) : (
+                          <div className="w-full h-full p-8 flex flex-col items-center justify-center text-center gap-2">
+                            <span className="text-sm font-bold text-ds-ink">
+                              {activeEntry.sectionTitle}
+                            </span>
+                            <span className="text-xs text-ds-ink/55">
+                              표시할 장표가 없습니다.
+                            </span>
+                          </div>
+                        )}
+                        {activeDisplaySlide && (
+                          <div className="absolute bottom-2.5 right-3 px-2.5 py-1 rounded-lg bg-black/68 text-[10.5px] text-white/90 font-medium backdrop-blur-xs max-w-[85%] truncate">
+                            {activeDisplaySlide.fileName} · p.{activeDisplaySlide.pageNumber}
+                          </div>
+                        )}
+                      </div>
+                    </div>
+
+                    {/* Minimal Slide Pager (Prev / Index / Next) */}
+                    <div className="w-full flex items-center justify-center gap-3 pt-1">
+                      <button
+                        type="button"
+                        disabled={safeIdx <= 0}
+                        onClick={() => {
+                          setProposalPreviewIdx((prev) => Math.max(0, prev - 1));
+                          setProposalPreviewExtraIdx(-1);
+                        }}
+                        className="h-9 px-3.5 rounded-xl bg-ds-ink/8 hover:bg-ds-ink/16 disabled:opacity-35 disabled:pointer-events-none border border-ds-ink/12 text-xs font-semibold text-ds-ink flex items-center gap-1.5 transition-colors cursor-pointer"
+                      >
+                        <ChevronLeft className="w-3.5 h-3.5" />
+                        <span>이전 장표</span>
+                      </button>
+                      <span className="text-xs font-mono font-semibold text-ds-ink/65 tabular-nums min-w-[64px] text-center">
+                        {safeIdx + 1} / {plan.length}
+                      </span>
+                      <button
+                        type="button"
+                        disabled={safeIdx >= plan.length - 1}
+                        onClick={() => {
+                          setProposalPreviewIdx((prev) => Math.min(plan.length - 1, prev + 1));
+                          setProposalPreviewExtraIdx(-1);
+                        }}
+                        className="h-9 px-3.5 rounded-xl bg-ds-ink/8 hover:bg-ds-ink/16 disabled:opacity-35 disabled:pointer-events-none border border-ds-ink/12 text-xs font-semibold text-ds-ink flex items-center gap-1.5 transition-colors cursor-pointer"
+                      >
+                        <span>다음 장표</span>
+                        <ChevronRight className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              </motion.div>
+            </motion.div>
+          );
+        })()}
+      </AnimatePresence>
+
+      {/* ==================== REGISTER PROPOSAL TO ARCHIVE DOCUMENTS MODAL (문서 등록, z-[215]) ==================== */}
+      <AnimatePresence>
+        {registerDocModalOpen && studioResult && (
+          <motion.div
+            key="register-proposal-doc-modal"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            onClick={() => setRegisterDocModalOpen(false)}
+            className="fixed inset-0 z-[215] bg-black/75 backdrop-blur-md flex items-center justify-center p-4"
+          >
+            <motion.form
+              onSubmit={handleConfirmRegisterDoc}
+              initial={{ opacity: 0, scale: 0.95, y: 12 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.96, y: 10 }}
+              onClick={(e) => e.stopPropagation()}
+              className="mr-glass-card w-full max-w-[460px] rounded-2xl overflow-hidden flex flex-col text-ds-ink shadow-2xl"
+            >
+              <div className="px-5 py-3.5 border-b border-ds-ink/12 flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <FilePlus2 className="w-4 h-4 ds-accent-icon" />
+                  <h3 className="font-display text-sm font-bold text-ds-ink">
+                    제안서 문서 등록
+                  </h3>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setRegisterDocModalOpen(false)}
+                  className="w-8 h-8 rounded-lg bg-ds-ink/8 hover:bg-ds-ink/16 flex items-center justify-center cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              <div className="p-5 space-y-4">
+                <div className="space-y-1.5">
+                  <label className="text-xs font-semibold text-ds-ink/80 block">
+                    문서 제목
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={registerDocTitle}
+                    onChange={(e) => setRegisterDocTitle(e.target.value)}
+                    placeholder="등록할 제안서 제목을 입력하세요"
+                    className="w-full rounded-xl ds-input px-3.5 py-2.5 text-xs text-ds-ink focus:outline-none"
+                  />
+                </div>
+
+                <div className="grid grid-cols-2 gap-3">
+                  <div className="space-y-1.5">
+                    <label className="text-xs font-semibold text-ds-ink/80 block">
+                      문서 유형
+                    </label>
+                    <select
+                      value={registerDocType}
+                      onChange={(e) => setRegisterDocType(e.target.value)}
+                      className="w-full rounded-xl ds-input px-3 py-2 text-xs text-ds-ink focus:outline-none cursor-pointer"
+                    >
+                      <option value="제안서">제안서</option>
+                      <option value="기술자료">기술자료</option>
+                      <option value="보고서">보고서</option>
+                      <option value="기타산출물">기타산출물</option>
+                    </select>
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <label className="text-xs font-semibold text-ds-ink/80 block">
+                      열람 권한 등급
+                    </label>
+                    <select
+                      value={registerDocPermission}
+                      onChange={(e) =>
+                        setRegisterDocPermission(
+                          Number(e.target.value) as PermissionLevelId
+                        )
+                      }
+                      className="w-full rounded-xl ds-input px-3 py-2 text-xs text-ds-ink focus:outline-none cursor-pointer"
+                    >
+                      {PERMISSION_LEVELS.map((p) => (
+                        <option key={p.level} value={p.level}>
+                          Lv.{p.level} {p.roleLabel} 이상
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+
+                {/* Summary Box */}
+                <div className="rounded-xl bg-ds-surface-deep border border-ds-ink/12 p-3 text-[11.5px] space-y-1 text-ds-ink/75">
+                  <div className="flex items-center justify-between">
+                    <span className="text-ds-ink/50">파일 형식 · 분량</span>
+                    <span className="font-semibold text-ds-ink tabular-nums">
+                      PPTX · 총 {totalStudioSlides}장 ({studioResult.assetPlan.length}개 섹션)
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between">
+                    <span className="text-ds-ink/50">등록자 · 소속</span>
+                    <span className="font-semibold text-ds-ink">
+                      안현정 · AX 연구소
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between">
+                    <span className="text-ds-ink/50">연동 범위</span>
+                    <span className="font-semibold ds-accent-text">
+                      문서함 · 통합검색 · AI 출처 검색
+                    </span>
+                  </div>
+                </div>
+              </div>
+
+              <div className="px-5 py-3.5 border-t border-ds-ink/12 flex items-center justify-end gap-2 bg-ds-ink/[0.02]">
+                <button
+                  type="button"
+                  onClick={() => setRegisterDocModalOpen(false)}
+                  className="px-4 py-2 rounded-xl bg-ds-ink/10 hover:bg-ds-ink/18 text-xs font-semibold text-ds-ink/80 cursor-pointer"
+                >
+                  취소
+                </button>
+                <button
+                  type="submit"
+                  className="px-5 py-2 rounded-xl ds-btn-accent text-xs font-bold flex items-center gap-1.5 cursor-pointer shadow-md"
+                >
+                  <FilePlus2 className="w-3.5 h-3.5" />
+                  <span>문서함에 등록</span>
+                </button>
+              </div>
+            </motion.form>
           </motion.div>
         )}
       </AnimatePresence>

@@ -53,7 +53,9 @@ import { FolderBrowserModal } from './components/FolderBrowserModal';
 import { PartnerGalleryModal } from './components/PartnerGalleryModal';
 import { ProjectShuffleModal } from './components/ProjectShuffleModal';
 import { UserHierarchyModal } from './components/UserHierarchyModal';
+import { BoardExplorerModal } from './components/BoardExplorerModal';
 import { DocAutoGenModal, DocGenTab } from './components/DocAutoGenModal';
+import { RegisterProposalDocInput } from './components/ProposalGeneratorTab';
 import { ReportWriterModal } from './components/ReportWriterModal';
 import {
   INITIAL_WORK_REPORTS,
@@ -319,6 +321,7 @@ export default function App() {
   const [favoriteDocIds, setFavoriteDocIds] = useState<string[]>(['doc-1']);
   const [boardState, setBoardState] =
     useState<BoardWidgetState>(INITIAL_BOARD_STATE);
+  const [isBoardExplorerOpen, setIsBoardExplorerOpen] = useState<boolean>(false);
   const [partners, setPartners] = useState<PartnerItem[]>(INITIAL_PARTNERS);
   const [isPartnerGalleryOpen, setIsPartnerGalleryOpen] =
     useState<boolean>(false);
@@ -418,6 +421,7 @@ export default function App() {
         isDocAutoGenOpen ||
         isReportWriterOpen ||
         isIntegratedSearchOpen ||
+        isBoardExplorerOpen ||
         isDocHistoryOpen ||
         isGuideOpen
     );
@@ -431,6 +435,7 @@ export default function App() {
     isDocAutoGenOpen,
     isReportWriterOpen,
     isIntegratedSearchOpen,
+    isBoardExplorerOpen,
     isDocHistoryOpen,
     isGuideOpen,
   ]);
@@ -925,6 +930,99 @@ export default function App() {
     [state.permissionLevel]
   );
 
+  const handleRegisterProposalDoc = useCallback(
+    (input: RegisterProposalDocInput) => {
+      const today = new Date();
+      const dateStr = `${today.getFullYear()}-${String(
+        today.getMonth() + 1
+      ).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
+      const cleanTitle = input.title.trim() || '자동 생성 제안서';
+      const safeFileName = `${cleanTitle.replace(/[\\/:*?"<>|]/g, '_')}.pptx`;
+      const sizeMb = Math.max(1.2, +(input.slideCount * 0.45).toFixed(1));
+      const sizeLabel = `${sizeMb} MB`;
+      const docId = `doc-prop-${Date.now()}`;
+      const sectionLines = input.sections
+        .map(
+          (s) =>
+            `${String(s.order).padStart(2, '0')}. ${s.sectionTitle} — ${s.slideTitle} (${s.sourceFile})`
+        )
+        .join('\n');
+
+      const newDoc: ArchiveDocument = {
+        id: docId,
+        title: cleanTitle,
+        author: '안현정',
+        content: `${input.summary}\n\n[구성 장표 ${input.slideCount}장]\n${sectionLines}`,
+        docType: input.docType || '제안서',
+        docTypes: Array.from(new Set([input.docType || '제안서', '제안서'])),
+        date: dateStr,
+        minPermission: input.minPermission,
+        fileFormat: 'PPTX',
+        fileSize: sizeLabel,
+        fileName: safeFileName,
+        summary: input.summary,
+        project: input.clientName?.trim() || '자동 생성 제안서',
+        department: 'AX 연구소',
+        division: 'AX 연구소',
+        docCode: `DOC-PRP-${today.getFullYear()}-${String(
+          Math.floor(100 + Math.random() * 899)
+        )}`,
+        isUserUpload: true,
+        previewSections: [
+          {
+            heading: '1. 제안서 기본 정보',
+            body: input.summary,
+            table: {
+              headers: ['항목', '내용'],
+              rows: [
+                ['제안서명', cleanTitle],
+                ['발주처 / 대상', input.clientName?.trim() || '자동 분석'],
+                ['사업 유형', input.projectType || '제안서'],
+                ['총 장표 수', `${input.slideCount}장 (PPTX)`],
+                ['작성자 / 소속', '안현정 (AX 연구소)'],
+                ['열람 권한', `Lv.${input.minPermission} 이상`],
+                ['등록 일자', dateStr],
+              ],
+            },
+          },
+          {
+            heading: `2. 최종 구성안 (${input.sections.length}개 목차 · ${input.slideCount}장)`,
+            body: '제안서 생성 스튜디오에서 확정된 장표별 구성 내역과 적합도 점수입니다.',
+            table: {
+              headers: ['순번', '목차', '대표 장표', '참고 원본', '적합도'],
+              rows: input.sections.map((sec) => [
+                String(sec.order).padStart(2, '0'),
+                sec.sectionTitle,
+                sec.slideTitle,
+                sec.sourceFile,
+                sec.score.toFixed(2),
+              ]),
+            },
+          },
+        ],
+      };
+
+      setDocuments((prev) => [newDoc, ...prev]);
+      const newNoti: NotificationItem = {
+        id: `noti-${docId}`,
+        type: 'upload',
+        title: '새 문서 등록',
+        fileName: safeFileName,
+        actor: '안현정',
+        date: dateStr,
+        unread: true,
+      };
+      setNotifications((prev) => [newNoti, ...prev]);
+
+      const toastLabel = `${cleanTitle} 등록됨`;
+      setRecentUploadName(toastLabel);
+      window.setTimeout(() => {
+        setRecentUploadName((curr) => (curr === toastLabel ? null : curr));
+      }, 3600);
+    },
+    []
+  );
+
   const handleUpdateBoard = useCallback((patch: Partial<BoardWidgetState>) => {
     setBoardState((prev) => ({ ...prev, ...patch }));
   }, []);
@@ -949,6 +1047,7 @@ export default function App() {
       setBoardState((prev) => ({
         ...prev,
         posts: [newPost, ...prev.posts],
+        currentPage: 1,
         isComposing: false,
         draftTitle: '',
         draftContent: '',
@@ -1160,7 +1259,8 @@ export default function App() {
       isUserHierarchyOpen ||
       isDocAutoGenOpen ||
       isReportWriterOpen ||
-      isIntegratedSearchOpen
+      isIntegratedSearchOpen ||
+      isBoardExplorerOpen
   );
   const hasActiveModal = Boolean(
     hasOtherModalOpen || (isChatOpen && chatMode === 'popup')
@@ -1333,7 +1433,8 @@ export default function App() {
             isUserHierarchyOpen ||
             isDocAutoGenOpen ||
             isReportWriterOpen ||
-            isIntegratedSearchOpen
+            isIntegratedSearchOpen ||
+            isBoardExplorerOpen
         )}
         isLoggedIn={isLoggedIn}
         documents={documents}
@@ -1369,6 +1470,19 @@ export default function App() {
         onToggleBoardBookmark={handleToggleBoardBookmark}
         onOpenBoardPost={handleOpenBoardPost}
         onAddBoardComment={handleAddBoardComment}
+        onOpenBoardExplorer={() => {
+          setOpenPopover(null);
+          setActiveFolder(null);
+          setSelectedDocument(null);
+          setIsPartnerGalleryOpen(false);
+          setIsProjectShuffleOpen(false);
+          setIsUserHierarchyOpen(false);
+          setIsDocAutoGenOpen(false);
+          setIsReportWriterOpen(false);
+          setAutoFlow(false);
+          autoFlowRef.current = false;
+          setIsBoardExplorerOpen(true);
+        }}
         partners={partners}
         onOpenPartnerGallery={() => {
           setOpenPopover(null);
@@ -2277,6 +2391,22 @@ export default function App() {
         onAddUser={(newUser) => setUsers((prev) => [newUser, ...prev])}
       />
 
+      {/* ==================== FULL-SCREEN BOARD EXPLORER OVERLAY ==================== */}
+      <BoardExplorerModal
+        isOpen={isBoardExplorerOpen}
+        onClose={() => setIsBoardExplorerOpen(false)}
+        boardState={boardState}
+        theme={
+          ROOM_COLOR_THEMES.find((t) => t.id === state.themeId) ??
+          ROOM_COLOR_THEMES[0]
+        }
+        onUpdateBoard={handleUpdateBoard}
+        onAddBoardPost={handleAddBoardPost}
+        onToggleBoardBookmark={handleToggleBoardBookmark}
+        onOpenBoardPost={handleOpenBoardPost}
+        onAddBoardComment={handleAddBoardComment}
+      />
+
       {/* ==================== FULL-SCREEN INTEGRATED DOCUMENT SEARCH STUDIO ==================== */}
       <IntegratedSearchModal
         isOpen={isIntegratedSearchOpen}
@@ -2327,6 +2457,8 @@ export default function App() {
         }}
         selectedSlideIds={selectedSlideIds}
         onChangeSelectedSlideIds={setSelectedSlideIds}
+        onRegisterProposalDoc={handleRegisterProposalDoc}
+        defaultPermissionLevel={state.permissionLevel}
       />
 
       {/* ==================== REPORT WRITER WORKSPACE (주간보고 / 월간보고 / 이전 보고서 활용) ==================== */}
@@ -2403,7 +2535,8 @@ export default function App() {
                 isUserHierarchyOpen ||
                 isDocAutoGenOpen ||
                 isReportWriterOpen ||
-                isIntegratedSearchOpen
+                isIntegratedSearchOpen ||
+                isBoardExplorerOpen
               ? {
                   x: viewport.w / 2 - 66,
                   y: viewport.h + 100,

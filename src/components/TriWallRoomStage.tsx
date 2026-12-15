@@ -54,6 +54,7 @@ interface TriWallRoomStageProps {
   onToggleBoardBookmark: (postId: string) => void;
   onOpenBoardPost: (postId: string) => void;
   onAddBoardComment: (postId: string, text: string) => void;
+  onOpenBoardExplorer: () => void;
   partners: PartnerItem[];
   onOpenPartnerGallery: () => void;
   projects: ProjectItem[];
@@ -101,6 +102,7 @@ export const TriWallRoomStage: React.FC<TriWallRoomStageProps> = React.memo(({
   onToggleBoardBookmark,
   onOpenBoardPost,
   onAddBoardComment,
+  onOpenBoardExplorer,
   partners,
   onOpenPartnerGallery,
   projects,
@@ -283,6 +285,7 @@ export const TriWallRoomStage: React.FC<TriWallRoomStageProps> = React.memo(({
     onToggleBoardBookmark,
     onOpenBoardPost,
     onAddBoardComment,
+    onOpenBoardExplorer,
     partners,
     onOpenPartnerGallery,
     projects,

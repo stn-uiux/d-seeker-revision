@@ -756,15 +756,15 @@ export const IntegratedSearchModal: React.FC<IntegratedSearchModalProps> = ({
                             </p>
 
                             <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-ds-ink/55 tabular-nums">
-                              <span>{doc.docType}</span>
+                              <span className="whitespace-nowrap">{doc.docType}</span>
                               <span aria-hidden="true">·</span>
-                              <span>
+                              <span className="whitespace-nowrap">
                                 {highlightText(doc.author, searchFilter.query)}
                               </span>
                               <span aria-hidden="true">·</span>
-                              <span>{doc.department}</span>
+                              <span className="whitespace-nowrap">{doc.department}</span>
                               <span aria-hidden="true">·</span>
-                              <span className="font-mono">{doc.docCode}</span>
+                              <span className="font-mono whitespace-nowrap">{doc.docCode}</span>
                             </div>
                           </div>
                         </div>

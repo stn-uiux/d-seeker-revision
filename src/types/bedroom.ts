@@ -959,6 +959,9 @@ export interface BoardWidgetState {
   posts: BoardPost[];
   query: string;
   sortBy: 'latest' | 'views';
+  bookmarkOnly: boolean;
+  categoryFilter: '전체' | BoardCategory;
+  currentPage: number;
   noticeIndex: number;
   selectedPostId: string | null;
   isComposing: boolean;
@@ -1097,12 +1100,75 @@ export const INITIAL_BOARD_POSTS: BoardPost[] = [
     bookmarked: false,
     comments: [],
   },
+  {
+    id: 'post-8',
+    category: '업무',
+    title: '제안서 자동 생성 스튜디오 템플릿 v3 업데이트',
+    content:
+      'AX 연구소에서 제안서 생성 스튜디오의 장표 미리보기 및 문서함 즉시 등록 기능을 반영했습니다. 생성된 제안서를 클릭 한 번으로 사내 문서함에 등록해 팀원과 공유할 수 있습니다.',
+    author: '안현정',
+    date: '11-27',
+    views: 164,
+    bookmarked: true,
+    comments: [],
+  },
+  {
+    id: 'post-9',
+    category: '자료',
+    title: '한국철도공사 IP-MPLS 제안서 표준 장표 모음',
+    content:
+      '철도 전송망 구축 사업 제안 시 자주 활용되는 망 이중화, 무중단 절체, OTDR 감시 구성도 표준 장표를 정리해 공유드립니다.',
+    author: '네트워크팀',
+    date: '11-25',
+    views: 279,
+    bookmarked: false,
+    comments: [],
+  },
+  {
+    id: 'post-10',
+    category: 'Q&A',
+    title: '권한 등급 Lv.2 이상 기술자료 열람 신청 방법',
+    content:
+      '타 본부 프로젝트의 시험성적서나 보안 아키텍처 문서를 열람해야 할 때 부서장 승인 요청을 어디서 진행하면 되는지 문의드립니다.',
+    author: '최민수',
+    date: '11-22',
+    views: 83,
+    bookmarked: false,
+    comments: [],
+  },
+  {
+    id: 'post-11',
+    category: '공지',
+    title: '사내 정보보호 및 외부 반출 문서 워터마크 의무화',
+    content:
+      '보안 등급이 지정된 제안서 및 기술자료를 외부 발주처로 송부할 경우 반드시 최신 표준 워터마크를 적용해 주시기 바랍니다.',
+    author: '정보보안팀',
+    date: '11-19',
+    views: 312,
+    bookmarked: false,
+    comments: [],
+  },
+  {
+    id: 'post-12',
+    category: '자유',
+    title: '12월 AX 연구소 기술 세미나 참석자 모집',
+    content:
+      '사내 RAG 검색 고도화와 멀티에이전트 UI 적용 사례를 주제로 가벼운 점심 세미나를 진행합니다. 관심 있으신 분들은 댓글로 신청해 주세요!',
+    author: 'AX 연구소',
+    date: '11-15',
+    views: 118,
+    bookmarked: false,
+    comments: [],
+  },
 ];
 
 export const INITIAL_BOARD_STATE: BoardWidgetState = {
   posts: INITIAL_BOARD_POSTS,
   query: '',
   sortBy: 'latest',
+  bookmarkOnly: false,
+  categoryFilter: '전체',
+  currentPage: 1,
   noticeIndex: 0,
   selectedPostId: null,
   isComposing: false,
