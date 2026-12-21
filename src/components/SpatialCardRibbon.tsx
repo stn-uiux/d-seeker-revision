@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
   ArrowRight,
@@ -12,14 +12,12 @@ import {
   Layers,
   ListFilter,
   Maximize2,
-  Moon,
   PenLine,
   Search,
   Send,
   Sparkles,
   Star,
   Upload,
-  Wind,
 } from 'lucide-react';
 import {
   ArchiveDocument,
@@ -53,373 +51,535 @@ import {
   FOUNDATION_COLORS,
 } from '../styles/designSystem';
 
-export const CARD_RIBBON_WIDTH = 3660;
+export const CARD_RIBBON_WIDTH = 3090;
 
 const BOARD_CATEGORIES: BoardCategory[] = ['공지', '업무', '자료', 'Q&A', '자유'];
 
 const MiniPartnerOrbitWidget: React.FC<{
   partners: PartnerItem[];
+  favoritePartnerIds: string[];
+  favOnly: boolean;
+  onToggleFavOnly: () => void;
   theme: RoomColorTheme;
   onOpen: () => void;
   stopDrag: (e: React.PointerEvent) => void;
   isPaused?: boolean;
-}> = React.memo(({ partners, onOpen, stopDrag, isPaused = false }) => {
-  const showcase = partners.slice(0, 7);
-  const count = showcase.length;
-  const rx = 98;
-  const ry = 42;
-  const centerY = 128;
+}> = React.memo(
+  ({
+    partners,
+    favoritePartnerIds,
+    favOnly,
+    onToggleFavOnly,
+    onOpen,
+    stopDrag,
+    isPaused = false,
+  }) => {
+    const favoriteSet = useMemo(
+      () => new Set(favoritePartnerIds),
+      [favoritePartnerIds]
+    );
 
-  const nodeRefs = useRef<Array<HTMLDivElement | null>>([]);
+    // Priority: favorites first -> most linked projects first
+    const prioritizedPartners = useMemo(() => {
+      const base = favOnly
+        ? partners.filter((p) => favoriteSet.has(p.id))
+        : partners;
+      return [...base].sort((a, b) => {
+        const aFav = favoriteSet.has(a.id) ? 1 : 0;
+        const bFav = favoriteSet.has(b.id) ? 1 : 0;
+        if (bFav !== aFav) return bFav - aFav;
+        return b.linkedProjects.length - a.linkedProjects.length;
+      });
+    }, [partners, favoriteSet, favOnly]);
 
-  useEffect(() => {
-    if (count === 0) return;
+    const showcase = prioritizedPartners.slice(0, 7);
+    const count = showcase.length;
+    const rx = 98;
+    const ry = 42;
+    const centerY = 128;
 
-    const applyPositions = (clockSec: number) => {
-      for (let idx = 0; idx < count; idx++) {
-        const el = nodeRefs.current[idx];
-        if (!el) continue;
-        const theta = Math.PI / 2 + (idx / count) * Math.PI * 2 + clockSec * 0.42;
-        const cosT = Math.cos(theta);
-        const sinT = Math.sin(theta);
-        const depth = (sinT + 1) / 2;
-        const x = cosT * rx;
-        const bob = Math.sin(clockSec * 2.1 + idx * 1.05) * 6;
-        const y = centerY + sinT * ry + bob;
-        const scale = 0.56 + depth * 0.5;
-        const opacity = 0.48 + depth * 0.52;
-        const zIndex = Math.round(depth * 50);
+    const nodeRefs = useRef<Array<HTMLDivElement | null>>([]);
 
-        el.style.transform = `translate3d(${(x - 31).toFixed(1)}px, ${(y - 31).toFixed(1)}px, 0) scale(${scale.toFixed(3)})`;
-        el.style.opacity = opacity.toFixed(3);
-        el.style.zIndex = String(zIndex);
-      }
-    };
+    useEffect(() => {
+      if (count === 0) return;
 
-    // Place immediately at current synchronized phase
-    applyPositions(performance.now() / 1000);
-    if (isPaused) return;
+      const applyPositions = (clockSec: number) => {
+        for (let idx = 0; idx < count; idx++) {
+          const el = nodeRefs.current[idx];
+          if (!el) continue;
+          const theta =
+            Math.PI / 2 + (idx / count) * Math.PI * 2 + clockSec * 0.42;
+          const cosT = Math.cos(theta);
+          const sinT = Math.sin(theta);
+          const depth = (sinT + 1) / 2;
+          const x = cosT * rx;
+          const bob = Math.sin(clockSec * 2.1 + idx * 1.05) * 6;
+          const y = centerY + sinT * ry + bob;
+          const scale = 0.56 + depth * 0.5;
+          const opacity = 0.48 + depth * 0.52;
+          const zIndex = Math.round(depth * 50);
 
-    let rafId = 0;
-    let lastEmit = 0;
-    const FRAME_MS = 45; // Smooth ~22fps direct DOM update with ZERO React re-renders
-
-    const tick = (now: number) => {
-      if (document.hidden) {
-        rafId = 0;
-        return;
-      }
-      if (now - lastEmit >= FRAME_MS) {
-        lastEmit = now;
-        applyPositions(now / 1000);
-      }
-      rafId = window.requestAnimationFrame(tick);
-    };
-
-    const start = () => {
-      if (!document.hidden && rafId === 0) {
-        lastEmit = 0;
-        rafId = window.requestAnimationFrame(tick);
-      }
-    };
-
-    const onVisibility = () => {
-      if (document.hidden) {
-        if (rafId !== 0) {
-          window.cancelAnimationFrame(rafId);
-          rafId = 0;
+          el.style.transform = `translate3d(${(x - 31).toFixed(1)}px, ${(y - 31).toFixed(1)}px, 0) scale(${scale.toFixed(3)})`;
+          el.style.opacity = opacity.toFixed(3);
+          el.style.zIndex = String(zIndex);
         }
-      } else {
-        start();
-      }
-    };
+      };
 
-    start();
-    document.addEventListener('visibilitychange', onVisibility);
-    return () => {
-      document.removeEventListener('visibilitychange', onVisibility);
-      if (rafId !== 0) window.cancelAnimationFrame(rafId);
-    };
-  }, [count, isPaused]);
+      // Place immediately at current synchronized phase
+      applyPositions(performance.now() / 1000);
+      if (isPaused) return;
 
-  const P = DOC_GRAPHIC_PALETTE.porcelainSphere;
-  const W = FOUNDATION_COLORS.white;
-  const B = FOUNDATION_COLORS.black;
-  const SLATE_900 = FOUNDATION_COLORS.slate[900];
+      let rafId = 0;
+      let lastEmit = 0;
+      const FRAME_MS = 45; // Smooth ~22fps direct DOM update with ZERO React re-renders
 
-  return (
-    <section
-      onPointerDown={stopDrag}
-      className="mr-glass-card w-[310px] h-full shrink-0 rounded-3xl p-5 flex flex-col justify-between text-ds-ink"
-    >
-      <div className="flex items-center justify-between gap-2 shrink-0">
-        <h2 className="font-display text-base font-semibold tracking-tight text-ds-ink">
-          거래처
-        </h2>
-        <span className="text-xs text-ds-ink/60 tabular-nums">
-          {partners.length}개
-        </span>
-      </div>
+      const tick = (now: number) => {
+        if (document.hidden) {
+          rafId = 0;
+          return;
+        }
+        if (now - lastEmit >= FRAME_MS) {
+          lastEmit = now;
+          applyPositions(now / 1000);
+        }
+        rafId = window.requestAnimationFrame(tick);
+      };
 
-      {/* Minimal Floating Logo Spheres Stage — Click to open full Partner Gallery */}
-      <button
-        type="button"
-        onClick={onOpen}
-        aria-label="거래처 갤러리 열기"
-        className="relative flex-1 w-full min-h-0 flex items-center justify-center cursor-pointer group focus:outline-none"
+      const start = () => {
+        if (!document.hidden && rafId === 0) {
+          lastEmit = 0;
+          rafId = window.requestAnimationFrame(tick);
+        }
+      };
+
+      const onVisibility = () => {
+        if (document.hidden) {
+          if (rafId !== 0) {
+            window.cancelAnimationFrame(rafId);
+            rafId = 0;
+          }
+        } else {
+          start();
+        }
+      };
+
+      start();
+      document.addEventListener('visibilitychange', onVisibility);
+      return () => {
+        document.removeEventListener('visibilitychange', onVisibility);
+        if (rafId !== 0) window.cancelAnimationFrame(rafId);
+      };
+    }, [count, isPaused, favOnly, favoritePartnerIds]);
+
+    const P = DOC_GRAPHIC_PALETTE.porcelainSphere;
+    const W = FOUNDATION_COLORS.white;
+    const B = FOUNDATION_COLORS.black;
+    const SLATE_900 = FOUNDATION_COLORS.slate[900];
+
+    return (
+      <section
+        onPointerDown={stopDrag}
+        className="mr-glass-card w-[310px] h-full shrink-0 rounded-3xl p-5 flex flex-col justify-between text-ds-ink"
       >
-        {/* Crisp Orbital Glass Ring */}
-        <span
-          aria-hidden="true"
-          className="absolute left-1/2 top-[132px] -translate-x-1/2 -translate-y-1/2 w-[224px] h-[94px] rounded-full border border-ds-ink/20 bg-ds-ink/[0.04] pointer-events-none transition-all duration-300 group-hover:scale-105"
-        />
-
-        <div className="relative w-full h-full">
-          {showcase.map((partner, idx) => (
-            <div
-              key={partner.id}
-              ref={(el) => {
-                nodeRefs.current[idx] = el;
-              }}
-              style={{
-                position: 'absolute',
-                left: '50%',
-                top: '0px',
-              }}
-            >
-              <div
-                className="relative w-[62px] h-[62px] rounded-full flex items-center justify-center transition-transform duration-300 group-hover:scale-105"
-                style={{
-                  background: `radial-gradient(circle at 30% 24%, ${P.stop0} 0%, ${P.stop46} 46%, ${P.stop80} 80%, ${P.stop100} 100%)`,
-                  boxShadow: `0 10px 18px -6px ${alpha(B, 0.62)}, inset 0 -6px 10px ${alpha(SLATE_900, 0.22)}, inset 0 4px 8px ${alpha(W, 0.9)}`,
-                }}
-              >
-                <span
-                  aria-hidden="true"
-                  className="absolute top-1.5 left-2.5 w-6 h-3 rounded-full pointer-events-none"
-                  style={{
-                    background: `linear-gradient(180deg, ${alpha(W, 0.85)} 0%, ${alpha(W, 0)} 100%)`,
-                    transform: 'rotate(-20deg)',
-                  }}
-                />
-                <div className="relative z-10 w-11 h-8 flex items-center justify-center">
-                  <PartnerLogoMark partner={partner} size="md" />
-                </div>
-              </div>
-            </div>
-          ))}
+        <div className="flex items-center justify-between gap-2 shrink-0">
+          <div className="flex items-center gap-2 min-w-0">
+            <h2 className="font-display text-base font-semibold tracking-tight text-ds-ink truncate">
+              거래처
+            </h2>
+            <span className="text-[11px] text-ds-ink/55 tabular-nums shrink-0">
+              {favOnly ? `${prioritizedPartners.length}개` : `${partners.length}개`}
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              onToggleFavOnly();
+            }}
+            aria-pressed={favOnly}
+            title="중요 거래처만 보기"
+            className={`h-6.5 px-2.5 rounded-full text-[11px] font-semibold inline-flex items-center gap-1 transition-all cursor-pointer shrink-0 border whitespace-nowrap ${
+              favOnly
+                ? 'bg-status-warning/20 border-status-warning/55 text-ds-ink shadow-sm'
+                : 'bg-ds-ink/10 hover:bg-ds-ink/18 border-ds-ink/18 text-ds-ink/80 hover:text-ds-ink'
+            }`}
+          >
+            <Star
+              className={`w-3 h-3 shrink-0 ${
+                favOnly
+                  ? 'text-status-warning fill-status-warning'
+                  : 'text-status-warning'
+              }`}
+            />
+            <span>중요</span>
+          </button>
         </div>
-      </button>
 
-      <button
-        type="button"
-        onClick={onOpen}
-        className="w-full py-2 px-3.5 rounded-full bg-ds-ink/12 hover:bg-ds-ink/22 border border-ds-ink/20 flex items-center justify-between text-xs font-medium text-ds-ink transition-colors cursor-pointer group shrink-0"
-      >
-        <span>Partner Gallery</span>
-        <ChevronRight className="w-3.5 h-3.5 text-ds-ink/80 group-hover:text-ds-ink transition-transform group-hover:translate-x-0.5" />
-      </button>
-    </section>
-  );
-});
+        {/* Minimal Floating Logo Spheres Stage — Click to open full Partner Gallery */}
+        <button
+          type="button"
+          onClick={onOpen}
+          aria-label="거래처 갤러리 열기"
+          className="relative flex-1 w-full min-h-0 flex items-center justify-center cursor-pointer group focus:outline-none"
+        >
+          {/* Crisp Orbital Glass Ring */}
+          <span
+            aria-hidden="true"
+            className="absolute left-1/2 top-[132px] -translate-x-1/2 -translate-y-1/2 w-[224px] h-[94px] rounded-full border border-ds-ink/20 bg-ds-ink/[0.04] pointer-events-none transition-all duration-300 group-hover:scale-105"
+          />
+
+          {showcase.length > 0 ? (
+            <div className="relative w-full h-full">
+              {showcase.map((partner, idx) => {
+                const isFav = favoriteSet.has(partner.id);
+                return (
+                  <div
+                    key={partner.id}
+                    ref={(el) => {
+                      nodeRefs.current[idx] = el;
+                    }}
+                    style={{
+                      position: 'absolute',
+                      left: '50%',
+                      top: '0px',
+                    }}
+                  >
+                    <div
+                      className="relative w-[62px] h-[62px] rounded-full flex items-center justify-center transition-transform duration-300 group-hover:scale-105"
+                      style={{
+                        background: `radial-gradient(circle at 30% 24%, ${P.stop0} 0%, ${P.stop46} 46%, ${P.stop80} 80%, ${P.stop100} 100%)`,
+                        boxShadow: `0 10px 18px -6px ${alpha(B, 0.62)}, inset 0 -6px 10px ${alpha(SLATE_900, 0.22)}, inset 0 4px 8px ${alpha(W, 0.9)}`,
+                      }}
+                    >
+                      <span
+                        aria-hidden="true"
+                        className="absolute top-1.5 left-2.5 w-6 h-3 rounded-full pointer-events-none"
+                        style={{
+                          background: `linear-gradient(180deg, ${alpha(W, 0.85)} 0%, ${alpha(W, 0)} 100%)`,
+                          transform: 'rotate(-20deg)',
+                        }}
+                      />
+                      {isFav && (
+                        <span
+                          aria-hidden="true"
+                          className="absolute -top-0.5 -right-0.5 w-4.5 h-4.5 rounded-full bg-ds-surface-deep border border-status-warning/65 flex items-center justify-center shadow-sm z-20"
+                        >
+                          <Star className="w-2.5 h-2.5 text-status-warning fill-status-warning" />
+                        </span>
+                      )}
+                      <div className="relative z-10 w-11 h-8 flex items-center justify-center">
+                        <PartnerLogoMark partner={partner} size="md" />
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          ) : (
+            <div className="relative z-10 flex flex-col items-center gap-1.5 text-center px-4">
+              <Star className="w-5 h-5 text-status-warning/75" />
+              <span className="text-xs font-medium text-ds-ink/75">
+                중요 거래처가 없습니다
+              </span>
+              <span className="text-[10.5px] text-ds-ink/50">
+                클릭해서 중요 거래처를 표시해 보세요
+              </span>
+            </div>
+          )}
+        </button>
+
+        <button
+          type="button"
+          onClick={onOpen}
+          className="w-full py-2 px-3.5 rounded-full bg-ds-ink/12 hover:bg-ds-ink/22 border border-ds-ink/20 flex items-center justify-between text-xs font-medium text-ds-ink transition-colors cursor-pointer group shrink-0"
+        >
+          <span>Partner Gallery</span>
+          <ChevronRight className="w-3.5 h-3.5 text-ds-ink/80 group-hover:text-ds-ink transition-transform group-hover:translate-x-0.5" />
+        </button>
+      </section>
+    );
+  }
+);
 
 const MiniProjectShuffleWidget: React.FC<{
   projects: ProjectItem[];
+  favoriteProjectIds: string[];
+  favOnly: boolean;
+  onToggleFavOnly: () => void;
   theme: RoomColorTheme;
   onOpen: () => void;
   stopDrag: (e: React.PointerEvent) => void;
   isPaused?: boolean;
-}> = React.memo(({ projects, onOpen, stopDrag, isPaused = false }) => {
-  const recentFive = projects.slice(0, 5);
-  const count = recentFive.length;
-  const [hovered, setHovered] = useState(false);
-
-  const CYCLE_MS = 2800;
-  const PEEL_START_MS = 2320;
-
-  const computePhase = (nowMs: number) => {
-    const step = count > 0 ? Math.floor(nowMs / CYCLE_MS) % count : 0;
-    const phaseMs = nowMs % CYCLE_MS;
-    return {
-      stepIndex: step,
-      isPeeling: count > 1 && phaseMs >= PEEL_START_MS,
-      nextDelayMs:
-        phaseMs < PEEL_START_MS
-          ? Math.max(20, PEEL_START_MS - phaseMs)
-          : Math.max(20, CYCLE_MS - phaseMs),
-    };
-  };
-
-  const [deckPhase, setDeckPhase] = useState<{
-    stepIndex: number;
-    isPeeling: boolean;
-  }>(() => {
-    const init = computePhase(
-      typeof performance !== 'undefined' ? performance.now() : 0
+}> = React.memo(
+  ({
+    projects,
+    favoriteProjectIds,
+    favOnly,
+    onToggleFavOnly,
+    onOpen,
+    stopDrag,
+    isPaused = false,
+  }) => {
+    const favoriteSet = useMemo(
+      () => new Set(favoriteProjectIds),
+      [favoriteProjectIds]
     );
-    return { stepIndex: init.stepIndex, isPeeling: init.isPeeling };
-  });
 
-  // Event-scheduled transition timer (fires only twice per 2.8s instead of 80ms polling)
-  useEffect(() => {
-    if (hovered || isPaused || count <= 1) return;
+    // Priority: favorites first -> representative projects next
+    const prioritizedProjects = useMemo(() => {
+      const base = favOnly
+        ? projects.filter((p) => favoriteSet.has(p.id))
+        : projects;
+      return [...base].sort((a, b) => {
+        const aFav = favoriteSet.has(a.id) ? 1 : 0;
+        const bFav = favoriteSet.has(b.id) ? 1 : 0;
+        if (bFav !== aFav) return bFav - aFav;
+        const aRep = a.isRepresentative ? 1 : 0;
+        const bRep = b.isRepresentative ? 1 : 0;
+        return bRep - aRep;
+      });
+    }, [projects, favoriteSet, favOnly]);
 
-    let timerId = 0;
+    const recentFive = prioritizedProjects.slice(0, 5);
+    const count = recentFive.length;
+    const [hovered, setHovered] = useState(false);
 
-    const scheduleNext = () => {
-      if (document.hidden) return;
-      const { stepIndex, isPeeling, nextDelayMs } = computePhase(
-        performance.now()
-      );
-      setDeckPhase((prev) =>
-        prev.stepIndex === stepIndex && prev.isPeeling === isPeeling
-          ? prev
-          : { stepIndex, isPeeling }
-      );
-      timerId = window.setTimeout(scheduleNext, nextDelayMs + 8);
+    const CYCLE_MS = 2800;
+    const PEEL_START_MS = 2320;
+
+    const computePhase = (nowMs: number) => {
+      const step = count > 0 ? Math.floor(nowMs / CYCLE_MS) % count : 0;
+      const phaseMs = nowMs % CYCLE_MS;
+      return {
+        stepIndex: step,
+        isPeeling: count > 1 && phaseMs >= PEEL_START_MS,
+        nextDelayMs:
+          phaseMs < PEEL_START_MS
+            ? Math.max(20, PEEL_START_MS - phaseMs)
+            : Math.max(20, CYCLE_MS - phaseMs),
+      };
     };
 
-    const onVisibility = () => {
-      window.clearTimeout(timerId);
-      if (!document.hidden) {
-        scheduleNext();
+    const [deckPhase, setDeckPhase] = useState<{
+      stepIndex: number;
+      isPeeling: boolean;
+    }>(() => {
+      const init = computePhase(
+        typeof performance !== 'undefined' ? performance.now() : 0
+      );
+      return { stepIndex: init.stepIndex, isPeeling: init.isPeeling };
+    });
+
+    // Event-scheduled transition timer (fires only twice per 2.8s instead of 80ms polling)
+    useEffect(() => {
+      if (count <= 1) {
+        setDeckPhase({ stepIndex: 0, isPeeling: false });
+        return;
       }
-    };
+      if (hovered || isPaused) return;
 
-    scheduleNext();
-    document.addEventListener('visibilitychange', onVisibility);
-    return () => {
-      document.removeEventListener('visibilitychange', onVisibility);
-      window.clearTimeout(timerId);
-    };
-  }, [hovered, isPaused, count]);
+      let timerId = 0;
 
-  const stepIndex = deckPhase.stepIndex;
-  const isPeeling = !hovered && !isPaused && deckPhase.isPeeling;
+      const scheduleNext = () => {
+        if (document.hidden) return;
+        const { stepIndex, isPeeling, nextDelayMs } = computePhase(
+          performance.now()
+        );
+        setDeckPhase((prev) =>
+          prev.stepIndex === stepIndex && prev.isPeeling === isPeeling
+            ? prev
+            : { stepIndex, isPeeling }
+        );
+        timerId = window.setTimeout(scheduleNext, nextDelayMs + 8);
+      };
 
-  return (
-    <section
-      onPointerDown={stopDrag}
-      onMouseEnter={() => setHovered(true)}
-      onMouseLeave={() => setHovered(false)}
-      className="mr-glass-card w-[310px] h-full shrink-0 rounded-3xl p-5 flex flex-col justify-between text-ds-ink overflow-hidden"
-    >
-      {/* Clean Title Header (no title icon, monochrome styling) */}
-      <div className="flex items-center justify-between shrink-0">
-        <h2 className="font-display text-base font-semibold tracking-tight text-ds-ink/95">
-          프로젝트
-        </h2>
-        <span className="text-[11px] font-medium text-ds-ink/60 tabular-nums">
-          {projects.length.toLocaleString()}건
-        </span>
-      </div>
+      const onVisibility = () => {
+        window.clearTimeout(timerId);
+        if (!document.hidden) {
+          scheduleNext();
+        }
+      };
 
-      {/* Floating Vertical 5-Card Shuffle Deck (Front card peels out -> slides to back) */}
-      <button
-        type="button"
-        onClick={onOpen}
-        aria-label="프로젝트 리스트 카드 셔플 열기"
-        className="relative flex-1 w-full my-1.5 cursor-pointer group focus:outline-none text-left"
+      scheduleNext();
+      document.addEventListener('visibilitychange', onVisibility);
+      return () => {
+        document.removeEventListener('visibilitychange', onVisibility);
+        window.clearTimeout(timerId);
+      };
+    }, [hovered, isPaused, count]);
+
+    const stepIndex = count > 0 ? deckPhase.stepIndex % count : 0;
+    const isPeeling = !hovered && !isPaused && count > 1 && deckPhase.isPeeling;
+
+    return (
+      <section
+        onPointerDown={stopDrag}
+        onMouseEnter={() => setHovered(true)}
+        onMouseLeave={() => setHovered(false)}
+        className="mr-glass-card w-[310px] h-full shrink-0 rounded-3xl p-5 flex flex-col justify-between text-ds-ink overflow-hidden"
       >
-        <div className="relative w-full h-full flex items-center justify-center">
-          {recentFive.map((project, rawIdx) => {
-            // Compute stack position: 0 = frontmost, 1..4 = stacked behind
-            const stackPos = (rawIdx - stepIndex + count) % count;
-            const isFront = stackPos === 0;
-            const peelingNow = isFront && isPeeling;
-
-            // Stacked upright vertical offset (real standing dossier cards)
-            const baseX = stackPos * 10 - 18;
-            const baseY = -stackPos * 11 + 22;
-            const baseScale = 1 - stackPos * 0.055;
-            const baseOpacity = Math.max(0.42, 1 - stackPos * 0.14);
-            const baseRotZ = stackPos * 1.6 - 1.5;
-
-            const tx = peelingNow ? baseX + 108 : baseX;
-            const ty = peelingNow ? baseY - 26 : baseY;
-            const rotZ = peelingNow ? 11 : baseRotZ;
-            const scale = peelingNow ? 0.9 : baseScale;
-            const opacity = peelingNow ? 0.14 : baseOpacity;
-            const zIndex = peelingNow ? 1 : count - stackPos + 10;
-
-            return (
-              <div
-                key={project.id}
-                className="absolute w-[224px] h-[212px] rounded-xl p-4 flex flex-col justify-between"
-                style={{
-                  zIndex,
-                  transform: `translate3d(${tx}px, ${ty}px, 0) rotate(${rotZ}deg) scale(${scale})`,
-                  opacity,
-                  transition: peelingNow
-                    ? 'transform 430ms cubic-bezier(0.4, 0, 0.2, 1), opacity 380ms ease-in'
-                    : 'transform 520ms cubic-bezier(0.22, 1, 0.36, 1), opacity 420ms ease-out',
-                  background: isFront
-                    ? 'var(--ds-project-card-front)'
-                    : 'var(--ds-project-card-back)',
-                  border: isFront
-                    ? '1px solid var(--ds-project-card-front-border)'
-                    : '1px solid var(--ds-project-card-back-border)',
-                  boxShadow: isFront
-                    ? `0 14px 28px -12px ${alpha(FOUNDATION_COLORS.navy[925], 0.56)}, inset 0 1px 0 var(--ds-card-inset-top), inset 0 -1px 0 ${alpha(FOUNDATION_COLORS.white, 0.1)}`
-                    : `0 8px 18px -10px ${alpha(FOUNDATION_COLORS.navy[925], 0.46)}, inset 0 1px 0 ${alpha(FOUNDATION_COLORS.white, 0.18)}`,
-                }}
-              >
-                <div className="flex items-center justify-between gap-2 text-[10px]">
-                  <span className="ds-accent-text opacity-85 truncate">
-                    {project.category} · {project.status}
-                  </span>
-                  <span className="font-mono text-ds-ink/60 tabular-nums shrink-0">
-                    {project.code}
-                  </span>
-                </div>
-
-                <div className="my-auto py-1">
-                  <div className="font-display text-[13.5px] font-semibold leading-snug text-ds-ink line-clamp-2">
-                    {project.name}
-                  </div>
-                  <div className="mt-2 text-[11px] text-ds-ink/75 truncate">
-                    {project.department} · {project.manager}
-                  </div>
-                  <div className="text-[10.5px] text-ds-ink/60 truncate mt-0.5">
-                    {project.partnerName}
-                  </div>
-                </div>
-
-                <div className="pt-2 border-t border-ds-border-subtle flex flex-col gap-1.5">
-                  <div className="flex items-center justify-between text-[10px] text-ds-ink/70 tabular-nums">
-                    <span>{project.registeredDate}</span>
-                    <span className="text-ds-ink font-semibold">
-                      {project.progress}%
-                    </span>
-                  </div>
-                  <div className="h-1 w-full rounded-full bg-ds-ink/18 overflow-hidden">
-                    <div
-                      className={`h-full rounded-full ${
-                        isFront ? 'bg-ds-accent' : 'bg-ds-ink/40'
-                      }`}
-                      style={{
-                        width: `${project.progress}%`,
-                      }}
-                    />
-                  </div>
-                </div>
-              </div>
-            );
-          })}
+        {/* Header with Favorites Filter Toggle */}
+        <div className="flex items-center justify-between gap-2 shrink-0">
+          <div className="flex items-center gap-2 min-w-0">
+            <h2 className="font-display text-base font-semibold tracking-tight text-ds-ink/95 truncate">
+              프로젝트
+            </h2>
+            <span className="text-[11px] font-medium text-ds-ink/55 tabular-nums shrink-0">
+              {favOnly
+                ? `${prioritizedProjects.length}건`
+                : `${projects.length.toLocaleString()}건`}
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              onToggleFavOnly();
+            }}
+            aria-pressed={favOnly}
+            title="중요 프로젝트만 보기"
+            className={`h-6.5 px-2.5 rounded-full text-[11px] font-semibold inline-flex items-center gap-1 transition-all cursor-pointer shrink-0 border whitespace-nowrap ${
+              favOnly
+                ? 'bg-status-warning/20 border-status-warning/55 text-ds-ink shadow-sm'
+                : 'bg-ds-ink/10 hover:bg-ds-ink/18 border-ds-ink/18 text-ds-ink/80 hover:text-ds-ink'
+            }`}
+          >
+            <Star
+              className={`w-3 h-3 shrink-0 ${
+                favOnly
+                  ? 'text-status-warning fill-status-warning'
+                  : 'text-status-warning'
+              }`}
+            />
+            <span>중요</span>
+          </button>
         </div>
-      </button>
 
-      <button
-        type="button"
-        onClick={onOpen}
-        className="w-full py-2 px-3.5 rounded-full bg-ds-ink/12 hover:bg-ds-ink/22 border border-ds-ink/20 flex items-center justify-between text-xs font-medium text-ds-ink transition-colors cursor-pointer group shrink-0"
-      >
-        <span>Project Shuffle</span>
-        <ChevronRight className="w-3.5 h-3.5 text-ds-ink/80 group-hover:text-ds-ink transition-transform group-hover:translate-x-0.5" />
-      </button>
-    </section>
-  );
-});
+        {/* Floating Vertical 5-Card Shuffle Deck (Front card peels out -> slides to back) */}
+        <button
+          type="button"
+          onClick={onOpen}
+          aria-label="프로젝트 리스트 카드 셔플 열기"
+          className="relative flex-1 w-full my-1.5 cursor-pointer group focus:outline-none text-left"
+        >
+          {recentFive.length > 0 ? (
+            <div className="relative w-full h-full flex items-center justify-center">
+              {recentFive.map((project, rawIdx) => {
+                // Compute stack position: 0 = frontmost, 1..4 = stacked behind
+                const stackPos = (rawIdx - stepIndex + count) % count;
+                const isFront = stackPos === 0;
+                const peelingNow = isFront && isPeeling;
+                const isFav = favoriteSet.has(project.id);
+
+                // Stacked upright vertical offset (real standing dossier cards)
+                const baseX = stackPos * 10 - 18;
+                const baseY = -stackPos * 11 + 22;
+                const baseScale = 1 - stackPos * 0.055;
+                const baseOpacity = Math.max(0.42, 1 - stackPos * 0.14);
+                const baseRotZ = stackPos * 1.6 - 1.5;
+
+                const tx = peelingNow ? baseX + 108 : baseX;
+                const ty = peelingNow ? baseY - 26 : baseY;
+                const rotZ = peelingNow ? 11 : baseRotZ;
+                const scale = peelingNow ? 0.9 : baseScale;
+                const opacity = peelingNow ? 0.14 : baseOpacity;
+                const zIndex = peelingNow ? 1 : count - stackPos + 10;
+
+                return (
+                  <div
+                    key={project.id}
+                    className="absolute w-[224px] h-[212px] rounded-xl p-4 flex flex-col justify-between"
+                    style={{
+                      zIndex,
+                      transform: `translate3d(${tx}px, ${ty}px, 0) rotate(${rotZ}deg) scale(${scale})`,
+                      opacity,
+                      transition: peelingNow
+                        ? 'transform 430ms cubic-bezier(0.4, 0, 0.2, 1), opacity 380ms ease-in'
+                        : 'transform 520ms cubic-bezier(0.22, 1, 0.36, 1), opacity 420ms ease-out',
+                      background: isFront
+                        ? 'var(--ds-project-card-front)'
+                        : 'var(--ds-project-card-back)',
+                      border: isFront
+                        ? '1px solid var(--ds-project-card-front-border)'
+                        : '1px solid var(--ds-project-card-back-border)',
+                      boxShadow: isFront
+                        ? `0 14px 28px -12px ${alpha(FOUNDATION_COLORS.navy[925], 0.56)}, inset 0 1px 0 var(--ds-card-inset-top), inset 0 -1px 0 ${alpha(FOUNDATION_COLORS.white, 0.1)}`
+                        : `0 8px 18px -10px ${alpha(FOUNDATION_COLORS.navy[925], 0.46)}, inset 0 1px 0 ${alpha(FOUNDATION_COLORS.white, 0.18)}`,
+                    }}
+                  >
+                    <div className="flex items-center justify-between gap-2 text-[10px]">
+                      <span className="ds-accent-text opacity-85 truncate">
+                        {project.category} · {project.status}
+                      </span>
+                      <div className="flex items-center gap-1 shrink-0">
+                        {isFav && (
+                          <Star className="w-3 h-3 text-status-warning fill-status-warning shrink-0" />
+                        )}
+                        <span className="font-mono text-ds-ink/60 tabular-nums">
+                          {project.code}
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="my-auto py-1">
+                      <div className="font-display text-[13.5px] font-semibold leading-snug text-ds-ink line-clamp-2">
+                        {project.name}
+                      </div>
+                      <div className="mt-2 text-[11px] text-ds-ink/75 truncate">
+                        {project.department} · {project.manager}
+                      </div>
+                      <div className="text-[10.5px] text-ds-ink/60 truncate mt-0.5">
+                        {project.partnerName}
+                      </div>
+                    </div>
+
+                    <div className="pt-2 border-t border-ds-border-subtle flex flex-col gap-1.5">
+                      <div className="flex items-center justify-between text-[10px] text-ds-ink/70 tabular-nums">
+                        <span>{project.registeredDate}</span>
+                        <span className="text-ds-ink font-semibold">
+                          {project.progress}%
+                        </span>
+                      </div>
+                      <div className="h-1 w-full rounded-full bg-ds-ink/18 overflow-hidden">
+                        <div
+                          className={`h-full rounded-full ${
+                            isFront ? 'bg-ds-accent' : 'bg-ds-ink/40'
+                          }`}
+                          style={{
+                            width: `${project.progress}%`,
+                          }}
+                        />
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          ) : (
+            <div className="w-full h-full flex flex-col items-center justify-center gap-1.5 text-center px-4">
+              <Star className="w-5 h-5 text-status-warning/75" />
+              <span className="text-xs font-medium text-ds-ink/75">
+                중요 프로젝트가 없습니다
+              </span>
+              <span className="text-[10.5px] text-ds-ink/50">
+                클릭해서 중요 프로젝트를 표시해 보세요
+              </span>
+            </div>
+          )}
+        </button>
+
+        <button
+          type="button"
+          onClick={onOpen}
+          className="w-full py-2 px-3.5 rounded-full bg-ds-ink/12 hover:bg-ds-ink/22 border border-ds-ink/20 flex items-center justify-between text-xs font-medium text-ds-ink transition-colors cursor-pointer group shrink-0"
+        >
+          <span>Project Shuffle</span>
+          <ChevronRight className="w-3.5 h-3.5 text-ds-ink/80 group-hover:text-ds-ink transition-transform group-hover:translate-x-0.5" />
+        </button>
+      </section>
+    );
+  }
+);
 
 const MINI_ORB_SHOWCASE: Array<{
   rank: UserRank;
@@ -864,7 +1024,6 @@ interface SpatialCardRibbonProps {
   onOpenIntegratedSearch: () => void;
   onJumpToAnchor: (anchorId: ScreenAnchorId) => void;
   onUpdate: (patch: Partial<BedroomState>) => void;
-  onAddSchedule: (time: string, title: string, location: string) => void;
   onOpenSettings: () => void;
   /** Which plane instance this is — ensures unique form input IDs across the 3 synchronized walls */
   wallKey: 'left' | 'front' | 'right';
@@ -892,8 +1051,14 @@ interface SpatialCardRibbonProps {
   onAddBoardComment: (postId: string, text: string) => void;
   onOpenBoardExplorer: () => void;
   partners: PartnerItem[];
+  favoritePartnerIds: string[];
+  partnerWidgetFavOnly: boolean;
+  onTogglePartnerWidgetFavOnly: () => void;
   onOpenPartnerGallery: () => void;
   projects: ProjectItem[];
+  favoriteProjectIds: string[];
+  projectWidgetFavOnly: boolean;
+  onToggleProjectWidgetFavOnly: () => void;
   onOpenProjectShuffle: () => void;
   users: UserItem[];
   onOpenUserHierarchy: () => void;
@@ -906,12 +1071,6 @@ interface SpatialCardRibbonProps {
   onChangeDocGenMiniTab: (tab: DocGenTab) => void;
   docGenQuickQuery: string;
   onChangeDocGenQuickQuery: (q: string) => void;
-  addingSchedule: boolean;
-  onSetAddingSchedule: (open: boolean) => void;
-  newSchTime: string;
-  onSetNewSchTime: (v: string) => void;
-  newSchTitle: string;
-  onSetNewSchTitle: (v: string) => void;
   isPaused?: boolean;
 }
 
@@ -942,7 +1101,6 @@ export const SpatialCardRibbon: React.FC<SpatialCardRibbonProps> = React.memo(({
   onResetSearchFilter,
   onOpenIntegratedSearch,
   onUpdate,
-  onAddSchedule,
   onOpenSettings,
   wallKey,
   registerScrollArea,
@@ -961,8 +1119,14 @@ export const SpatialCardRibbon: React.FC<SpatialCardRibbonProps> = React.memo(({
   onAddBoardComment,
   onOpenBoardExplorer,
   partners,
+  favoritePartnerIds,
+  partnerWidgetFavOnly,
+  onTogglePartnerWidgetFavOnly,
   onOpenPartnerGallery,
   projects,
+  favoriteProjectIds,
+  projectWidgetFavOnly,
+  onToggleProjectWidgetFavOnly,
   onOpenProjectShuffle,
   users,
   onOpenUserHierarchy,
@@ -975,27 +1139,12 @@ export const SpatialCardRibbon: React.FC<SpatialCardRibbonProps> = React.memo(({
   onChangeDocGenMiniTab,
   docGenQuickQuery,
   onChangeDocGenQuickQuery,
-  addingSchedule,
-  onSetAddingSchedule,
-  newSchTime,
-  onSetNewSchTime,
-  newSchTitle,
-  onSetNewSchTitle,
   isPaused = false,
 }) => {
   const [isDragOverUpload, setIsDragOverUpload] = useState(false);
 
   const theme =
     ROOM_COLOR_THEMES.find((t) => t.id === state.themeId) ?? ROOM_COLOR_THEMES[0];
-
-  const submitSchedule = (e: React.FormEvent) => {
-    e.preventDefault();
-    const cleaned = newSchTitle.trim();
-    if (!cleaned) return;
-    onAddSchedule(newSchTime || '10:30 AM', cleaned, 'Master Bedroom');
-    onSetNewSchTitle('');
-    onSetAddingSchedule(false);
-  };
 
   // Stop drag-scroll bubbling when interacting with controls
   const stopDrag = (e: React.PointerEvent) => {
@@ -1007,213 +1156,7 @@ export const SpatialCardRibbon: React.FC<SpatialCardRibbonProps> = React.memo(({
       className="flex items-stretch gap-5 select-none"
       style={{ width: `${CARD_RIBBON_WIDTH}px`, height: '420px' }}
     >
-      {/* ==================== 1. SCHEDULE CARD (244px) ==================== */}
-      <section className="mr-glass-card w-[244px] h-full shrink-0 rounded-3xl p-5 flex flex-col justify-between text-ds-ink">
-        <div className="flex flex-col min-h-0 flex-1">
-          <h2 className="font-display text-base font-semibold tracking-tight text-ds-ink/95 mb-4">
-            Schedule
-          </h2>
-
-          <div
-            ref={(el) => registerScrollArea('schedule-list', wallKey, el)}
-            onScroll={(e) => syncScrollArea('schedule-list', e.currentTarget)}
-            data-scroll-area
-            className="mr-scroll flex flex-col divide-y divide-ds-ink/12 overflow-y-auto pr-1.5 flex-1"
-          >
-            {state.schedules.slice(0, 4).map((item) => (
-              <div key={item.id} className="py-3 first:pt-0">
-                <div className="flex items-baseline justify-between gap-2">
-                  <span className="font-display text-lg font-medium tabular-nums whitespace-nowrap text-ds-ink">
-                    {item.time}
-                  </span>
-                  <span className="text-[11px] font-medium text-ds-ink/90 text-right leading-tight truncate">
-                    {item.title}
-                  </span>
-                </div>
-                <div className="text-[11px] text-ds-ink/55 mt-1 truncate">
-                  {item.location}
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
-
-        {addingSchedule ? (
-          <form
-            onSubmit={submitSchedule}
-            onPointerDown={stopDrag}
-            className="mt-2 flex flex-col gap-1.5"
-          >
-            <div className="flex gap-1.5">
-              <input
-                type="text"
-                value={newSchTime}
-                onChange={(e) => onSetNewSchTime(e.target.value)}
-                aria-label="Schedule time"
-                className="w-20 rounded-sm bg-ds-ink/12 border border-ds-ink/20 px-2 py-1 text-xs text-ds-ink placeholder:text-ds-ink/40 focus:outline-none focus:border-ds-ink/60"
-              />
-              <input
-                type="text"
-                value={newSchTitle}
-                onChange={(e) => onSetNewSchTitle(e.target.value)}
-                placeholder="Event title"
-                aria-label="Event title"
-                className="flex-1 min-w-0 rounded-sm bg-ds-ink/12 border border-ds-ink/20 px-2 py-1 text-xs text-ds-ink placeholder:text-ds-ink/40 focus:outline-none focus:border-ds-ink/60"
-              />
-            </div>
-            <div className="flex gap-1.5">
-              <button
-                type="submit"
-                className="ds-btn-solid flex-1 py-1.5 rounded-full text-xs font-semibold cursor-pointer"
-              >
-                Save
-              </button>
-              <button
-                type="button"
-                onClick={() => onSetAddingSchedule(false)}
-                className="px-3 py-1.5 rounded-full bg-ds-ink/12 text-ds-ink/80 text-xs cursor-pointer"
-              >
-                Cancel
-              </button>
-            </div>
-          </form>
-        ) : (
-          <button
-            type="button"
-            onPointerDown={stopDrag}
-            onClick={() => onSetAddingSchedule(true)}
-            className="ds-btn-solid mt-3 w-full py-2.5 rounded-full active:scale-[0.98] text-xs font-semibold tracking-wide transition-all cursor-pointer shadow-md"
-          >
-            ADD
-          </button>
-        )}
-      </section>
-
-      {/* ==================== 2. NIGHT ROUTINE + LIGHT ON STACK (286px) ==================== */}
-      <div className="w-[286px] h-full shrink-0 flex flex-col gap-5">
-        {/* Night Routine & Air Purifier Card (Top) */}
-        <section className="mr-glass-card flex-1 rounded-3xl p-5 flex flex-col justify-between text-ds-ink">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <Moon className="w-4 h-4 text-ds-ink/80" />
-              <h2 className="font-display text-base font-semibold tracking-tight text-ds-ink">
-                Night Routine
-              </h2>
-            </div>
-            <button
-              type="button"
-              role="switch"
-              aria-checked={state.sleepModeOn}
-              aria-label="Toggle Sleep Mode"
-              onPointerDown={stopDrag}
-              onClick={() => {
-                const next = !state.sleepModeOn;
-                onUpdate({
-                  sleepModeOn: next,
-                  lightBrightness: next ? 16 : 52,
-                  curtainOpenness: next ? 8 : 60,
-                  acTemp: next ? 19 : 21,
-                  isPlaying: next ? true : state.isPlaying,
-                });
-              }}
-              className={`relative w-12 h-6.5 rounded-full transition-colors cursor-pointer ${
-                state.sleepModeOn ? 'bg-ds-accent' : 'bg-ds-ink/15'
-              } border border-ds-ink/25`}
-            >
-              <span
-                className={`block w-5 h-5 rounded-full bg-ds-solid-bg shadow-md transition-transform duration-200 ${
-                  state.sleepModeOn ? 'translate-x-6' : 'translate-x-0.5'
-                }`}
-              />
-            </button>
-          </div>
-
-          <div className="flex items-center justify-between pt-2 border-t border-ds-ink/12">
-            <div className="flex items-center gap-2 text-xs text-ds-ink/80">
-              <Wind className="w-4 h-4 text-ds-ink/75" />
-              <span>Air Purifier</span>
-            </div>
-            <button
-              type="button"
-              onPointerDown={stopDrag}
-              onClick={() =>
-                onUpdate({ airPurifierOn: !state.airPurifierOn })
-              }
-              className={`px-3 py-1 rounded-full text-xs font-medium cursor-pointer transition-colors ${
-                state.airPurifierOn
-                  ? 'ds-btn-solid'
-                  : 'bg-ds-ink/14 text-ds-ink/75'
-              }`}
-            >
-              {state.airPurifierOn ? 'HEPA On' : 'Off'}
-            </button>
-          </div>
-        </section>
-
-        {/* Light On Card (Bottom) */}
-        <section className="mr-glass-card flex-1 rounded-3xl p-5 flex flex-col justify-between text-ds-ink">
-          <div className="flex items-center justify-between">
-            <h2 className="font-display text-base font-semibold tracking-tight text-ds-ink">
-              {state.lightOn ? 'Light On' : 'Light Off'}
-            </h2>
-            <button
-              type="button"
-              role="switch"
-              aria-checked={state.lightOn}
-              aria-label="Toggle Bedroom Lighting"
-              onPointerDown={stopDrag}
-              onClick={() => onUpdate({ lightOn: !state.lightOn })}
-              className={`relative w-12 h-6.5 rounded-full transition-colors cursor-pointer ${
-                state.lightOn ? 'bg-ds-accent' : 'bg-ds-ink/15'
-              } border border-ds-ink/25`}
-            >
-              <span
-                className={`block w-5 h-5 rounded-full bg-ds-solid-bg shadow-md transition-transform duration-200 ${
-                  state.lightOn ? 'translate-x-6' : 'translate-x-0.5'
-                }`}
-              />
-            </button>
-          </div>
-
-          <div className="flex flex-col gap-3">
-            <span className="text-xs font-medium text-ds-ink/75">
-              Light Brightness
-            </span>
-            <div className="flex items-center gap-3.5" onPointerDown={stopDrag}>
-              <div className="relative flex-1 h-7 flex items-center">
-                <div className="w-full h-2.5 rounded-full bg-ds-ink/18 overflow-hidden">
-                  <div
-                    className={`h-full rounded-full transition-[width] duration-100 ${
-                      state.lightOn ? 'bg-ds-accent' : 'bg-ds-ink/15'
-                    }`}
-                    style={{
-                      width: `${state.lightOn ? state.lightBrightness : 0}%`,
-                    }}
-                  />
-                </div>
-                <input
-                  id={`light-slider-${wallKey}`}
-                  type="range"
-                  min={0}
-                  max={100}
-                  value={state.lightBrightness}
-                  onChange={(e) => {
-                    const val = Number(e.target.value);
-                    onUpdate({ lightBrightness: val, lightOn: val > 0 });
-                  }}
-                  aria-label="Light Brightness"
-                  className="mr-slider absolute inset-0 w-full h-full"
-                />
-              </div>
-              <span className="font-display text-xl font-medium tabular-nums text-ds-ink whitespace-nowrap w-14 text-right">
-                {state.lightOn ? `${state.lightBrightness}%` : '0%'}
-              </span>
-            </div>
-          </div>
-        </section>
-      </div>
-
-      {/* ==================== 6. SEARCH & DOCUMENT FILTER WIDGET CARD (460px) ==================== */}
+      {/* ==================== 1. SEARCH & DOCUMENT FILTER WIDGET CARD (460px) ==================== */}
       <section className="mr-glass-card w-[460px] h-full shrink-0 rounded-3xl p-5 flex flex-col gap-2.5 text-ds-ink">
         {/* Widget Header: Title + Open Full-Screen Button */}
         <div
@@ -1270,27 +1213,55 @@ export const SpatialCardRibbon: React.FC<SpatialCardRibbonProps> = React.memo(({
             })}
           </div>
 
-          <button
-            type="button"
-            onClick={() =>
-              onUpdateSearchFilter({ filterOpen: !searchFilter.filterOpen })
-            }
-            className={`px-3 py-1 rounded-md text-xs font-medium flex items-center gap-1.5 transition-all cursor-pointer whitespace-nowrap ${
-              searchFilter.filterOpen
-                ? 'ds-btn-solid shadow-sm'
-                : 'bg-ds-ink/12 border border-ds-ink/20 text-ds-ink hover:bg-ds-ink/20'
-            }`}
-          >
-            <ListFilter className="w-3.5 h-3.5" />
-            <span>
-              필터
-              {searchFilter.selectedDocTypes.length > 0 ||
-              searchFilter.startDate ||
-              searchFilter.endDate
-                ? ` (${searchFilter.selectedDocTypes.length + (searchFilter.startDate || searchFilter.endDate ? 1 : 0)})`
-                : ''}
-            </span>
-          </button>
+          <div className="flex items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              onClick={() =>
+                onUpdateSearchFilter({
+                  favoritesOnly: !searchFilter.favoritesOnly,
+                  filterOpen: false,
+                })
+              }
+              aria-pressed={searchFilter.favoritesOnly}
+              title="즐겨찾기 문서 내에서만 검색"
+              className={`px-2.5 py-1 rounded-md text-xs font-medium flex items-center gap-1 transition-all cursor-pointer whitespace-nowrap ${
+                searchFilter.favoritesOnly
+                  ? 'ds-btn-solid shadow-sm'
+                  : 'bg-ds-ink/10 border border-ds-ink/18 text-ds-ink/85 hover:bg-ds-ink/18 hover:text-ds-ink'
+              }`}
+            >
+              <Star
+                className={`w-3 h-3 shrink-0 ${
+                  searchFilter.favoritesOnly
+                    ? 'fill-current'
+                    : 'text-status-warning'
+                }`}
+              />
+              <span>즐겨찾기</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() =>
+                onUpdateSearchFilter({ filterOpen: !searchFilter.filterOpen })
+              }
+              className={`px-2.5 py-1 rounded-md text-xs font-medium flex items-center gap-1.5 transition-all cursor-pointer whitespace-nowrap ${
+                searchFilter.filterOpen
+                  ? 'ds-btn-solid shadow-sm'
+                  : 'bg-ds-ink/12 border border-ds-ink/20 text-ds-ink hover:bg-ds-ink/20'
+              }`}
+            >
+              <ListFilter className="w-3.5 h-3.5" />
+              <span>
+                필터
+                {searchFilter.selectedDocTypes.length > 0 ||
+                searchFilter.startDate ||
+                searchFilter.endDate
+                  ? ` (${searchFilter.selectedDocTypes.length + (searchFilter.startDate || searchFilter.endDate ? 1 : 0)})`
+                  : ''}
+              </span>
+            </button>
+          </div>
         </div>
 
         {/* Search Input + Action Button */}
@@ -1507,6 +1478,9 @@ export const SpatialCardRibbon: React.FC<SpatialCardRibbonProps> = React.memo(({
           const q = searchFilter.query.trim().toLowerCase();
           const filteredDocs = documents.filter((doc) => {
             if (doc.minPermission > state.permissionLevel) return false;
+            if (searchFilter.favoritesOnly && !favoriteDocIds.includes(doc.id)) {
+              return false;
+            }
             if (
               searchFilter.selectedDocTypes.length > 0 &&
               !searchFilter.selectedDocTypes.includes(doc.docType)
@@ -1538,11 +1512,13 @@ export const SpatialCardRibbon: React.FC<SpatialCardRibbonProps> = React.memo(({
             >
               <div className="flex items-center justify-between text-[11px] text-ds-ink/65">
                 <span className="tabular-nums">
-                  검색 결과 {filteredDocs.length}건 · {activePerm.roleLabel} 열람 가능
+                  {searchFilter.favoritesOnly ? '즐겨찾기 내 ' : ''}검색 결과{' '}
+                  {filteredDocs.length}건 · {activePerm.roleLabel} 열람 가능
                 </span>
                 {(searchFilter.selectedDocTypes.length > 0 ||
                   searchFilter.startDate ||
-                  searchFilter.query) && (
+                  searchFilter.query ||
+                  searchFilter.favoritesOnly) && (
                   <button
                     type="button"
                     onClick={onResetSearchFilter}
@@ -1633,7 +1609,6 @@ export const SpatialCardRibbon: React.FC<SpatialCardRibbonProps> = React.memo(({
             key: 'favorites',
             label: '즐겨찾기',
             count: favCount,
-            accent: theme.ringAccent,
             isFavorite: true,
           },
           {
@@ -1651,51 +1626,51 @@ export const SpatialCardRibbon: React.FC<SpatialCardRibbonProps> = React.memo(({
 
         return (
           <div className="w-[300px] h-full shrink-0 flex flex-col gap-5">
-            {/* TOP CARD: 문서 폴더 (Full 200px Body + Upward-Protruding Folder Tab & Clean Peeking Sheets) */}
+            {/* TOP CARD: 문서 폴더 (Balanced 218px Body + Seamless Unified Folder Tab & Peeking Sheets) */}
             <section
               onPointerDown={stopDrag}
-              className="group/docfolder relative flex-1 min-h-0 flex flex-col text-ds-ink"
+              className="group/docfolder relative h-[218px] shrink-0 flex flex-col text-ds-ink"
             >
               {/* UPWARD-PROTRUDING FOLDER TAB & PEEKING DOCUMENT SHEETS (Strictly clipped above card lip — zero bleed into glass) */}
               <div className="pointer-events-none absolute inset-x-0 bottom-full h-[36px] z-10 overflow-hidden">
-                {/* Left Die-Cut Folder Ear / Index Tab sitting flush on top edge */}
+                {/* Unified Single-SVG Die-Cut Folder Ear / Index Tab (zero overlap seam) */}
                 <button
                   type="button"
                   onClick={() => onOpenFolder('all')}
                   title="문서 폴더 전체 열기"
-                  className="pointer-events-auto absolute left-0 bottom-0 h-[30px] pl-4 pr-3 rounded-tl-[16px] bg-ds-surface-deep border-t border-l border-ds-ink/22 flex items-center gap-2 cursor-pointer transition-colors hover:brightness-110 z-20"
-                  style={{
-                    boxShadow:
-                      'inset 0 1px 0 0 var(--cmp-glass-card-inset-top)',
-                  }}
+                  className="pointer-events-auto absolute left-0 bottom-0 w-[132px] h-[30px] pl-4 pr-7 flex items-center gap-2 cursor-pointer transition-all hover:brightness-110 z-20"
                 >
+                  <svg
+                    aria-hidden="true"
+                    viewBox="0 0 132 30"
+                    className="absolute inset-0 w-full h-full pointer-events-none"
+                    fill="none"
+                  >
+                    <path
+                      d="M0.5 30 L0.5 16 A15.5 15.5 0 0 1 16 0.5 L104 0.5 C113 0.5, 118 29.5, 132 29.5 L132 30 Z"
+                      fill="var(--ds-surface-deep)"
+                    />
+                    <path
+                      d="M16 1.5 L103 1.5"
+                      stroke="var(--cmp-glass-card-inset-top)"
+                      strokeWidth="1"
+                    />
+                    <path
+                      d="M0.5 30 L0.5 16 A15.5 15.5 0 0 1 16 0.5 L104 0.5 C113 0.5, 118 29.5, 132 29.5"
+                      stroke="var(--cmp-glass-card-border)"
+                      strokeWidth="1"
+                    />
+                  </svg>
                   <Folder
-                    className="w-3.5 h-3.5 shrink-0"
+                    className="relative z-10 w-3.5 h-3.5 shrink-0"
                     style={{
                       color: theme.accentSlider,
                       fill: `${theme.accentSlider}38`,
                     }}
                   />
-                  <h2 className="font-display text-[13px] font-semibold tracking-tight text-ds-ink whitespace-nowrap">
+                  <h2 className="relative z-10 font-display text-[13px] font-semibold tracking-tight text-ds-ink whitespace-nowrap">
                     문서 폴더
                   </h2>
-                  {/* Sloped die-cut shoulder curve */}
-                  <svg
-                    aria-hidden="true"
-                    viewBox="0 0 24 30"
-                    className="absolute -right-[23px] -top-[1px] w-[24px] h-[30px] pointer-events-none"
-                    fill="none"
-                  >
-                    <path
-                      d="M0 0.5 C7 0.5, 11 29.5, 24 29.5 L0 29.5 Z"
-                      fill="var(--ds-surface-deep)"
-                    />
-                    <path
-                      d="M0 0.5 C7 0.5, 11 29.5, 24 29.5"
-                      stroke="var(--cmp-glass-card-border)"
-                      strokeWidth="1"
-                    />
-                  </svg>
                 </button>
 
                 {/* Subtle Back Paper Sheet peeking cleanly on the right */}
@@ -1727,8 +1702,8 @@ export const SpatialCardRibbon: React.FC<SpatialCardRibbonProps> = React.memo(({
                 </div>
               </div>
 
-              {/* FULL-SIZE 200px FRONT FOLDER BODY (Exact original proportions & breathing room) */}
-              <div className="mr-glass-card relative z-20 flex-1 min-h-0 rounded-b-3xl rounded-tr-3xl rounded-tl-[4px] p-5 flex flex-col justify-between">
+              {/* FRONT FOLDER BODY (Balanced top/bottom breathing room) */}
+              <div className="mr-glass-card relative z-20 flex-1 min-h-0 rounded-b-3xl rounded-tr-3xl rounded-tl-[4px] px-5 pt-4 pb-5 flex flex-col justify-between">
                 <div className="flex items-center justify-between gap-2 shrink-0">
                   <span className="text-xs font-medium text-ds-ink/60 tabular-nums">
                     열람 가능 {allCount}건
@@ -1745,23 +1720,25 @@ export const SpatialCardRibbon: React.FC<SpatialCardRibbonProps> = React.memo(({
                   </button>
                 </div>
 
-                <div className="flex flex-col gap-1.5 mt-2">
+                <div className="flex flex-col gap-2">
                   {folderShortcuts.map((item) => (
                     <button
                       key={item.key}
                       type="button"
                       onClick={() => onOpenFolder(item.key)}
-                      className="w-full rounded-xl bg-ds-ink/[0.06] hover:bg-ds-ink/[0.13] border border-ds-ink/12 hover:border-ds-ink/24 px-2.5 py-1.5 flex items-center justify-between gap-2 transition-all duration-200 cursor-pointer group"
+                      className="w-full rounded-xl bg-ds-ink/[0.06] hover:bg-ds-ink/[0.13] border border-ds-ink/12 hover:border-ds-ink/24 px-2.5 py-2 flex items-center justify-between gap-2 transition-all duration-200 cursor-pointer group"
                     >
                       <div className="flex items-center gap-2.5 min-w-0">
                         <span
                           className={`w-5.5 h-5.5 rounded-lg border flex items-center justify-center shrink-0 transition-colors duration-300 ${
-                            item.accent
-                              ? ''
-                              : 'bg-ds-ink/10 border-ds-ink/22 text-ds-ink/80'
+                            item.isFavorite
+                              ? 'bg-status-warning/18 border-status-warning/50 text-status-warning'
+                              : item.accent
+                                ? ''
+                                : 'bg-ds-ink/10 border-ds-ink/22 text-ds-ink/80'
                           }`}
                           style={
-                            item.accent
+                            !item.isFavorite && item.accent
                               ? {
                                   backgroundColor: `${item.accent}1f`,
                                   borderColor: `${item.accent}48`,
@@ -1771,14 +1748,7 @@ export const SpatialCardRibbon: React.FC<SpatialCardRibbonProps> = React.memo(({
                           }
                         >
                           {item.isFavorite ? (
-                            <Star
-                              className="w-3 h-3"
-                              style={
-                                item.accent
-                                  ? { fill: `${item.accent}55` }
-                                  : undefined
-                              }
-                            />
+                            <Star className="w-3 h-3 fill-status-warning" />
                           ) : item.key === 'all' ? (
                             <FileText className="w-3 h-3" />
                           ) : (
@@ -1813,7 +1783,7 @@ export const SpatialCardRibbon: React.FC<SpatialCardRibbonProps> = React.memo(({
             {/* BOTTOM CARD: 빠른 업로드 */}
             <section
               onPointerDown={stopDrag}
-              className="mr-glass-card flex-1 rounded-3xl p-5 flex flex-col justify-between gap-3 text-ds-ink min-h-0"
+              className="mr-glass-card flex-1 rounded-3xl px-5 py-4 flex flex-col justify-between gap-2.5 text-ds-ink min-h-0"
             >
               <div className="flex items-center justify-between gap-2 shrink-0">
                 <h2 className="font-display text-base font-semibold tracking-tight text-ds-ink">
@@ -2594,6 +2564,9 @@ export const SpatialCardRibbon: React.FC<SpatialCardRibbonProps> = React.memo(({
       {/* ==================== 9. MINIMAL FLOATING SPHERES PARTNER WIDGET (310px) ==================== */}
       <MiniPartnerOrbitWidget
         partners={partners}
+        favoritePartnerIds={favoritePartnerIds}
+        favOnly={partnerWidgetFavOnly}
+        onToggleFavOnly={onTogglePartnerWidgetFavOnly}
         theme={theme}
         onOpen={onOpenPartnerGallery}
         stopDrag={stopDrag}
@@ -2603,6 +2576,9 @@ export const SpatialCardRibbon: React.FC<SpatialCardRibbonProps> = React.memo(({
       {/* ==================== 10. RECENT 5 PROJECT CARD SHUFFLE WIDGET (310px) ==================== */}
       <MiniProjectShuffleWidget
         projects={projects}
+        favoriteProjectIds={favoriteProjectIds}
+        favOnly={projectWidgetFavOnly}
+        onToggleFavOnly={onToggleProjectWidgetFavOnly}
         theme={theme}
         onOpen={onOpenProjectShuffle}
         stopDrag={stopDrag}

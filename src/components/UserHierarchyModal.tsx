@@ -9,6 +9,7 @@ import {
   Plus,
   RotateCcw,
   Search,
+  ShieldCheck,
   X,
 } from 'lucide-react';
 import { ProjectDepartment } from '../data/projects';
@@ -43,6 +44,7 @@ interface UserHierarchyModalProps {
   onClose: () => void;
   users: UserItem[];
   onAddUser: (user: UserItem) => void;
+  onToggleProjectAdmin?: (userId: string) => void;
 }
 
 type ViewMode = 'rank' | 'department';
@@ -94,6 +96,7 @@ export const UserHierarchyModal: React.FC<UserHierarchyModalProps> = ({
   onClose,
   users,
   onAddUser,
+  onToggleProjectAdmin,
 }) => {
   const [viewMode, setViewMode] = useState<ViewMode>('rank');
   const [appliedViewMode, setAppliedViewMode] = useState<ViewMode>('rank');
@@ -1550,6 +1553,43 @@ export const UserHierarchyModal: React.FC<UserHierarchyModalProps> = ({
                             </div>
                           </dl>
 
+                          {onToggleProjectAdmin && (
+                            <div className="flex items-center shrink-0 pt-2 sm:pt-0 border-t sm:border-t-0 sm:border-l border-ds-ink/10 sm:pl-3">
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  onToggleProjectAdmin(inspectedUser.id)
+                                }
+                                aria-pressed={Boolean(
+                                  inspectedUser.isProjectAdmin
+                                )}
+                                title={
+                                  inspectedUser.isProjectAdmin
+                                    ? '프로젝트 관리자 권한 해제 (직급 무관)'
+                                    : '프로젝트 관리자 권한 부여 (직급 무관)'
+                                }
+                                className={`h-8 px-2.5 rounded-xl text-[11px] font-semibold inline-flex items-center gap-1.5 whitespace-nowrap transition-all cursor-pointer border ${
+                                  inspectedUser.isProjectAdmin
+                                    ? 'bg-ds-accent/18 border-ds-accent/55 text-ds-ink shadow-sm'
+                                    : 'bg-ds-ink/[0.06] hover:bg-ds-ink/14 border-ds-ink/16 text-ds-ink/75 hover:text-ds-ink'
+                                }`}
+                              >
+                                <ShieldCheck
+                                  className={`w-3.5 h-3.5 shrink-0 ${
+                                    inspectedUser.isProjectAdmin
+                                      ? 'ds-accent-icon'
+                                      : 'text-ds-ink/45'
+                                  }`}
+                                />
+                                <span>
+                                  {inspectedUser.isProjectAdmin
+                                    ? '프로젝트 관리자'
+                                    : '프로젝트 관리자 부여'}
+                                </span>
+                              </button>
+                            </div>
+                          )}
+
                           {activeNavigationPool.length > 1 &&
                             inspectedUserIndex >= 0 && (
                               <div className="hidden sm:flex items-center justify-end gap-1 shrink-0 border-l border-ds-ink/10 pl-3">
@@ -1651,6 +1691,39 @@ export const UserHierarchyModal: React.FC<UserHierarchyModalProps> = ({
                         </dd>
                       </div>
                     </dl>
+
+                    {onToggleProjectAdmin && (
+                      <div className="flex items-center shrink-0 pt-2 lg:pt-0 border-t lg:border-t-0 lg:border-l border-ds-ink/10 lg:pl-3">
+                        <button
+                          type="button"
+                          onClick={() => onToggleProjectAdmin(inspectedUser.id)}
+                          aria-pressed={Boolean(inspectedUser.isProjectAdmin)}
+                          title={
+                            inspectedUser.isProjectAdmin
+                              ? '프로젝트 관리자 권한 해제 (직급 무관)'
+                              : '프로젝트 관리자 권한 부여 (직급 무관)'
+                          }
+                          className={`h-8 px-2.5 rounded-xl text-[11px] font-semibold inline-flex items-center gap-1.5 whitespace-nowrap transition-all cursor-pointer border ${
+                            inspectedUser.isProjectAdmin
+                              ? 'bg-ds-accent/18 border-ds-accent/55 text-ds-ink shadow-sm'
+                              : 'bg-ds-ink/[0.06] hover:bg-ds-ink/14 border-ds-ink/16 text-ds-ink/75 hover:text-ds-ink'
+                          }`}
+                        >
+                          <ShieldCheck
+                            className={`w-3.5 h-3.5 shrink-0 ${
+                              inspectedUser.isProjectAdmin
+                                ? 'ds-accent-icon'
+                                : 'text-ds-ink/45'
+                            }`}
+                          />
+                          <span>
+                            {inspectedUser.isProjectAdmin
+                              ? '프로젝트 관리자'
+                              : '프로젝트 관리자 부여'}
+                          </span>
+                        </button>
+                      </div>
+                    )}
 
                     {activeNavigationPool.length > 1 && inspectedUserIndex >= 0 && (
                       <div className="flex items-center justify-end gap-1 shrink-0 pt-2 lg:pt-0 border-t lg:border-t-0 lg:border-l border-ds-ink/10 lg:pl-3">

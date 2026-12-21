@@ -1,8 +1,11 @@
 import React, { useState } from 'react';
 import {
+  AlertTriangle,
+  BellRing,
   Check,
   Clock,
   FileText,
+  FolderKanban,
   HelpCircle,
   LogOut,
   Pencil,
@@ -22,13 +25,14 @@ import { SpinningUserOrb } from './SpinningUserOrb';
 
 export interface NotificationItem {
   id: string;
-  type: 'upload' | 'edit';
+  type: 'upload' | 'edit' | 'project-admin' | 'urgent-report';
   title: string;
   fileName: string;
   actor: string;
   date: string;
   extra?: string;
   unread?: boolean;
+  projectId?: string;
 }
 
 export const INITIAL_NOTIFICATIONS: NotificationItem[] = [
@@ -112,6 +116,8 @@ interface NotificationsPopoverProps {
   onClearAll: () => void;
   onSelectNotification: (item: NotificationItem) => void;
   onViewAllHistory: () => void;
+  onSimulateProjectAdminAlert?: () => void;
+  onSimulateUrgentReportAlert?: () => void;
 }
 
 export const NotificationsPopover: React.FC<NotificationsPopoverProps> = ({
@@ -119,11 +125,13 @@ export const NotificationsPopover: React.FC<NotificationsPopoverProps> = ({
   onClearAll,
   onSelectNotification,
   onViewAllHistory,
+  onSimulateProjectAdminAlert,
+  onSimulateUrgentReportAlert,
 }) => {
   return (
     <div className="mr-glass-card w-[min(372px,92vw)] rounded-2xl text-ds-ink flex flex-col overflow-hidden">
       {/* Header */}
-      <div className="flex items-center justify-between px-4 pt-3.5 pb-2.5 border-b border-ds-ink/10">
+      <div className="flex items-center justify-between gap-2 px-4 pt-3.5 pb-2.5 border-b border-ds-ink/10">
         <span className="font-display text-xs font-semibold text-ds-ink/75">
           알림
         </span>
@@ -131,12 +139,50 @@ export const NotificationsPopover: React.FC<NotificationsPopoverProps> = ({
           <button
             type="button"
             onClick={onClearAll}
-            className="text-xs font-semibold ds-accent-text hover:underline cursor-pointer"
+            className="text-xs font-semibold text-ds-ink/60 hover:text-ds-ink hover:underline cursor-pointer whitespace-nowrap"
           >
             지우기
           </button>
         )}
       </div>
+
+      {/* Quick Orb Alert Preview Triggers */}
+      {(onSimulateProjectAdminAlert || onSimulateUrgentReportAlert) && (
+        <div className="px-3.5 py-2 border-b border-ds-ink/8 bg-ds-ink/[0.03] flex items-center justify-between gap-2 text-[11px]">
+          <span className="text-ds-ink/55 font-medium whitespace-nowrap">
+            구슬 알림 테스트
+          </span>
+          <div className="flex items-center gap-2.5">
+            {onSimulateProjectAdminAlert && (
+              <button
+                type="button"
+                onClick={onSimulateProjectAdminAlert}
+                className="inline-flex items-center gap-1 font-semibold ds-accent-text hover:underline cursor-pointer whitespace-nowrap"
+                title="일반 알림 (구슬 중앙 입체 느낌표)"
+              >
+                <BellRing className="w-3 h-3 shrink-0" />
+                <span>관리자 지정</span>
+              </button>
+            )}
+            {onSimulateProjectAdminAlert && onSimulateUrgentReportAlert && (
+              <span aria-hidden="true" className="text-ds-ink/25">
+                ·
+              </span>
+            )}
+            {onSimulateUrgentReportAlert && (
+              <button
+                type="button"
+                onClick={onSimulateUrgentReportAlert}
+                className="inline-flex items-center gap-1 font-semibold text-status-danger-text hover:underline cursor-pointer whitespace-nowrap"
+                title="긴급 알림 (구슬 내부 적·청 회전 경광등)"
+              >
+                <AlertTriangle className="w-3 h-3 shrink-0" />
+                <span>주간보고 마감(긴급)</span>
+              </button>
+            )}
+          </div>
+        </div>
+      )}
 
       {/* Notification List */}
       <div className="max-h-[340px] overflow-y-auto mr-scroll px-2 py-2 flex flex-col gap-0.5">
@@ -158,9 +204,19 @@ export const NotificationsPopover: React.FC<NotificationsPopoverProps> = ({
                 onClick={() => onSelectNotification(item)}
                 className="w-full text-left px-2.5 py-2.5 rounded-xl hover:bg-ds-ink/[0.08] transition-colors flex items-center gap-3 cursor-pointer group"
               >
-                <span className="w-9 h-9 rounded-xl ds-accent-badge flex items-center justify-center shrink-0">
+                <span
+                  className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
+                    item.type === 'urgent-report'
+                      ? 'ds-badge-danger'
+                      : 'ds-accent-badge'
+                  }`}
+                >
                   {item.type === 'upload' ? (
                     <Upload className="w-4 h-4" />
+                  ) : item.type === 'project-admin' ? (
+                    <FolderKanban className="w-4 h-4" />
+                  ) : item.type === 'urgent-report' ? (
+                    <AlertTriangle className="w-4 h-4" />
                   ) : (
                     <Pencil className="w-4 h-4" />
                   )}
@@ -215,6 +271,8 @@ interface AccountPopoverProps {
   userEmail: string;
   permissionLevel: PermissionLevelId;
   activePermission: PermissionConfig;
+  isProjectAdmin: boolean;
+  onToggleProjectAdmin: () => void;
   activeThemeName?: string;
   onOpenThemeStudio?: () => void;
   onChangePermission: (level: PermissionLevelId) => void;
@@ -232,6 +290,8 @@ export const AccountPopover: React.FC<AccountPopoverProps> = ({
   userEmail,
   permissionLevel,
   activePermission,
+  isProjectAdmin,
+  onToggleProjectAdmin,
   activeThemeName,
   onOpenThemeStudio,
   onChangePermission,
@@ -323,6 +383,16 @@ export const AccountPopover: React.FC<AccountPopoverProps> = ({
                 {activePermission.roleLabel}
               </span>
             </div>
+            <div className="flex items-center justify-between">
+              <span className="text-ds-ink/55">프로젝트 권한</span>
+              <span
+                className={`font-semibold ${
+                  isProjectAdmin ? 'ds-accent-text' : 'text-ds-ink/60'
+                }`}
+              >
+                {isProjectAdmin ? '프로젝트 관리자 (수정 가능)' : '일반 열람'}
+              </span>
+            </div>
           </div>
         )}
 
@@ -365,7 +435,7 @@ export const AccountPopover: React.FC<AccountPopoverProps> = ({
 
       <div className="h-px bg-ds-ink/12" />
 
-      {/* Moved from Settings: 7 Rainbow Permission Level Switcher */}
+      {/* Moved from Settings: Compact Permission Level Switcher */}
       <div className="px-1 flex flex-col gap-2.5">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-1.5">
@@ -374,14 +444,22 @@ export const AccountPopover: React.FC<AccountPopoverProps> = ({
               설정 · 권한 등급
             </span>
           </div>
-          <span className="text-[11px] font-medium text-ds-ink/75 tabular-nums">
-            {activePermission.roleLabel} · {activePermission.colorNameKo}
+          <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-ds-ink/80 tabular-nums">
+            <span
+              aria-hidden="true"
+              className="w-2.5 h-2.5 rounded-full shrink-0"
+              style={{
+                backgroundColor: activePermission.swatch,
+                boxShadow: `0 0 6px ${activePermission.swatch}80`,
+              }}
+            />
+            <span>{activePermission.roleLabel}</span>
           </span>
         </div>
 
-        {/* 7 Rainbow Swatch Buttons */}
+        {/* Permission Level Grid with Color Swatch Dots */}
         <div
-          className="grid grid-cols-7 gap-1.5"
+          className="grid grid-cols-2 gap-1.5"
           role="radiogroup"
           aria-label="7가지 권한 등급 선택"
         >
@@ -394,40 +472,7 @@ export const AccountPopover: React.FC<AccountPopoverProps> = ({
                 role="radio"
                 aria-checked={selected}
                 onClick={() => onChangePermission(perm.level)}
-                title={`${perm.roleLabel} (${perm.colorNameKo})`}
-                className={`flex flex-col items-center gap-1 py-1.5 rounded-xl transition-all cursor-pointer ${
-                  selected
-                    ? 'bg-ds-ink/18 ring-1 ring-ds-ink/50'
-                    : 'bg-ds-ink/6 hover:bg-ds-ink/12'
-                }`}
-              >
-                <span
-                  className={`w-4.5 h-4.5 rounded-full transition-transform ${
-                    selected ? 'scale-115 shadow-lg' : ''
-                  }`}
-                  style={{
-                    backgroundColor: perm.swatch,
-                    boxShadow: selected ? `0 0 10px ${perm.swatch}` : undefined,
-                  }}
-                />
-                <span className="text-[9.5px] font-medium text-ds-ink/85 whitespace-nowrap">
-                  {perm.colorNameKo}
-                </span>
-              </button>
-            );
-          })}
-        </div>
-
-        {/* Detailed Permission Level List */}
-        <div className="grid grid-cols-2 gap-1.5">
-          {PERMISSION_LEVELS.map((perm) => {
-            const selected = perm.level === permissionLevel;
-            return (
-              <button
-                key={perm.level}
-                type="button"
-                onClick={() => onChangePermission(perm.level)}
-                className={`px-2.5 py-1.5 rounded-xl text-left text-[11px] font-medium flex items-center justify-between transition-colors cursor-pointer ${
+                className={`px-2.5 py-1.5 rounded-xl text-left text-[11px] font-medium flex items-center justify-between gap-2 transition-colors cursor-pointer ${
                   selected
                     ? 'ds-btn-solid'
                     : 'bg-ds-ink/8 text-ds-ink/80 hover:bg-ds-ink/14'
@@ -435,15 +480,53 @@ export const AccountPopover: React.FC<AccountPopoverProps> = ({
               >
                 <span className="truncate">{perm.roleLabel}</span>
                 <span
-                  className={`text-[10px] shrink-0 ml-1 ${
-                    selected ? 'opacity-65' : 'text-ds-ink/55'
+                  aria-hidden="true"
+                  className={`w-3 h-3 rounded-full shrink-0 transition-transform ${
+                    selected ? 'scale-110 ring-1 ring-black/15' : ''
                   }`}
-                >
-                  {perm.colorNameKo}
-                </span>
+                  style={{
+                    backgroundColor: perm.swatch,
+                    boxShadow: selected ? `0 0 8px ${perm.swatch}` : undefined,
+                  }}
+                />
               </button>
             );
           })}
+        </div>
+
+        {/* Rank-Independent Project Manager Authority Toggle */}
+        <div className="mt-1 pt-2.5 border-t border-ds-ink/10">
+          <button
+            type="button"
+            role="switch"
+            aria-checked={isProjectAdmin}
+            onClick={onToggleProjectAdmin}
+            className={`w-full px-3 py-2.5 rounded-xl border transition-all flex items-center justify-between gap-2.5 text-left cursor-pointer ${
+              isProjectAdmin
+                ? 'bg-ds-accent/12 border-ds-accent/45'
+                : 'bg-ds-ink/[0.05] hover:bg-ds-ink/[0.1] border-ds-ink/12'
+            }`}
+          >
+            <div className="min-w-0">
+              <div className="flex items-center gap-1.5 text-[11.5px] font-semibold text-ds-ink">
+                <Pencil className="w-3 h-3 ds-accent-icon shrink-0" />
+                <span>프로젝트 관리자 권한</span>
+              </div>
+              <p className="text-[10px] text-ds-ink/55 mt-0.5 leading-snug">
+                직급과 무관하게 프로젝트 정보 수정 가능
+              </p>
+            </div>
+            <span
+              aria-hidden="true"
+              className={`w-9 h-5 rounded-full p-0.5 flex items-center transition-colors shrink-0 ${
+                isProjectAdmin
+                  ? 'bg-ds-accent justify-end'
+                  : 'bg-ds-ink/20 justify-start'
+              }`}
+            >
+              <span className="w-4 h-4 rounded-full bg-white shadow-sm" />
+            </span>
+          </button>
         </div>
       </div>
 

@@ -1,5 +1,8 @@
 @import "tailwindcss";
 
+/* Mirror :hover and group-hover seamlessly across 3-wall corner folds */
+@custom-variant hover (&:where(:hover, [data-wall-hover="true"]));
+
 /* ============================================================================
    TAILWIND v4 GLOBAL DESIGN TOKEN BINDING (@theme inline)
    ----------------------------------------------------------------------------
@@ -54,6 +57,8 @@
   --color-status-warning-text: var(--fd-status-warning-text);
   --color-status-danger: var(--fd-status-danger);
   --color-status-danger-strong: var(--fd-status-danger-strong);
+  --color-status-danger-soft: var(--fd-status-danger-soft);
+  --color-status-danger-border: var(--fd-status-danger-border);
   --color-status-danger-text: var(--fd-status-danger-text);
   --color-status-info: var(--fd-status-info);
   --color-status-info-strong: var(--fd-status-info-strong);
@@ -316,6 +321,9 @@
     --cmp-btn-danger-hover: var(--fd-status-danger-hover);
     --cmp-btn-danger-border: var(--fd-status-danger-border);
     --cmp-btn-danger-text: var(--fd-status-danger-text);
+    --cmp-btn-danger-solid-bg: var(--fd-status-danger);
+    --cmp-btn-danger-solid-hover: var(--fd-status-danger-strong);
+    --cmp-btn-danger-solid-text: #ffffff;
 
     --cmp-segment-pad: 3px;
     --cmp-segment-gap: 2px;
@@ -462,7 +470,8 @@
     box-shadow var(--fd-duration-fast) var(--fd-ease-standard);
 }
 
-.ds-surface-card:hover {
+.ds-surface-card:hover,
+.ds-surface-card[data-wall-hover='true'] {
   background: var(--cmp-surface-card-bg-hover);
   border-color: var(--cmp-surface-card-border-hover);
 }
@@ -546,7 +555,8 @@
     transform var(--fd-duration-instant) var(--fd-ease-snappy);
 }
 
-.ds-btn-accent:hover:not(:disabled) {
+.ds-btn-accent:hover:not(:disabled),
+.ds-btn-accent[data-wall-hover='true']:not(:disabled) {
   background: var(--cmp-btn-accent-hover);
 }
 
@@ -558,7 +568,8 @@
     transform var(--fd-duration-instant) var(--fd-ease-snappy);
 }
 
-.ds-btn-solid:hover:not(:disabled) {
+.ds-btn-solid:hover:not(:disabled),
+.ds-btn-solid[data-wall-hover='true']:not(:disabled) {
   background: var(--cmp-btn-solid-hover);
 }
 
@@ -571,7 +582,8 @@
     border-color var(--fd-duration-fast) var(--fd-ease-standard);
 }
 
-.ds-btn-soft:hover:not(:disabled) {
+.ds-btn-soft:hover:not(:disabled),
+.ds-btn-soft[data-wall-hover='true']:not(:disabled) {
   background: var(--cmp-btn-soft-hover);
 }
 
@@ -585,7 +597,8 @@
     border-color var(--fd-duration-fast) var(--fd-ease-standard);
 }
 
-.ds-btn-ghost:hover:not(:disabled) {
+.ds-btn-ghost:hover:not(:disabled),
+.ds-btn-ghost[data-wall-hover='true']:not(:disabled) {
   background: var(--cmp-btn-ghost-hover);
   border-color: var(--cmp-btn-ghost-border-hover);
   color: var(--cmp-btn-ghost-text-hover);
@@ -600,8 +613,22 @@
     border-color var(--fd-duration-fast) var(--fd-ease-standard);
 }
 
-.ds-btn-danger:hover:not(:disabled) {
+.ds-btn-danger:hover:not(:disabled),
+.ds-btn-danger[data-wall-hover='true']:not(:disabled) {
   background: var(--cmp-btn-danger-hover);
+}
+
+.ds-btn-danger-solid {
+  background: var(--cmp-btn-danger-solid-bg);
+  color: var(--cmp-btn-danger-solid-text);
+  transition:
+    background-color var(--fd-duration-fast) var(--fd-ease-standard),
+    transform var(--fd-duration-instant) var(--fd-ease-snappy);
+}
+
+.ds-btn-danger-solid:hover:not(:disabled),
+.ds-btn-danger-solid[data-wall-hover='true']:not(:disabled) {
+  background: var(--cmp-btn-danger-solid-hover);
 }
 
 .ds-accent-text {
@@ -753,7 +780,8 @@ input[type='range'].mr-slider::-moz-range-thumb {
   transition: background-color var(--fd-duration-fast) var(--fd-ease-standard);
 }
 
-.mr-scroll:hover::-webkit-scrollbar-thumb {
+.mr-scroll:hover::-webkit-scrollbar-thumb,
+.mr-scroll[data-wall-hover='true']::-webkit-scrollbar-thumb {
   background: var(--fd-scrollbar-thumb-hover);
 }
 

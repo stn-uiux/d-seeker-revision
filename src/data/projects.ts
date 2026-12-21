@@ -24,6 +24,89 @@ export type ProjectDepartment =
 
 export type ProjectStatus = '진행' | '완료' | '대기/보류';
 
+export interface ProjectAdminMember {
+  id: string;
+  name: string;
+  rank: string;
+  department: ProjectDepartment;
+  avatarUrl: string;
+}
+
+export const CURRENT_USER_PROJECT_ADMIN: ProjectAdminMember = {
+  id: 'current-user',
+  name: '안현정',
+  rank: '연구원',
+  department: 'AX 연구소',
+  avatarUrl: '/assets/avatars/avatar-01.png',
+};
+
+export const PROJECT_ADMIN_CANDIDATES: ProjectAdminMember[] = [
+  CURRENT_USER_PROJECT_ADMIN,
+  {
+    id: 'adm-02',
+    name: '김도현',
+    rank: '팀장',
+    department: 'ICT사업본부',
+    avatarUrl: '/assets/avatars/avatar-02.png',
+  },
+  {
+    id: 'adm-03',
+    name: '이서연',
+    rank: '책임',
+    department: 'DX 연구소',
+    avatarUrl: '/assets/avatars/avatar-03.png',
+  },
+  {
+    id: 'adm-04',
+    name: '정성현',
+    rank: '선임',
+    department: '영업3본부',
+    avatarUrl: '/assets/avatars/avatar-04.png',
+  },
+  {
+    id: 'adm-05',
+    name: '박민석',
+    rank: '책임',
+    department: '기술본부',
+    avatarUrl: '/assets/avatars/avatar-05.png',
+  },
+  {
+    id: 'adm-06',
+    name: '윤수진',
+    rank: '사원',
+    department: 'AX 연구소',
+    avatarUrl: '/assets/avatars/avatar-06.png',
+  },
+  {
+    id: 'adm-07',
+    name: '최지훈',
+    rank: '팀장',
+    department: '영업1본부',
+    avatarUrl: '/assets/avatars/avatar-07.png',
+  },
+  {
+    id: 'adm-08',
+    name: '강지혜',
+    rank: '선임',
+    department: '전략기획본부',
+    avatarUrl: '/assets/avatars/avatar-08.png',
+  },
+  {
+    id: 'adm-09',
+    name: '한태우',
+    rank: '실장',
+    department: '경영기획실',
+    avatarUrl: '/assets/avatars/avatar-09.png',
+  },
+  {
+    id: 'adm-10',
+    name: '오소희',
+    rank: '사원',
+    department: '영업2본부',
+    avatarUrl: '/assets/avatars/avatar-10.png',
+  },
+];
+
 export interface ProjectItem {
   id: string;
   name: string;
@@ -32,6 +115,7 @@ export interface ProjectItem {
   department: ProjectDepartment;
   partnerName: string;
   manager: string;
+  projectAdmins?: ProjectAdminMember[];
   status: ProjectStatus;
   isRepresentative: boolean;
   monitoringIncluded: boolean;
@@ -790,7 +874,34 @@ function generateAllProjects(totalCount = 1046): ProjectItem[] {
     });
   }
 
-  return result;
+  // Assign deterministic 2~4 project admin profiles per project (independent of rank).
+  // Clearly mix projects where current user (안현정) IS included vs NOT included.
+  const otherCandidates = PROJECT_ADMIN_CANDIDATES.filter(
+    (c) => c.id !== CURRENT_USER_PROJECT_ADMIN.id
+  );
+  return result.map((project, idx) => {
+    if (project.projectAdmins && project.projectAdmins.length > 0) {
+      return project;
+    }
+    const includesMe =
+      idx === 0 || idx === 2 || idx === 4 || (idx >= 5 && idx % 3 === 0);
+    const otherCount = includesMe ? 1 + (idx % 3) : 2 + (idx % 3);
+    const chosen: ProjectAdminMember[] = includesMe
+      ? [CURRENT_USER_PROJECT_ADMIN]
+      : [];
+    const startOffset = (idx * 3) % otherCandidates.length;
+    for (let k = 0; k < otherCount; k++) {
+      const candidate =
+        otherCandidates[(startOffset + k * 2) % otherCandidates.length];
+      if (!chosen.some((m) => m.id === candidate.id)) {
+        chosen.push(candidate);
+      }
+    }
+    return {
+      ...project,
+      projectAdmins: chosen,
+    };
+  });
 }
 
 export const INITIAL_PROJECTS: ProjectItem[] = generateAllProjects(1046);

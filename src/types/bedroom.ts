@@ -28,18 +28,7 @@ export interface RoomColorTheme {
   ringAccent: string;
 }
 
-export interface SoundscapeTrack {
-  id: 'rain' | 'forest' | 'ocean';
-  title: string;
-  artist: string;
-  durationSec: number;
-  coverSrc: string;
-  fallbackGradient: string;
-}
-
 export type ScreenAnchorId =
-  | 'schedule'
-  | 'climate'
   | 'search'
   | 'docs'
   | 'board'
@@ -90,6 +79,7 @@ export interface SearchFilterState {
   endDate: string;
   datePreset: DatePresetId;
   selectedDocTypes: string[];
+  favoritesOnly: boolean;
   filterOpen: boolean;
   appliedCount: number;
 }
@@ -751,6 +741,7 @@ export const INITIAL_SEARCH_FILTER: SearchFilterState = {
   endDate: '',
   datePreset: null,
   selectedDocTypes: [],
+  favoritesOnly: false,
   filterOpen: true,
   appliedCount: 0,
 };
@@ -828,13 +819,6 @@ export interface BedroomState {
   schedules: ScheduleItem[];
   // Alarm Card
   alarms: AlarmItem[];
-  // Music & Volume Card
-  trackId: SoundscapeTrack['id'];
-  isPlaying: boolean;
-  isMuted: boolean;
-  isShuffled: boolean;
-  volume: number; // 0 - 100 %
-  elapsedSec: number;
   // Right-Wall Extended Smart Bedroom Card
   curtainOpenness: number; // 0 - 100 %
   sleepModeOn: boolean;
@@ -852,33 +836,6 @@ export const ROOM_COLOR_THEMES: RoomColorTheme[] = SPATIAL_DESIGN_THEMES.map(
     ringAccent: t.tokens.ringAccent,
   })
 );
-
-export const SOUNDSCAPES: SoundscapeTrack[] = [
-  {
-    id: 'ocean',
-    title: 'Meditation Soft Music',
-    artist: 'Jhon smith',
-    durationSec: 373, // 06:13
-    coverSrc: '/src/assets/images/soundscape_ocean_1796106986218.jpg',
-    fallbackGradient: 'from-ds-wall via-ds-wall-deep to-ds-base',
-  },
-  {
-    id: 'rain',
-    title: 'Midnight Rain',
-    artist: 'Ambient Studio',
-    durationSec: 420,
-    coverSrc: '/src/assets/images/soundscape_rain_1796106983841.jpg',
-    fallbackGradient: 'from-ds-wall via-ds-wall-deep to-ds-base',
-  },
-  {
-    id: 'forest',
-    title: 'Misty Pine Wind',
-    artist: 'Nordic Calm',
-    durationSec: 345,
-    coverSrc: '/src/assets/images/soundscape_forest_1796106985315.jpg',
-    fallbackGradient: 'from-ds-wall via-ds-wall-deep to-ds-base',
-  },
-];
 
 export const LOGIN_SCENE_IMAGE = CURRENT_HALL_BG;
 export const BEDROOM_SCENE_IMAGE = CURRENT_HALL_BG;
@@ -915,12 +872,6 @@ export const INITIAL_BEDROOM_STATE: BedroomState = {
     { id: 'al-2', time: '07:00 AM', repeat: 'Not Scheduled', enabled: false },
     { id: 'al-3', time: '08:00 AM', repeat: 'Sun, Sat, Mon', enabled: true },
   ],
-  trackId: 'ocean',
-  isPlaying: false,
-  isMuted: false,
-  isShuffled: false,
-  volume: 50,
-  elapsedSec: 0,
   curtainOpenness: 55,
   sleepModeOn: false,
   airPurifierOn: true,

@@ -1,5 +1,5 @@
 import React, { useEffect, useRef } from 'react';
-import { MessageCircle, Sparkles } from 'lucide-react';
+import { AlertTriangle, MessageCircle, Sparkles } from 'lucide-react';
 import { PERMISSION_LEVELS, PermissionLevelId } from '../types/bedroom';
 import { alpha, FOUNDATION_COLORS, rgbAlpha } from '../styles/designSystem';
 
@@ -20,6 +20,14 @@ interface PermissionOrbProps {
   tooltipSide?: 'left' | 'right';
   /** Hide tooltip & show grabbing cursor while user is dragging the orb */
   isDragging?: boolean;
+  /** Render an in-orb 3D indicator for unread alerts */
+  hasAlert?: boolean;
+  /** 'normal' renders frosted-quartz 3D '!'; 'urgent' renders 3D machined warning triangle sign */
+  alertUrgency?: 'normal' | 'urgent';
+  /** Optional unread alert count (shows compact numeric indicator only when > 1) */
+  alertCount?: number;
+  /** Suppress default hover tooltip when an attached toast card is already visible */
+  hideTooltip?: boolean;
 }
 
 type Rgb = [number, number, number];
@@ -55,6 +63,10 @@ export const PermissionOrb: React.FC<PermissionOrbProps> = React.memo(({
   paused = false,
   tooltipSide = 'left',
   isDragging = false,
+  hasAlert = false,
+  alertUrgency = 'normal',
+  alertCount = 0,
+  hideTooltip = false,
 }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
 
@@ -71,6 +83,16 @@ export const PermissionOrb: React.FC<PermissionOrbProps> = React.memo(({
   useEffect(() => {
     showSmileRef.current = showSmile || variant === 'hero';
   }, [showSmile, variant]);
+
+  const hasAlertRef = useRef(hasAlert);
+  useEffect(() => {
+    hasAlertRef.current = hasAlert;
+  }, [hasAlert]);
+
+  const alertUrgencyRef = useRef<'normal' | 'urgent'>(alertUrgency);
+  useEffect(() => {
+    alertUrgencyRef.current = alertUrgency;
+  }, [alertUrgency]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -100,9 +122,404 @@ export const PermissionOrb: React.FC<PermissionOrbProps> = React.memo(({
 
     let rafId = 0;
     let t = 0;
+    let alertReveal = hasAlertRef.current ? 1 : 0;
+    let urgentBlend =
+      hasAlertRef.current && alertUrgencyRef.current === 'urgent' ? 1 : 0;
     let lastTime = performance.now();
     let lastDrawTime = 0;
     const FRAME_INTERVAL_MS = 33; // Smooth ~30fps instead of heavy 60fps canvas redraws
+
+    // Official D-SEEKER Design System Tier 1 danger signal (#f43f5e)
+    const URGENT_SIGN_RGB: Rgb = [244, 63, 94];
+
+    const traceRoundedTriangle = (
+      cx: number,
+      cy: number,
+      radius: number,
+      cornerR: number
+    ) => {
+      // Visual-center offset so equilateral triangle feels perfectly centered inside sphere
+      const vTop = { x: cx, y: cy - radius * 0.92 };
+      const vRight = { x: cx + radius * 0.95, y: cy + radius * 0.72 };
+      const vLeft = { x: cx - radius * 0.95, y: cy + radius * 0.72 };
+      const pts = [vTop, vRight, vLeft];
+
+      ctx.beginPath();
+      for (let i = 0; i < 3; i++) {
+        const prev = pts[(i + 2) % 3];
+        const curr = pts[i];
+        const next = pts[(i + 1) % 3];
+
+        const dx1 = prev.x - curr.x;
+        const dy1 = prev.y - curr.y;
+        const len1 = Math.hypot(dx1, dy1);
+        const dx2 = next.x - curr.x;
+        const dy2 = next.y - curr.y;
+        const len2 = Math.hypot(dx2, dy2);
+
+        const pStart = {
+          x: curr.x + (dx1 / len1) * cornerR,
+          y: curr.y + (dy1 / len1) * cornerR,
+        };
+        const pEnd = {
+          x: curr.x + (dx2 / len2) * cornerR,
+          y: curr.y + (dy2 / len2) * cornerR,
+        };
+
+        if (i === 0) {
+          ctx.moveTo(pStart.x, pStart.y);
+        } else {
+          ctx.lineTo(pStart.x, pStart.y);
+        }
+        ctx.quadraticCurveTo(curr.x, curr.y, pEnd.x, pEnd.y);
+      }
+      ctx.closePath();
+    };
+
+    const traceOpticalStem = (
+      cx: number,
+      cy: number,
+      topW: number,
+      botW: number,
+      topY: number,
+      botY: number
+    ) => {
+      const rTop = topW / 2;
+      const rBot = botW / 2;
+      ctx.beginPath();
+      ctx.arc(cx, cy + topY + rTop, rTop, Math.PI, 0, false);
+      ctx.lineTo(cx + rBot, cy + botY - rBot);
+      ctx.arc(cx, cy + botY - rBot, rBot, 0, Math.PI, false);
+      ctx.closePath();
+    };
+
+    const draw3DExclamation = (
+      cx: number,
+      cy: number,
+      scale: number,
+      time: number,
+      reveal: number,
+      orbTint: Rgb
+    ) => {
+      if (reveal <= 0.01) return;
+
+      const s = scale * (0.82 + 0.18 * reveal);
+      // Serene optical micro-float & calm slow parallax turn (realistic physical inertia)
+      const bobY = reducedMotion ? 0 : Math.sin(time * 1.45) * 0.75 * s;
+      const yaw = reducedMotion ? 0.16 : Math.sin(time * 1.15) * 0.24;
+      const cosYaw = Math.max(0.9, Math.cos(yaw));
+      const sinYaw = Math.sin(yaw);
+
+      // Refined architectural proportions (slender machined pillar + crisp optical pearl)
+      const stemTopW = 6.2 * s;
+      const stemBotW = 4.6 * s;
+      const stemTopY = -17.5 * s;
+      const stemBotY = 3.8 * s;
+      const dotY = 12.6 * s;
+      const dotR = 3.25 * s;
+
+      ctx.save();
+      ctx.globalAlpha = reveal;
+      ctx.translate(cx, cy + bobY);
+
+      // 1. Soft internal ambient occlusion / studio drop shadow cast behind glyph inside crystal
+      ctx.save();
+      ctx.translate(2.6 * s, 3.2 * s);
+      ctx.filter = `blur(${Math.max(1.5, 3.4 * s)}px)`;
+      ctx.fillStyle = 'rgba(7, 11, 24, 0.44)';
+      traceOpticalStem(0, 0, stemTopW * 1.12, stemBotW * 1.12, stemTopY, stemBotY);
+      ctx.fill();
+      ctx.beginPath();
+      ctx.arc(0, dotY, dotR * 1.15, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+
+      // Subtle optical darkening halo behind the core for effortless legibility on bright orbs
+      const backing = ctx.createRadialGradient(0, -1 * s, 2, 0, 0, 24 * s);
+      backing.addColorStop(0, 'rgba(9, 13, 28, 0.34)');
+      backing.addColorStop(0.65, 'rgba(9, 13, 28, 0.12)');
+      backing.addColorStop(1, 'rgba(9, 13, 28, 0)');
+      ctx.fillStyle = backing;
+      ctx.beginPath();
+      ctx.arc(0, 0, 24 * s, 0, Math.PI * 2);
+      ctx.fill();
+
+      // 2. Machined 3D Beveled Side Extrusion (brushed titanium / smoked optical glass depth)
+      const depthSteps = 6;
+      const maxExtrudeX = (-sinYaw * 4.4 + 0.9) * s;
+      const maxExtrudeY = 1.45 * s;
+      for (let d = depthSteps; d >= 1; d--) {
+        const frac = d / depthSteps;
+        const ox = maxExtrudeX * frac;
+        const oy = maxExtrudeY * frac;
+
+        ctx.save();
+        ctx.translate(ox, oy);
+        ctx.scale(cosYaw, 1);
+
+        // Realistic studio-lit metallic-glass side plane with subtle orb-hue ambient bounce
+        const baseR = lerp(196, 36, frac);
+        const baseG = lerp(206, 46, frac);
+        const baseB = lerp(222, 66, frac);
+        const rCol = Math.round(lerp(baseR, orbTint[0], 0.14 * frac));
+        const gCol = Math.round(lerp(baseG, orbTint[1], 0.14 * frac));
+        const bCol = Math.round(lerp(baseB, orbTint[2], 0.14 * frac));
+        ctx.fillStyle = `rgba(${rCol}, ${gCol}, ${bCol}, ${0.92 - frac * 0.16})`;
+
+        traceOpticalStem(0, 0, stemTopW, stemBotW, stemTopY, stemBotY);
+        ctx.fill();
+
+        ctx.beginPath();
+        ctx.arc(0, dotY, dotR, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+
+      // 3. Front Physically-Lit Optical Quartz / Ceramic-Silver Face
+      ctx.save();
+      ctx.scale(cosYaw, 1);
+
+      // Key light from top-left (-35 deg), subtle cool terminator + lower bounce refraction
+      const stemGrad = ctx.createLinearGradient(
+        -stemTopW * 0.75,
+        stemTopY,
+        stemTopW * 0.85,
+        stemBotY
+      );
+      stemGrad.addColorStop(0, '#FFFFFF');
+      stemGrad.addColorStop(0.28, '#F8FAFC');
+      stemGrad.addColorStop(0.68, '#E2E8F0');
+      stemGrad.addColorStop(0.92, '#CBD5E1');
+      stemGrad.addColorStop(1, tintRgb(lerpRgb([186, 198, 214], orbTint, 0.22), 1));
+
+      ctx.fillStyle = stemGrad;
+      traceOpticalStem(0, 0, stemTopW, stemBotW, stemTopY, stemBotY);
+      ctx.fill();
+
+      // Subtle animated studio softbox specular reflection sweeping across the glass stem
+      ctx.save();
+      traceOpticalStem(0, 0, stemTopW, stemBotW, stemTopY, stemBotY);
+      ctx.clip();
+      const sheenY = reducedMotion
+        ? stemTopY + 7 * s
+        : stemTopY + ((Math.sin(time * 1.15) + 1) * 0.5) * (stemBotY - stemTopY);
+      const sheenGrad = ctx.createLinearGradient(
+        -stemTopW,
+        sheenY - 6 * s,
+        stemTopW,
+        sheenY + 6 * s
+      );
+      sheenGrad.addColorStop(0, 'rgba(255, 255, 255, 0)');
+      sheenGrad.addColorStop(0.5, 'rgba(255, 255, 255, 0.75)');
+      sheenGrad.addColorStop(1, 'rgba(255, 255, 255, 0)');
+      ctx.fillStyle = sheenGrad;
+      ctx.fillRect(-stemTopW, sheenY - 7 * s, stemTopW * 2, 14 * s);
+
+      // Left-edge Fresnel key rim highlight
+      ctx.beginPath();
+      ctx.moveTo(-stemTopW * 0.34, stemTopY + 2.4 * s);
+      ctx.lineTo(-stemBotW * 0.3, stemBotY - 2.2 * s);
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.92)';
+      ctx.lineWidth = 1.05 * s;
+      ctx.lineCap = 'round';
+      ctx.stroke();
+      ctx.restore();
+
+      // Precision micro-bevel outline (bright top-left catchlight fading to cool shadow)
+      const bevelStroke = ctx.createLinearGradient(
+        -stemTopW * 0.5,
+        stemTopY,
+        stemTopW * 0.6,
+        stemBotY
+      );
+      bevelStroke.addColorStop(0, 'rgba(255, 255, 255, 0.95)');
+      bevelStroke.addColorStop(0.55, 'rgba(226, 232, 240, 0.55)');
+      bevelStroke.addColorStop(1, 'rgba(100, 116, 139, 0.55)');
+      ctx.strokeStyle = bevelStroke;
+      ctx.lineWidth = 0.85 * s;
+      traceOpticalStem(0, 0, stemTopW, stemBotW, stemTopY, stemBotY);
+      ctx.stroke();
+
+      // 4. Physically-Lit 3D Optical Pearl Sphere Dot
+      const dotGrad = ctx.createRadialGradient(
+        -dotR * 0.36,
+        dotY - dotR * 0.38,
+        dotR * 0.08,
+        0,
+        dotY,
+        dotR * 1.05
+      );
+      dotGrad.addColorStop(0, '#FFFFFF');
+      dotGrad.addColorStop(0.35, '#F8FAFC');
+      dotGrad.addColorStop(0.72, '#CBD5E1');
+      dotGrad.addColorStop(0.92, '#64748B');
+      dotGrad.addColorStop(1, tintRgb(lerpRgb([148, 163, 184], orbTint, 0.3), 1));
+
+      ctx.fillStyle = dotGrad;
+      ctx.beginPath();
+      ctx.arc(0, dotY, dotR, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Pinpoint studio catchlight on upper-left of sphere dot
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.95)';
+      ctx.beginPath();
+      ctx.arc(-dotR * 0.32, dotY - dotR * 0.34, dotR * 0.24, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.58)';
+      ctx.lineWidth = 0.75 * s;
+      ctx.beginPath();
+      ctx.arc(0, dotY, dotR, 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.restore();
+      ctx.restore();
+    };
+
+    /**
+     * Clean, low-profile 3D warning triangle sign (깔끔한 입체 세모 느낌표)
+     * suspended inside the crystal sphere using official D-SEEKER danger tokens.
+     */
+    const draw3DWarningSign = (
+      cx: number,
+      cy: number,
+      scale: number,
+      time: number,
+      reveal: number
+    ) => {
+      if (reveal <= 0.01) return;
+
+      const s = scale * (0.86 + 0.14 * reveal);
+      const bobY = reducedMotion ? 0 : Math.sin(time * 1.55) * 0.55 * s;
+      const yaw = reducedMotion ? 0.06 : Math.sin(time * 1.15) * 0.11;
+      const cosYaw = Math.max(0.96, Math.cos(yaw));
+      const sinYaw = Math.sin(yaw);
+
+      const triR = 22.0 * s;
+      const cornerR = 5.4 * s;
+      const triCenterY = 1.6 * s;
+
+      ctx.save();
+      ctx.globalAlpha = reveal;
+      ctx.translate(cx, cy + bobY);
+
+      // 1. Tight, clean internal shadow for subtle floating depth
+      ctx.save();
+      ctx.translate(1.4 * s, 2.2 * s);
+      ctx.filter = `blur(${Math.max(1.2, 2.0 * s)}px)`;
+      ctx.fillStyle = alpha(FOUNDATION_COLORS.slate[950], 0.34);
+      traceRoundedTriangle(0, triCenterY, triR * 1.01, cornerR);
+      ctx.fill();
+      ctx.restore();
+
+      // 2. Slim, refined low-profile 3D bevel edge (subtle architectural thickness)
+      const depthSteps = 3;
+      const maxExtrudeX = (-sinYaw * 1.9 + 0.45) * s;
+      const maxExtrudeY = 0.72 * s;
+      for (let d = depthSteps; d >= 1; d--) {
+        const frac = d / depthSteps;
+        ctx.save();
+        ctx.translate(maxExtrudeX * frac, maxExtrudeY * frac);
+        ctx.scale(cosYaw, 1);
+
+        const rCol = Math.round(lerp(190, 120, frac));
+        const gCol = Math.round(lerp(24, 14, frac));
+        const bCol = Math.round(lerp(56, 36, frac));
+        ctx.fillStyle = `rgba(${rCol}, ${gCol}, ${bCol}, ${0.92 - frac * 0.14})`;
+        traceRoundedTriangle(0, triCenterY, triR, cornerR);
+        ctx.fill();
+        ctx.restore();
+      }
+
+      // 3. Clean Front Warning Sign Plate (D-SEEKER rose/danger scale)
+      ctx.save();
+      ctx.scale(cosYaw, 1);
+
+      const plateGrad = ctx.createLinearGradient(
+        -triR * 0.55,
+        triCenterY - triR * 0.85,
+        triR * 0.65,
+        triCenterY + triR * 0.8
+      );
+      plateGrad.addColorStop(0, FOUNDATION_COLORS.rose[400]);
+      plateGrad.addColorStop(0.32, FOUNDATION_COLORS.status.danger);
+      plateGrad.addColorStop(0.8, FOUNDATION_COLORS.status.dangerStrong);
+      plateGrad.addColorStop(1, FOUNDATION_COLORS.status.dangerTextLight);
+
+      ctx.fillStyle = plateGrad;
+      traceRoundedTriangle(0, triCenterY, triR, cornerR);
+      ctx.fill();
+
+      // Subtle diagonal studio softbox highlight across face
+      ctx.save();
+      traceRoundedTriangle(0, triCenterY, triR, cornerR);
+      ctx.clip();
+      const sheenX = reducedMotion
+        ? -3 * s
+        : Math.sin(time * 1.1) * triR * 0.72;
+      const sheenGrad = ctx.createLinearGradient(
+        sheenX - 9 * s,
+        -triR,
+        sheenX + 9 * s,
+        triR
+      );
+      sheenGrad.addColorStop(0, alpha(FOUNDATION_COLORS.white, 0));
+      sheenGrad.addColorStop(0.5, alpha(FOUNDATION_COLORS.white, 0.16));
+      sheenGrad.addColorStop(1, alpha(FOUNDATION_COLORS.white, 0));
+      ctx.fillStyle = sheenGrad;
+      ctx.fillRect(-triR * 1.2, -triR * 1.2, triR * 2.4, triR * 2.4);
+      ctx.restore();
+
+      // Single crisp top-left chamfered rim catchlight
+      const rimGrad = ctx.createLinearGradient(
+        -triR * 0.5,
+        triCenterY - triR,
+        triR * 0.55,
+        triCenterY + triR * 0.75
+      );
+      rimGrad.addColorStop(0, alpha(FOUNDATION_COLORS.white, 0.88));
+      rimGrad.addColorStop(0.55, alpha(FOUNDATION_COLORS.rose[200], 0.45));
+      rimGrad.addColorStop(1, alpha(FOUNDATION_COLORS.status.dangerTextLight, 0.5));
+      ctx.strokeStyle = rimGrad;
+      ctx.lineWidth = 0.9 * s;
+      traceRoundedTriangle(0, triCenterY, triR, cornerR);
+      ctx.stroke();
+
+      // 4. Clean Centered Frosted-White Exclamation Mark
+      const stemTopW = 4.2 * s;
+      const stemBotW = 3.2 * s;
+      const stemTopY = triCenterY - 9.8 * s;
+      const stemBotY = triCenterY + 2.8 * s;
+      const dotY = triCenterY + 8.8 * s;
+      const dotR = 2.2 * s;
+
+      // Very subtle drop shadow under '!' for crispness
+      ctx.save();
+      ctx.translate(0.45 * s, 0.85 * s);
+      ctx.fillStyle = alpha(FOUNDATION_COLORS.status.dangerTextLight, 0.5);
+      traceOpticalStem(0, 0, stemTopW, stemBotW, stemTopY, stemBotY);
+      ctx.fill();
+      ctx.beginPath();
+      ctx.arc(0, dotY, dotR, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+
+      const markGrad = ctx.createLinearGradient(0, stemTopY, 0, stemBotY);
+      markGrad.addColorStop(0, FOUNDATION_COLORS.white);
+      markGrad.addColorStop(0.75, FOUNDATION_COLORS.slate[50]);
+      markGrad.addColorStop(1, FOUNDATION_COLORS.slate[200]);
+      ctx.fillStyle = markGrad;
+      traceOpticalStem(0, 0, stemTopW, stemBotW, stemTopY, stemBotY);
+      ctx.fill();
+
+      ctx.fillStyle = FOUNDATION_COLORS.white;
+      ctx.beginPath();
+      ctx.arc(0, dotY, dotR, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.restore();
+      ctx.restore();
+    };
 
     const project3D = (
       x: number,
@@ -218,6 +635,19 @@ export const PermissionOrb: React.FC<PermissionOrbProps> = React.memo(({
       currAccent = lerpRgb(currAccent, targetRef.current.accentRgb, blend);
       currHalo = lerpRgb(currHalo, targetRef.current.haloRgb, blend);
 
+      const alertTarget = hasAlertRef.current ? 1 : 0;
+      alertReveal = lerp(alertReveal, alertTarget, Math.min(1, dt * 9.5));
+      if (Math.abs(alertReveal - alertTarget) < 0.005) {
+        alertReveal = alertTarget;
+      }
+
+      const urgentTarget =
+        hasAlertRef.current && alertUrgencyRef.current === 'urgent' ? 1 : 0;
+      urgentBlend = lerp(urgentBlend, urgentTarget, Math.min(1, dt * 8.5));
+      if (Math.abs(urgentBlend - urgentTarget) < 0.005) {
+        urgentBlend = urgentTarget;
+      }
+
       ctx.clearRect(0, 0, SIZE, SIZE);
 
       const floatY = isHero && !reducedMotion ? Math.sin(t * 1.9) * 3.5 : 0;
@@ -268,6 +698,59 @@ export const PermissionOrb: React.FC<PermissionOrbProps> = React.memo(({
       ctx.beginPath();
       ctx.arc(CX, orbCy, ORB_R * 1.9 * pulse, 0, Math.PI * 2);
       ctx.fill();
+
+      // 1b. Outer optical alert feedback: calm ice-white wave for normal, soft crimson refraction wave for urgent
+      if (alertReveal > 0.02) {
+        ctx.save();
+        if (urgentBlend > 0.02) {
+          const breathe = 0.88 + Math.sin(t * 3.1) * 0.12;
+          const urgentAura = ctx.createRadialGradient(
+            CX,
+            orbCy,
+            ORB_R * 0.7,
+            CX,
+            orbCy,
+            ORB_R * 1.55
+          );
+          urgentAura.addColorStop(
+            0,
+            tintRgb(URGENT_SIGN_RGB, 0.34 * urgentBlend * breathe)
+          );
+          urgentAura.addColorStop(
+            0.58,
+            tintRgb(URGENT_SIGN_RGB, 0.1 * urgentBlend * breathe)
+          );
+          urgentAura.addColorStop(1, tintRgb(URGENT_SIGN_RGB, 0));
+          ctx.fillStyle = urgentAura;
+          ctx.beginPath();
+          ctx.arc(CX, orbCy, ORB_R * 1.55, 0, Math.PI * 2);
+          ctx.fill();
+
+          if (!reducedMotion) {
+            const phase = (t * 0.58) % 1;
+            const ringR = ORB_R * (1.04 + phase * 0.58);
+            const ringAlpha = Math.sin(phase * Math.PI) * 0.42 * urgentBlend;
+            ctx.beginPath();
+            ctx.arc(CX, orbCy, ringR, 0, Math.PI * 2);
+            ctx.strokeStyle = tintRgb(URGENT_SIGN_RGB, ringAlpha);
+            ctx.lineWidth = 1.25 - phase * 0.5;
+            ctx.stroke();
+          }
+        }
+
+        const normalWeight = alertReveal * (1 - urgentBlend);
+        if (normalWeight > 0.02 && !reducedMotion) {
+          const phase = (t * 0.36) % 1;
+          const ringR = ORB_R * (1.03 + phase * 0.56);
+          const ringAlpha = Math.sin(phase * Math.PI) * 0.34 * normalWeight;
+          ctx.beginPath();
+          ctx.arc(CX, orbCy, ringR, 0, Math.PI * 2);
+          ctx.strokeStyle = alpha(FOUNDATION_COLORS.white, ringAlpha);
+          ctx.lineWidth = 1.1 - phase * 0.45;
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
 
       // 2. Back-half of orbiting luminous shimmer lights
       ctx.save();
@@ -414,8 +897,8 @@ export const PermissionOrb: React.FC<PermissionOrbProps> = React.memo(({
 
       ctx.restore(); // end screen blend
 
-      // Optional friendly luminous crescent smile (matching AI chatbot welcome orb)
-      if (showSmileRef.current) {
+      // Optional friendly luminous crescent smile (suppressed when 3D alert mark is active)
+      if (showSmileRef.current && alertReveal < 0.25) {
         ctx.save();
         ctx.strokeStyle = alpha(FOUNDATION_COLORS.white, 0.96);
         ctx.fillStyle = alpha(FOUNDATION_COLORS.white, 0.92);
@@ -447,6 +930,30 @@ export const PermissionOrb: React.FC<PermissionOrbProps> = React.memo(({
         ctx.quadraticCurveTo(CX, mouthY + ORB_R * 0.03, CX - mouthW, mouthY);
         ctx.fill();
         ctx.restore();
+      }
+
+      // 3b. In-orb 3D alert sculpture: frosted-quartz '!' (normal) vs. 3D warning triangle sign (urgent)
+      if (alertReveal > 0.01) {
+        const normalAlpha = alertReveal * (1 - urgentBlend);
+        if (normalAlpha > 0.01) {
+          draw3DExclamation(
+            CX,
+            orbCy,
+            isHero ? 1.38 : 1.0,
+            t,
+            normalAlpha,
+            currAccent
+          );
+        }
+        if (urgentBlend > 0.01) {
+          draw3DWarningSign(
+            CX,
+            orbCy,
+            isHero ? 1.35 : 1.0,
+            t,
+            urgentBlend
+          );
+        }
       }
 
       // 4. Crystal Glass Shell Fresnel Rim & Specular Highlights
@@ -485,11 +992,13 @@ export const PermissionOrb: React.FC<PermissionOrbProps> = React.memo(({
 
       ctx.restore(); // end sphere clip
 
-      // Crisp outer crystal ring outline
+      // Crisp outer crystal ring outline (subtle crimson glass rim refraction when urgent)
       ctx.beginPath();
       ctx.arc(CX, orbCy, ORB_R - 0.5, 0, Math.PI * 2);
-      ctx.strokeStyle = tintRgb(currAccent, 0.72);
-      ctx.lineWidth = 1.35;
+      const normalRimRgb = lerpRgb(currAccent, [241, 245, 249], alertReveal * 0.42);
+      const ringColor = lerpRgb(normalRimRgb, URGENT_SIGN_RGB, urgentBlend * 0.72);
+      ctx.strokeStyle = tintRgb(ringColor, 0.72 + alertReveal * 0.22);
+      ctx.lineWidth = 1.35 + alertReveal * 0.35 + urgentBlend * 0.2;
       ctx.stroke();
 
       // Delicate hero orbital ring (front half) + twinkling stars
@@ -572,8 +1081,8 @@ export const PermissionOrb: React.FC<PermissionOrbProps> = React.memo(({
 
   return (
     <div className="group relative flex flex-col items-center justify-center">
-      {/* Hover Action Tooltip: "대화 신청" (above when bottom-center, left/right when floating during chat) */}
-      {!isDragging && (
+      {/* Hover Action Tooltip: "대화 신청" or "새 알림 확인" (suppressed when dragging or toast is open) */}
+      {!isDragging && !hideTooltip && (
         <div
           className={`absolute ${
             isTopRight
@@ -592,21 +1101,46 @@ export const PermissionOrb: React.FC<PermissionOrbProps> = React.memo(({
           <button
             type="button"
             onClick={onClick}
-            className="px-3.5 py-1.5 rounded-full ds-dock text-[12px] font-semibold text-white whitespace-nowrap flex items-center gap-1.5 cursor-pointer transition-all hover:scale-105"
+            className={`px-3.5 py-1.5 rounded-full text-[12px] font-semibold whitespace-nowrap flex items-center gap-1.5 cursor-pointer transition-all hover:scale-105 ${
+              hasAlert && alertUrgency === 'urgent'
+                ? 'ds-btn-danger-solid border border-white/25'
+                : 'ds-dock text-ds-ink'
+            }`}
             style={{
-              boxShadow: `0 6px 22px ${alpha(FOUNDATION_COLORS.black, 0.48)}, 0 0 14px ${alpha(activeConfig.swatch, 0.25)}`,
+              boxShadow:
+                hasAlert && alertUrgency === 'urgent'
+                  ? `0 8px 22px ${alpha(FOUNDATION_COLORS.black, 0.42)}, 0 0 16px ${alpha(
+                      FOUNDATION_COLORS.status.danger,
+                      0.45
+                    )}`
+                  : `0 6px 22px ${alpha(FOUNDATION_COLORS.black, 0.48)}, 0 0 14px ${alpha(
+                      activeConfig.swatch,
+                      0.28
+                    )}`,
             }}
           >
-            {isTopRight ? (
+            {hasAlert && alertUrgency === 'urgent' ? (
+              <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+            ) : isTopRight ? (
               <Sparkles className="w-3.5 h-3.5 ds-accent-icon shrink-0" />
             ) : (
               <MessageCircle className="w-3.5 h-3.5 ds-accent-icon shrink-0" />
             )}
-            <span>{tooltipText}</span>
-            <span
-              className="w-2 h-2 rounded-full shrink-0"
-              style={{ backgroundColor: activeConfig.swatch }}
-            />
+            <span>
+              {hasAlert
+                ? alertUrgency === 'urgent'
+                  ? '긴급 알림 확인하기'
+                  : '새 알림 확인하기'
+                : tooltipText}
+            </span>
+            {!(hasAlert && alertUrgency === 'urgent') && (
+              <span
+                className="w-2 h-2 rounded-full shrink-0"
+                style={{
+                  backgroundColor: activeConfig.swatch,
+                }}
+              />
+            )}
           </button>
           {isTopRight ? (
             <div className="w-2.5 h-10" />
@@ -620,7 +1154,11 @@ export const PermissionOrb: React.FC<PermissionOrbProps> = React.memo(({
       <button
         type="button"
         onClick={onClick}
-        aria-label={`AI 도우미 ${tooltipText} — 현재 권한 ${activeConfig.roleLabel} (${activeConfig.colorNameKo})`}
+        aria-label={
+          hasAlert
+            ? `새 알림 ${Math.max(1, alertCount)}건 — AI 에이전트에서 확인`
+            : `AI 도우미 ${tooltipText} — 현재 권한 ${activeConfig.roleLabel} (${activeConfig.colorNameKo})`
+        }
         className={`relative flex items-center justify-center focus-visible:outline-2 focus-visible:outline-white rounded-full transition-transform duration-200 ${
           isDragging
             ? 'cursor-grabbing scale-105'
@@ -634,6 +1172,14 @@ export const PermissionOrb: React.FC<PermissionOrbProps> = React.memo(({
           ref={canvasRef}
           className="w-[144px] h-[144px] pointer-events-none"
         />
+        {hasAlert && alertCount > 1 && (
+          <span
+            aria-hidden="true"
+            className="absolute top-3.5 right-6 min-w-[20px] h-5 px-1.5 rounded-full bg-slate-900/85 text-white text-[10.5px] font-semibold tabular-nums flex items-center justify-center shadow-[0_4px_12px_rgba(0,0,0,0.45)] ring-1 ring-white/45 backdrop-blur-md pointer-events-none"
+          >
+            {alertCount}
+          </span>
+        )}
       </button>
     </div>
   );

@@ -11,6 +11,7 @@ import {
   Plus,
   RotateCcw,
   Search,
+  Star,
   X,
 } from 'lucide-react';
 import {
@@ -31,7 +32,11 @@ interface PartnerGalleryModalProps {
   isOpen: boolean;
   onClose: () => void;
   partners: PartnerItem[];
+  favoritePartnerIds: string[];
+  onToggleFavoritePartner: (partnerId: string) => void;
   onAddPartner: (partner: PartnerItem) => void;
+  onSelectLinkedProject?: (partner: PartnerItem, project: PartnerProject) => void;
+  initialPartnerId?: string | null;
   theme: RoomColorTheme;
 }
 
@@ -64,13 +69,18 @@ export const PartnerGalleryModal: React.FC<PartnerGalleryModalProps> = ({
   isOpen,
   onClose,
   partners,
+  favoritePartnerIds,
+  onToggleFavoritePartner,
   onAddPartner,
+  onSelectLinkedProject,
+  initialPartnerId = null,
   theme,
 }) => {
   const [query, setQuery] = useState('');
   const [categoryFilter, setCategoryFilter] = useState<string>('전체');
   const [usedFilter, setUsedFilter] = useState<'전체' | '사용 중' | '미사용'>('전체');
   const [managedFilter, setManagedFilter] = useState<'전체' | '관리 중' | '미관리'>('전체');
+  const [favoritesOnly, setFavoritesOnly] = useState<boolean>(false);
   const [viewMode, setViewMode] = useState<'gallery' | 'list'>('gallery');
 
   const [displayPage, setDisplayPage] = useState<number>(1);
@@ -107,9 +117,22 @@ export const PartnerGalleryModal: React.FC<PartnerGalleryModalProps> = ({
 
   useEffect(() => {
     isPausedRef.current = Boolean(
-      hoveredPartnerId || isTooltipHovered || isFlipping || isAddingPartner
+      hoveredPartnerId ||
+        pinnedPartnerId ||
+        isTooltipHovered ||
+        isFlipping ||
+        isAddingPartner
     );
-  }, [hoveredPartnerId, isTooltipHovered, isFlipping, isAddingPartner]);
+    if (pinnedPartnerId) {
+      speedRef.current = 0;
+    }
+  }, [
+    hoveredPartnerId,
+    pinnedPartnerId,
+    isTooltipHovered,
+    isFlipping,
+    isAddingPartner,
+  ]);
 
   useEffect(() => {
     isAligningRef.current = isAligning;
@@ -152,6 +175,8 @@ export const PartnerGalleryModal: React.FC<PartnerGalleryModalProps> = ({
       if (e.key === 'Escape') {
         if (isAddingPartner) {
           setIsAddingPartner(false);
+        } else if (pinnedPartnerId) {
+          setPinnedPartnerId(null);
         } else {
           onClose();
         }
@@ -159,7 +184,7 @@ export const PartnerGalleryModal: React.FC<PartnerGalleryModalProps> = ({
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [isOpen, isAddingPartner, onClose]);
+  }, [isOpen, isAddingPartner, pinnedPartnerId, onClose]);
 
   // Track viewport width so the 3D orbital track & spheres scale cleanly on mobile and tablet
   const [viewportW, setViewportW] = useState<number>(() =>
@@ -188,54 +213,150 @@ export const PartnerGalleryModal: React.FC<PartnerGalleryModalProps> = ({
     return { total, used, unused, managed };
   }, [partners]);
 
+  const favoritePartnerSet = useMemo(
+    () => new Set(favoritePartnerIds),
+    [favoritePartnerIds]
+  );
+
   const hasActiveFilters =
     query.trim().length > 0 ||
     categoryFilter !== '전체' ||
     usedFilter !== '전체' ||
-    managedFilter !== '전체';
+    managedFilter !== '전체' ||
+    favoritesOnly;
 
   const resetFilters = () => {
     setQuery('');
     setCategoryFilter('전체');
     setUsedFilter('전체');
     setManagedFilter('전체');
+    setFavoritesOnly(false);
   };
 
-  // Filtered list
+  // Filtered list: preserve stable order (linked projects desc) so starring never jumps items away;
+  // only filter to important partners when the "중요" filter toggle is active.
   const filteredPartners = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return partners.filter((p) => {
-      if (categoryFilter !== '전체' && p.category !== categoryFilter) {
-        return false;
-      }
-      if (usedFilter === '사용 중' && !p.isUsed) return false;
-      if (usedFilter === '미사용' && p.isUsed) return false;
-      if (managedFilter === '관리 중' && !p.isManaged) return false;
-      if (managedFilter === '미관리' && p.isManaged) return false;
-      if (q) {
-        return (
-          p.companyName.toLowerCase().includes(q) ||
-          p.shortName.toLowerCase().includes(q) ||
-          p.bizNumber.toLowerCase().includes(q) ||
-          p.ceo.toLowerCase().includes(q)
-        );
-      }
-      return true;
-    });
-  }, [partners, query, categoryFilter, usedFilter, managedFilter]);
+    return partners
+      .filter((p) => {
+        if (favoritesOnly && !favoritePartnerSet.has(p.id)) {
+          return false;
+        }
+        if (categoryFilter !== '전체' && p.category !== categoryFilter) {
+          return false;
+        }
+        if (usedFilter === '사용 중' && !p.isUsed) return false;
+        if (usedFilter === '미사용' && p.isUsed) return false;
+        if (managedFilter === '관리 중' && !p.isManaged) return false;
+        if (managedFilter === '미관리' && p.isManaged) return false;
+        if (q) {
+          return (
+            p.companyName.toLowerCase().includes(q) ||
+            p.shortName.toLowerCase().includes(q) ||
+            p.bizNumber.toLowerCase().includes(q) ||
+            p.ceo.toLowerCase().includes(q)
+          );
+        }
+        return true;
+      })
+      .sort((a, b) => b.linkedProjects.length - a.linkedProjects.length);
+  }, [
+    partners,
+    query,
+    categoryFilter,
+    usedFilter,
+    managedFilter,
+    favoritesOnly,
+    favoritePartnerSet,
+  ]);
 
   const totalPages = Math.max(
     1,
     Math.ceil(filteredPartners.length / ITEMS_PER_PAGE)
   );
 
+  const suppressNextFilterResetRef = useRef<boolean>(false);
+  const appliedInitialFocusRef = useRef<string | null>(null);
+
+  // When navigated directly from a Project's partner link, reset filters, jump to its page,
+  // rotate that partner sphere right to front-center, and pin its detail card.
+  useEffect(() => {
+    if (!isOpen) {
+      appliedInitialFocusRef.current = null;
+      return;
+    }
+    if (!initialPartnerId || appliedInitialFocusRef.current === initialPartnerId) {
+      return;
+    }
+
+    const sortedAll = [...partners].sort(
+      (a, b) => b.linkedProjects.length - a.linkedProjects.length
+    );
+    const targetIdx = sortedAll.findIndex((p) => p.id === initialPartnerId);
+    if (targetIdx === -1) return;
+
+    appliedInitialFocusRef.current = initialPartnerId;
+    flipTimersRef.current.forEach((id) => window.clearTimeout(id));
+    flipTimersRef.current = [];
+
+    const needsFilterReset =
+      query !== '' ||
+      categoryFilter !== '전체' ||
+      usedFilter !== '전체' ||
+      managedFilter !== '전체' ||
+      favoritesOnly;
+
+    if (needsFilterReset) {
+      suppressNextFilterResetRef.current = true;
+      setQuery('');
+      setCategoryFilter('전체');
+      setUsedFilter('전체');
+      setManagedFilter('전체');
+      setFavoritesOnly(false);
+    }
+
+    const targetPageNum = Math.floor(targetIdx / ITEMS_PER_PAGE) + 1;
+    const localIdx = targetIdx % ITEMS_PER_PAGE;
+    const pageStart = (targetPageNum - 1) * ITEMS_PER_PAGE;
+    const pageCount = Math.max(
+      1,
+      Math.min(ITEMS_PER_PAGE, sortedAll.length - pageStart)
+    );
+
+    // Position the pinned sphere cleanly at front-center (theta = PI / 2)
+    orbitAngleRef.current = -(localIdx / pageCount) * Math.PI * 2;
+    speedRef.current = 0;
+    setOrbitTick({ angle: orbitAngleRef.current, time: performance.now() / 1000 });
+
+    setIsAligning(false);
+    setIsFlipping(false);
+    setDisplayPage(targetPageNum);
+    setTargetPage(targetPageNum);
+    setHoveredPartnerId(null);
+    setIsTooltipHovered(false);
+    setPinnedPartnerId(initialPartnerId);
+  }, [
+    isOpen,
+    initialPartnerId,
+    partners,
+    query,
+    categoryFilter,
+    usedFilter,
+    managedFilter,
+    favoritesOnly,
+  ]);
+
   // Reset to page 1 when filters change
   useEffect(() => {
+    if (suppressNextFilterResetRef.current) {
+      suppressNextFilterResetRef.current = false;
+      return;
+    }
     setDisplayPage(1);
     setTargetPage(1);
     setHoveredPartnerId(null);
     setPinnedPartnerId(null);
-  }, [query, categoryFilter, usedFilter, managedFilter]);
+  }, [query, categoryFilter, usedFilter, managedFilter, favoritesOnly]);
 
   const safePage = Math.min(displayPage, totalPages);
   const pagePartners = useMemo(() => {
@@ -260,6 +381,7 @@ export const PartnerGalleryModal: React.FC<PartnerGalleryModalProps> = ({
       setTargetPage(clamped);
       setHoveredPartnerId(null);
       setPinnedPartnerId(null);
+      setIsTooltipHovered(false);
 
       if (viewMode === 'list') {
         setDisplayPage(clamped);
@@ -275,6 +397,9 @@ export const PartnerGalleryModal: React.FC<PartnerGalleryModalProps> = ({
       }, 110);
 
       const t2 = window.setTimeout(() => {
+        setHoveredPartnerId(null);
+        setPinnedPartnerId(null);
+        setIsTooltipHovered(false);
         setDisplayPage(clamped);
       }, 360);
 
@@ -287,11 +412,17 @@ export const PartnerGalleryModal: React.FC<PartnerGalleryModalProps> = ({
     [displayPage, isFlipping, totalPages, viewMode]
   );
 
-  // Inspected partner for the hover/pinned inspector panel
+  // Single source of truth: pinned selection stays locked while moving mouse to the detail panel;
+  // hovering previews only when nothing is pinned. Always resolved strictly from current pagePartners.
   const inspectedPartner = useMemo(() => {
-    const targetId = hoveredPartnerId ?? pinnedPartnerId;
-    if (!targetId) return null;
-    return pagePartners.find((p) => p.id === targetId) ?? null;
+    if (pinnedPartnerId) {
+      const pinned = pagePartners.find((p) => p.id === pinnedPartnerId);
+      if (pinned) return pinned;
+    }
+    if (hoveredPartnerId) {
+      return pagePartners.find((p) => p.id === hoveredPartnerId) ?? null;
+    }
+    return null;
   }, [hoveredPartnerId, pinnedPartnerId, pagePartners]);
 
   // Register new partner live
@@ -601,6 +732,30 @@ export const PartnerGalleryModal: React.FC<PartnerGalleryModalProps> = ({
                     className="min-w-[110px]"
                   />
 
+                  <button
+                    type="button"
+                    onClick={() => setFavoritesOnly((prev) => !prev)}
+                    aria-pressed={favoritesOnly}
+                    title="중요 거래처만 보기"
+                    className={`h-8 px-3.5 rounded-full text-[11.5px] font-semibold flex items-center gap-1.5 whitespace-nowrap transition-all cursor-pointer border ${
+                      favoritesOnly
+                        ? 'bg-status-warning/20 border-status-warning/60 text-ds-ink shadow-sm'
+                        : 'bg-ds-ink/[0.06] hover:bg-ds-ink/14 border-ds-ink/16 text-ds-ink/80 hover:text-ds-ink'
+                    }`}
+                  >
+                    <Star
+                      className={`w-3.5 h-3.5 shrink-0 ${
+                        favoritesOnly
+                          ? 'text-status-warning fill-status-warning'
+                          : 'text-status-warning'
+                      }`}
+                    />
+                    <span>중요</span>
+                    <span className="text-[10.5px] opacity-75 tabular-nums">
+                      {favoritePartnerIds.length}
+                    </span>
+                  </button>
+
                   {hasActiveFilters && (
                     <button
                       type="button"
@@ -677,7 +832,14 @@ export const PartnerGalleryModal: React.FC<PartnerGalleryModalProps> = ({
 
                     {/* 3D Floating Glossy Partner Logo Spheres */}
                     {orbitalNodes.length > 0 ? (
-                      <div className="relative w-full h-full">
+                      <div
+                        className="relative w-full h-full"
+                        onClick={(e) => {
+                          if (e.target === e.currentTarget && pinnedPartnerId) {
+                            setPinnedPartnerId(null);
+                          }
+                        }}
+                      >
                         {orbitalNodes.map(
                           ({
                             partner,
@@ -689,9 +851,7 @@ export const PartnerGalleryModal: React.FC<PartnerGalleryModalProps> = ({
                             blurPx,
                             zIndex,
                           }) => {
-                            const isHovered = hoveredPartnerId === partner.id;
-                            const isPinned = pinnedPartnerId === partner.id;
-                            const isActive = isHovered || isPinned;
+                            const isActive = inspectedPartner?.id === partner.id;
 
                             return (
                               <div
@@ -714,9 +874,10 @@ export const PartnerGalleryModal: React.FC<PartnerGalleryModalProps> = ({
                                     'filter 180ms ease, opacity 180ms ease',
                                   willChange: 'transform',
                                 }}
-                                onMouseEnter={() =>
-                                  setHoveredPartnerId(partner.id)
-                                }
+                                onMouseEnter={() => {
+                                  if (isFlipping || isAligning) return;
+                                  setHoveredPartnerId(partner.id);
+                                }}
                                 onMouseLeave={() =>
                                   setHoveredPartnerId((curr) =>
                                     curr === partner.id ? null : curr
@@ -740,11 +901,12 @@ export const PartnerGalleryModal: React.FC<PartnerGalleryModalProps> = ({
                                 >
                                   <button
                                     type="button"
-                                    onClick={() =>
+                                    onClick={() => {
+                                      if (isFlipping || isAligning) return;
                                       setPinnedPartnerId((curr) =>
                                         curr === partner.id ? null : partner.id
-                                      )
-                                    }
+                                      );
+                                    }}
                                     className="relative flex flex-col items-center group cursor-pointer focus:outline-none"
                                     aria-label={`${partner.companyName} 상세 보기`}
                                   >
@@ -777,13 +939,16 @@ export const PartnerGalleryModal: React.FC<PartnerGalleryModalProps> = ({
 
                                     {/* Company Short Name Plate */}
                                     <span
-                                      className={`mt-1.5 px-3 py-0.5 rounded-full text-[11px] font-semibold tracking-tight whitespace-nowrap transition-all duration-200 border ${
+                                      className={`mt-1.5 px-3 py-0.5 rounded-full text-[11px] font-semibold tracking-tight whitespace-nowrap transition-all duration-200 border inline-flex items-center gap-1 ${
                                         isActive
                                           ? 'ds-btn-solid border-ds-ink shadow-lg scale-105'
                                           : 'bg-ds-base/75 border-ds-ink/18 text-ds-ink/85 group-hover:text-ds-ink group-hover:border-ds-ink/40'
                                       }`}
                                     >
-                                      {partner.shortName}
+                                      {favoritePartnerSet.has(partner.id) && (
+                                        <Star className="w-2.5 h-2.5 text-status-warning fill-status-warning shrink-0" />
+                                      )}
+                                      <span>{partner.shortName}</span>
                                     </span>
                                   </button>
                                 </div>
@@ -821,22 +986,30 @@ export const PartnerGalleryModal: React.FC<PartnerGalleryModalProps> = ({
 
                   {/* ==================== INSPECTED PARTNER DETAIL + SIDE-BY-SIDE LINKED PROJECTS ==================== */}
                   <div className="shrink-0 w-full flex items-start justify-center pb-2">
-                    <AnimatePresence mode="wait">
-                      {inspectedPartner ? (
-                        <motion.div
-                          key={inspectedPartner.id}
-                          initial={{ opacity: 0, y: 8 }}
-                          animate={{ opacity: 1, y: 0 }}
-                          exit={{ opacity: 0, y: 6 }}
-                          transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
-                          onMouseEnter={() => setIsTooltipHovered(true)}
-                          onMouseLeave={() => setIsTooltipHovered(false)}
-                          className={`ds-surface-card rounded-2xl p-4 sm:p-5 text-ds-ink w-full transition-all ${
-                            inspectedPartner.linkedProjects.length > 0
-                              ? 'max-w-[960px]'
-                              : 'max-w-[660px]'
-                          }`}
-                        >
+                    {inspectedPartner ? (
+                      <div
+                        onMouseEnter={() => setIsTooltipHovered(true)}
+                        onMouseLeave={() => setIsTooltipHovered(false)}
+                        className={`relative ds-surface-card rounded-2xl p-4 sm:p-5 text-ds-ink w-full transition-all duration-150 ${
+                          inspectedPartner.linkedProjects.length > 0
+                            ? 'max-w-[960px]'
+                            : 'max-w-[660px]'
+                        }`}
+                      >
+                          {pinnedPartnerId === inspectedPartner.id && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setPinnedPartnerId(null);
+                                setIsTooltipHovered(false);
+                              }}
+                              aria-label="선택 해제"
+                              title="선택 해제 (회전 재개)"
+                              className="absolute top-3 right-3 w-7 h-7 rounded-full bg-ds-ink/8 hover:bg-ds-ink/18 text-ds-ink/60 hover:text-ds-ink flex items-center justify-center transition-colors cursor-pointer"
+                            >
+                              <X className="w-3.5 h-3.5" />
+                            </button>
+                          )}
                           <div className="flex flex-col md:flex-row items-stretch gap-4 sm:gap-5">
                             {/* Column 1: Partner Emblem & Quiet Status Summary */}
                             <div className="w-full md:w-[224px] shrink-0 flex flex-col justify-between gap-3 md:pr-5 md:border-r md:border-ds-ink/10">
@@ -857,33 +1030,63 @@ export const PartnerGalleryModal: React.FC<PartnerGalleryModalProps> = ({
                                 </div>
                               </div>
 
-                              <div className="flex items-center gap-2 text-xs pt-2 border-t border-ds-ink/8">
-                                <span
-                                  className={`inline-flex items-center gap-1 ${
-                                    inspectedPartner.isUsed
-                                      ? 'ds-accent-text font-semibold'
-                                      : 'text-ds-ink/45'
-                                  }`}
-                                >
-                                  {inspectedPartner.isUsed && (
-                                    <Check className="w-3.5 h-3.5" />
+                              <div className="flex items-center justify-between gap-2 text-xs pt-2 border-t border-ds-ink/8">
+                                <div className="flex items-center gap-2">
+                                  <span
+                                    className={`inline-flex items-center gap-1 ${
+                                      inspectedPartner.isUsed
+                                        ? 'ds-accent-text font-semibold'
+                                        : 'text-ds-ink/45'
+                                    }`}
+                                  >
+                                    {inspectedPartner.isUsed && (
+                                      <Check className="w-3.5 h-3.5" />
+                                    )}
+                                    {inspectedPartner.isUsed ? '사용 중' : '미사용'}
+                                  </span>
+                                  <span aria-hidden="true" className="text-ds-ink/25">
+                                    ·
+                                  </span>
+                                  <span
+                                    className={`inline-flex items-center gap-1 ${
+                                      inspectedPartner.isManaged
+                                        ? 'text-ds-ink font-medium'
+                                        : 'text-ds-ink/45'
+                                    }`}
+                                  >
+                                    {inspectedPartner.isManaged
+                                      ? '관리 중'
+                                      : '미관리'}
+                                  </span>
+                                </div>
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    onToggleFavoritePartner(inspectedPartner.id)
+                                  }
+                                  aria-pressed={favoritePartnerSet.has(
+                                    inspectedPartner.id
                                   )}
-                                  {inspectedPartner.isUsed ? '사용 중' : '미사용'}
-                                </span>
-                                <span aria-hidden="true" className="text-ds-ink/25">
-                                  ·
-                                </span>
-                                <span
-                                  className={`inline-flex items-center gap-1 ${
-                                    inspectedPartner.isManaged
-                                      ? 'text-ds-ink font-medium'
-                                      : 'text-ds-ink/45'
+                                  title={
+                                    favoritePartnerSet.has(inspectedPartner.id)
+                                      ? '중요 표시 해제'
+                                      : '중요 거래처로 표시'
+                                  }
+                                  className={`px-2 py-1 rounded-lg text-[11px] font-semibold inline-flex items-center gap-1 transition-all cursor-pointer border shrink-0 ${
+                                    favoritePartnerSet.has(inspectedPartner.id)
+                                      ? 'bg-status-warning/18 border-status-warning/50 text-ds-ink'
+                                      : 'bg-ds-ink/[0.06] hover:bg-ds-ink/14 border-ds-ink/14 text-ds-ink/70 hover:text-ds-ink'
                                   }`}
                                 >
-                                  {inspectedPartner.isManaged
-                                    ? '관리 중'
-                                    : '미관리'}
-                                </span>
+                                  <Star
+                                    className={`w-3 h-3 shrink-0 ${
+                                      favoritePartnerSet.has(inspectedPartner.id)
+                                        ? 'text-status-warning fill-status-warning'
+                                        : 'text-ds-ink/50'
+                                    }`}
+                                  />
+                                  <span>중요</span>
+                                </button>
                               </div>
                             </div>
 
@@ -950,57 +1153,59 @@ export const PartnerGalleryModal: React.FC<PartnerGalleryModalProps> = ({
 
                             {/* Column 3: Simultaneous Side-by-Side Linked Projects List */}
                             {inspectedPartner.linkedProjects.length > 0 && (
-                              <div className="w-full md:w-[280px] shrink-0 flex flex-col gap-2 md:pl-5 md:border-l md:border-ds-ink/10">
+                              <div className="w-full md:w-[300px] shrink-0 flex flex-col gap-2 md:pl-5 md:border-l md:border-ds-ink/10">
                                 <div className="flex items-center justify-between text-xs font-semibold text-ds-ink/88">
                                   <span className="inline-flex items-center gap-1.5">
                                     <Link2 className="w-3.5 h-3.5 ds-accent-icon" />
                                     연결 프로젝트 ({inspectedPartner.linkedProjects.length})
                                   </span>
                                 </div>
-                                <div className="flex flex-col divide-y divide-ds-ink/8 max-h-[144px] overflow-y-auto mr-scroll pr-1">
+                                <div className="flex flex-col divide-y divide-ds-ink/8 max-h-[144px] overflow-y-auto overflow-x-hidden mr-scroll pr-1">
                                   {inspectedPartner.linkedProjects.map((proj) => (
-                                    <div
+                                    <button
                                       key={proj.id}
-                                      className="py-2 first:pt-0.5 last:pb-0.5 flex items-center justify-between gap-2 text-xs"
+                                      type="button"
+                                      onClick={() =>
+                                        onSelectLinkedProject?.(inspectedPartner, proj)
+                                      }
+                                      title={`${proj.name} 프로젝트로 이동하기`}
+                                      className="group/proj w-full py-2 px-2 rounded-lg hover:bg-ds-ink/[0.08] flex items-center justify-between gap-2 text-xs text-left transition-colors cursor-pointer"
                                     >
-                                      <span className="inline-flex items-center gap-1.5 min-w-0 text-ds-ink/88">
-                                        <Folder className="w-3.5 h-3.5 text-ds-ink/45 shrink-0" />
+                                      <span className="inline-flex items-center gap-1.5 min-w-0 text-ds-ink/88 group-hover/proj:text-ds-ink transition-colors">
+                                        <Folder className="w-3.5 h-3.5 text-ds-ink/45 group-hover/proj:text-ds-accent shrink-0 transition-colors" />
                                         <span className="truncate">
                                           {proj.name}
                                         </span>
                                       </span>
-                                      <span className="text-[11px] font-medium text-ds-ink/55 shrink-0 whitespace-nowrap">
+                                      <span className="text-[11px] font-medium text-ds-ink/55 shrink-0 whitespace-nowrap group-hover/proj:hidden">
                                         {proj.status}
                                       </span>
-                                    </div>
+                                      <span className="hidden group-hover/proj:inline-flex items-center gap-0.5 text-[11px] font-semibold ds-accent-text shrink-0 whitespace-nowrap">
+                                        프로젝트 이동하기
+                                        <ChevronRight className="w-3 h-3" />
+                                      </span>
+                                    </button>
                                   ))}
                                 </div>
                               </div>
                             )}
                           </div>
-                        </motion.div>
-                      ) : (
-                        <motion.div
-                          key="hint"
-                          initial={{ opacity: 0 }}
-                          animate={{ opacity: 1 }}
-                          exit={{ opacity: 0 }}
-                          className="text-center flex flex-col items-center gap-1 px-2 py-6 sm:py-9 text-ds-ink/50"
-                        >
-                          <p className="text-xs font-medium text-ds-ink/75">
-                            <span className="sm:hidden">
-                              회전하는 기업 로고를 탭하면 상세 정보와 연결 프로젝트가 표시됩니다
-                            </span>
-                            <span className="hidden sm:inline">
-                              회전하는 기업 로고에 마우스를 올리거나 클릭하면 상세 정보와 연결 프로젝트가 표시됩니다
-                            </span>
-                          </p>
-                          <p className="text-[11px] text-ds-ink/45 tabular-nums">
-                            {safePage} / {totalPages} 페이지 · 좌우 화살표로 다음 거래처 묶음을 탐색하세요
-                          </p>
-                        </motion.div>
-                      )}
-                    </AnimatePresence>
+                        </div>
+                    ) : (
+                      <div className="text-center flex flex-col items-center gap-1 px-2 py-6 sm:py-9 text-ds-ink/50">
+                        <p className="text-xs font-medium text-ds-ink/75">
+                          <span className="sm:hidden">
+                            회전하는 기업 로고를 탭하면 상세 정보와 연결 프로젝트가 표시됩니다
+                          </span>
+                          <span className="hidden sm:inline">
+                            회전하는 기업 로고에 마우스를 올리거나 클릭하면 상세 정보와 연결 프로젝트가 표시됩니다
+                          </span>
+                        </p>
+                        <p className="text-[11px] text-ds-ink/45 tabular-nums">
+                          {safePage} / {totalPages} 페이지 · 좌우 화살표로 다음 거래처 묶음을 탐색하세요
+                        </p>
+                      </div>
+                    )}
                   </div>
                 </div>
               ) : (
@@ -1008,7 +1213,10 @@ export const PartnerGalleryModal: React.FC<PartnerGalleryModalProps> = ({
                 <div className="ds-surface-card flex-1 min-h-0 rounded-2xl flex flex-col overflow-hidden text-ds-ink">
                   <div className="flex-1 min-h-0 overflow-x-auto mr-scroll flex flex-col">
                     <div className="min-w-[740px] flex-1 min-h-0 flex flex-col">
-                      <div className="grid grid-cols-[1.5fr_0.7fr_1fr_0.7fr_1.4fr_0.8fr_0.7fr_0.7fr] gap-3 px-4 sm:px-5 py-3 bg-ds-ink/[0.03] border-b border-ds-ink/10 text-[11px] font-medium text-ds-ink/52 shrink-0">
+                      <div className="grid grid-cols-[32px_1.5fr_0.7fr_1fr_0.7fr_1.4fr_0.8fr_0.7fr_0.7fr] gap-3 px-4 sm:px-5 py-3 bg-ds-ink/[0.03] border-b border-ds-ink/10 text-[11px] font-medium text-ds-ink/52 shrink-0">
+                        <span className="text-center" aria-label="중요">
+                          ★
+                        </span>
                         <span>회사명</span>
                         <span>구분</span>
                         <span>사업자 등록번호</span>
@@ -1023,6 +1231,7 @@ export const PartnerGalleryModal: React.FC<PartnerGalleryModalProps> = ({
                         {pagePartners.length > 0 ? (
                           pagePartners.map((partner) => {
                             const isExpanded = pinnedPartnerId === partner.id;
+                            const isFav = favoritePartnerSet.has(partner.id);
                             return (
                               <div
                                 key={partner.id}
@@ -1037,7 +1246,29 @@ export const PartnerGalleryModal: React.FC<PartnerGalleryModalProps> = ({
                                     : 'hover:bg-ds-ink/[0.04]'
                                 }`}
                               >
-                                <div className="grid grid-cols-[1.5fr_0.7fr_1fr_0.7fr_1.4fr_0.8fr_0.7fr_0.7fr] gap-3 items-center text-xs">
+                                <div className="grid grid-cols-[32px_1.5fr_0.7fr_1fr_0.7fr_1.4fr_0.8fr_0.7fr_0.7fr] gap-3 items-center text-xs">
+                                  <button
+                                    type="button"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      onToggleFavoritePartner(partner.id);
+                                    }}
+                                    aria-label={
+                                      isFav
+                                        ? `${partner.companyName} 중요 해제`
+                                        : `${partner.companyName} 중요 표시`
+                                    }
+                                    title={isFav ? '중요 해제' : '중요 표시'}
+                                    className="w-7 h-7 rounded-lg hover:bg-ds-ink/12 flex items-center justify-center transition-colors cursor-pointer mx-auto"
+                                  >
+                                    <Star
+                                      className={`w-3.5 h-3.5 transition-colors ${
+                                        isFav
+                                          ? 'text-status-warning fill-status-warning'
+                                          : 'text-ds-ink/35 hover:text-status-warning'
+                                      }`}
+                                    />
+                                  </button>
                                   <div className="flex items-center gap-2.5 min-w-0">
                                     <span className="w-7 h-7 rounded-lg bg-paper-bg flex items-center justify-center shrink-0 p-0.5">
                                       <PartnerLogoMark partner={partner} size="sm" />
@@ -1078,23 +1309,35 @@ export const PartnerGalleryModal: React.FC<PartnerGalleryModalProps> = ({
                                 </div>
 
                                 {isExpanded && partner.linkedProjects.length > 0 && (
-                                  <div className="mt-2.5 pt-2.5 border-t border-ds-ink/10 flex flex-wrap items-center gap-x-4 gap-y-1.5 pl-9 text-[11.5px]">
-                                    <span className="inline-flex items-center gap-1 text-ds-ink/50 font-medium">
+                                  <div className="mt-2.5 pt-2.5 border-t border-ds-ink/10 flex flex-wrap items-center gap-x-2.5 gap-y-1.5 pl-9 text-[11.5px]">
+                                    <span className="inline-flex items-center gap-1 text-ds-ink/50 font-medium mr-1">
                                       <Link2 className="w-3 h-3 ds-accent-icon" />
                                       연결 프로젝트
                                     </span>
                                     {partner.linkedProjects.map((pj) => (
-                                      <span
+                                      <button
                                         key={pj.id}
-                                        className="inline-flex items-center gap-1.5 text-ds-ink/85"
+                                        type="button"
+                                        onClick={(e) => {
+                                          e.stopPropagation();
+                                          onSelectLinkedProject?.(partner, pj);
+                                        }}
+                                        title={`${pj.name} 프로젝트로 이동하기`}
+                                        className="group/proj inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-ds-ink/[0.04] hover:bg-ds-ink/[0.11] border border-ds-ink/8 hover:border-ds-ink/20 text-ds-ink/85 hover:text-ds-ink transition-colors cursor-pointer"
                                       >
-                                        <Folder className="w-3 h-3 text-ds-ink/45" />
+                                        <Folder className="w-3 h-3 text-ds-ink/45 group-hover/proj:text-ds-accent transition-colors shrink-0" />
                                         <span>{pj.name}</span>
                                         <span aria-hidden="true" className="text-ds-ink/30">
                                           ·
                                         </span>
-                                        <span className="text-ds-ink/55">{pj.status}</span>
-                                      </span>
+                                        <span className="text-ds-ink/55 group-hover/proj:hidden">
+                                          {pj.status}
+                                        </span>
+                                        <span className="hidden group-hover/proj:inline-flex items-center gap-0.5 font-semibold ds-accent-text whitespace-nowrap">
+                                          프로젝트 이동하기
+                                          <ChevronRight className="w-3 h-3" />
+                                        </span>
+                                      </button>
                                     ))}
                                   </div>
                                 )}

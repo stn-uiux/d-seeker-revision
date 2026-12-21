@@ -34,7 +34,6 @@ interface TriWallRoomStageProps {
   wallAngle: number;
   tiltUpdaterRef?: React.MutableRefObject<((nx: number) => void) | null>;
   onUpdate: (patch: Partial<BedroomState>) => void;
-  onAddSchedule: (time: string, title: string, location: string) => void;
   onOpenSettings: () => void;
   isReceded: boolean;
   isLoggedIn: boolean;
@@ -56,8 +55,10 @@ interface TriWallRoomStageProps {
   onAddBoardComment: (postId: string, text: string) => void;
   onOpenBoardExplorer: () => void;
   partners: PartnerItem[];
+  favoritePartnerIds: string[];
   onOpenPartnerGallery: () => void;
   projects: ProjectItem[];
+  favoriteProjectIds: string[];
   onOpenProjectShuffle: () => void;
   users: UserItem[];
   onOpenUserHierarchy: () => void;
@@ -86,7 +87,6 @@ export const TriWallRoomStage: React.FC<TriWallRoomStageProps> = React.memo(({
   wallAngle,
   tiltUpdaterRef,
   onUpdate,
-  onAddSchedule,
   onOpenSettings,
   isReceded,
   isLoggedIn,
@@ -104,8 +104,10 @@ export const TriWallRoomStage: React.FC<TriWallRoomStageProps> = React.memo(({
   onAddBoardComment,
   onOpenBoardExplorer,
   partners,
+  favoritePartnerIds,
   onOpenPartnerGallery,
   projects,
+  favoriteProjectIds,
   onOpenProjectShuffle,
   users,
   onOpenUserHierarchy,
@@ -131,15 +133,237 @@ export const TriWallRoomStage: React.FC<TriWallRoomStageProps> = React.memo(({
   // Shared across Left / Front / Right wall planes so cards bending over corners never desync
   const [docGenMiniTab, setDocGenMiniTab] = useState<DocGenTab>('search');
   const [docGenQuickQuery, setDocGenQuickQuery] = useState<string>('');
-  const [addingSchedule, setAddingSchedule] = useState<boolean>(false);
-  const [newSchTime, setNewSchTime] = useState<string>('10:30 AM');
-  const [newSchTitle, setNewSchTitle] = useState<string>('');
+  const [partnerWidgetFavOnly, setPartnerWidgetFavOnly] =
+    useState<boolean>(false);
+  const [projectWidgetFavOnly, setProjectWidgetFavOnly] =
+    useState<boolean>(false);
+  const [isDragOverUpload, setIsDragOverUpload] = useState<boolean>(false);
+
+  // Shared Project Shuffle deck hover + single synchronized phase timer across all 3 walls
+  const [projectWidgetHovered, setProjectWidgetHovered] =
+    useState<boolean>(false);
+  const hoveredProjectWallsRef = useRef<Set<'left' | 'front' | 'right'>>(
+    new Set()
+  );
+  const projectHoverLeaveTimerRef = useRef<number | null>(null);
+
+  const handleProjectWidgetHoverChange = useCallback(
+    (wallKey: 'left' | 'front' | 'right', isHovered: boolean) => {
+      if (projectHoverLeaveTimerRef.current !== null) {
+        window.clearTimeout(projectHoverLeaveTimerRef.current);
+        projectHoverLeaveTimerRef.current = null;
+      }
+      if (isHovered) {
+        hoveredProjectWallsRef.current.add(wallKey);
+        setProjectWidgetHovered(true);
+      } else {
+        hoveredProjectWallsRef.current.delete(wallKey);
+        if (hoveredProjectWallsRef.current.size === 0) {
+          // Tiny 45ms grace window so crossing the 1px fold seam never flickers or peels
+          projectHoverLeaveTimerRef.current = window.setTimeout(() => {
+            projectHoverLeaveTimerRef.current = null;
+            if (hoveredProjectWallsRef.current.size === 0) {
+              setProjectWidgetHovered(false);
+            }
+          }, 45);
+        }
+      }
+    },
+    []
+  );
+
+  const projectDeckCount = Math.min(
+    5,
+    projectWidgetFavOnly
+      ? projects.filter((p) => favoriteProjectIds.includes(p.id)).length
+      : projects.length
+  );
+
+  const [projectDeckPhase, setProjectDeckPhase] = useState<{
+    stepIndex: number;
+    isPeeling: boolean;
+  }>({ stepIndex: 0, isPeeling: false });
+
+  useEffect(() => {
+    if (projectDeckCount <= 1) {
+      setProjectDeckPhase({ stepIndex: 0, isPeeling: false });
+      return;
+    }
+    if (projectWidgetHovered || isReceded) {
+      // Snap any mid-peel card upright uniformly across all 3 walls while hovered/paused
+      setProjectDeckPhase((prev) =>
+        prev.isPeeling ? { ...prev, isPeeling: false } : prev
+      );
+      return;
+    }
+
+    const CYCLE_MS = 2800;
+    const PEEL_START_MS = 2320;
+    let timerId = 0;
+
+    const computePhase = (nowMs: number) => {
+      const step = Math.floor(nowMs / CYCLE_MS) % projectDeckCount;
+      const phaseMs = nowMs % CYCLE_MS;
+      return {
+        stepIndex: step,
+        isPeeling: phaseMs >= PEEL_START_MS,
+        nextDelayMs:
+          phaseMs < PEEL_START_MS
+            ? Math.max(20, PEEL_START_MS - phaseMs)
+            : Math.max(20, CYCLE_MS - phaseMs),
+      };
+    };
+
+    const scheduleNext = () => {
+      if (document.hidden) return;
+      const { stepIndex, isPeeling, nextDelayMs } = computePhase(
+        performance.now()
+      );
+      setProjectDeckPhase((prev) =>
+        prev.stepIndex === stepIndex && prev.isPeeling === isPeeling
+          ? prev
+          : { stepIndex, isPeeling }
+      );
+      timerId = window.setTimeout(scheduleNext, nextDelayMs + 8);
+    };
+
+    const onVisibility = () => {
+      window.clearTimeout(timerId);
+      if (!document.hidden) {
+        scheduleNext();
+      }
+    };
+
+    scheduleNext();
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      document.removeEventListener('visibilitychange', onVisibility);
+      window.clearTimeout(timerId);
+    };
+  }, [projectDeckCount, projectWidgetHovered, isReceded]);
+
+  useEffect(() => {
+    return () => {
+      if (projectHoverLeaveTimerRef.current !== null) {
+        window.clearTimeout(projectHoverLeaveTimerRef.current);
+      }
+    };
+  }, []);
 
   const leftWallRef = useRef<HTMLDivElement | null>(null);
   const frontWallRef = useRef<HTMLDivElement | null>(null);
   const rightWallRef = useRef<HTMLDivElement | null>(null);
+  const leftRibbonRef = useRef<HTMLDivElement | null>(null);
+  const frontRibbonRef = useRef<HTMLDivElement | null>(null);
+  const rightRibbonRef = useRef<HTMLDivElement | null>(null);
+  const mirroredHoverElsRef = useRef<Set<Element>>(new Set());
   const tiltXRef = useRef<number>(0);
   const tiltRafRef = useRef<number>(0);
+
+  const clearMirroredHover = useCallback(() => {
+    if (mirroredHoverElsRef.current.size === 0) return;
+    mirroredHoverElsRef.current.forEach((el) => {
+      el.removeAttribute('data-wall-hover');
+    });
+    mirroredHoverElsRef.current.clear();
+  }, []);
+
+  // Mirror CSS :hover & group-hover across the 3 structurally identical wall ribbons with ZERO React re-renders
+  const syncMirroredHover = useCallback(
+    (sourceWall: 'left' | 'front' | 'right', target: EventTarget | null) => {
+      const roots: Record<'left' | 'front' | 'right', HTMLDivElement | null> = {
+        left: leftRibbonRef.current,
+        front: frontRibbonRef.current,
+        right: rightRibbonRef.current,
+      };
+      const sourceRoot = roots[sourceWall];
+      if (!sourceRoot || !(target instanceof Element) || !sourceRoot.contains(target)) {
+        clearMirroredHover();
+        return;
+      }
+
+      const path: number[] = [];
+      let curr: Element | null = target;
+      while (curr && curr !== sourceRoot) {
+        const parent: HTMLElement | null = curr.parentElement;
+        if (!parent) break;
+        const idx = Array.prototype.indexOf.call(parent.children, curr);
+        if (idx < 0) break;
+        path.push(idx);
+        curr = parent;
+      }
+      path.reverse();
+
+      const nextMirrored = new Set<Element>();
+      const peerWalls: Array<'left' | 'front' | 'right'> = [
+        'left',
+        'front',
+        'right',
+      ];
+      for (const peerKey of peerWalls) {
+        if (peerKey === sourceWall) continue;
+        let node: Element | null = roots[peerKey];
+        if (!node) continue;
+        for (let i = 0; i < path.length; i++) {
+          if (!node) break;
+          const nextChild: Element | undefined = node.children[path[i]];
+          if (!nextChild) break;
+          nextMirrored.add(nextChild);
+          node = nextChild;
+        }
+      }
+
+      mirroredHoverElsRef.current.forEach((prevEl) => {
+        if (!nextMirrored.has(prevEl)) {
+          prevEl.removeAttribute('data-wall-hover');
+        }
+      });
+      nextMirrored.forEach((nextEl) => {
+        if (!mirroredHoverElsRef.current.has(nextEl)) {
+          nextEl.setAttribute('data-wall-hover', 'true');
+        }
+      });
+      mirroredHoverElsRef.current = nextMirrored;
+    },
+    [clearMirroredHover]
+  );
+
+  const handleWallPointerLeave = useCallback(
+    (e: React.PointerEvent<HTMLDivElement>) => {
+      const rel = e.relatedTarget;
+      if (
+        rel instanceof Node &&
+        (leftRibbonRef.current?.contains(rel) ||
+          frontRibbonRef.current?.contains(rel) ||
+          rightRibbonRef.current?.contains(rel))
+      ) {
+        return;
+      }
+      clearMirroredHover();
+    },
+    [clearMirroredHover]
+  );
+
+  useEffect(() => {
+    if (isReceded) {
+      clearMirroredHover();
+      hoveredProjectWallsRef.current.clear();
+      setProjectWidgetHovered(false);
+    }
+  }, [isReceded, clearMirroredHover]);
+
+  useEffect(() => {
+    const onBlur = () => {
+      clearMirroredHover();
+      hoveredProjectWallsRef.current.clear();
+      setProjectWidgetHovered(false);
+    };
+    window.addEventListener('blur', onBlur);
+    return () => {
+      window.removeEventListener('blur', onBlur);
+      clearMirroredHover();
+    };
+  }, [clearMirroredHover]);
 
   useEffect(() => {
     if (prevRecededRef.current !== isReceded) {
@@ -269,7 +493,6 @@ export const TriWallRoomStage: React.FC<TriWallRoomStageProps> = React.memo(({
     onOpenIntegratedSearch,
     onJumpToAnchor,
     onUpdate,
-    onAddSchedule,
     onOpenSettings,
     registerScrollArea,
     syncScrollArea,
@@ -287,8 +510,21 @@ export const TriWallRoomStage: React.FC<TriWallRoomStageProps> = React.memo(({
     onAddBoardComment,
     onOpenBoardExplorer,
     partners,
+    favoritePartnerIds,
+    partnerWidgetFavOnly,
+    onTogglePartnerWidgetFavOnly: () =>
+      setPartnerWidgetFavOnly((prev) => !prev),
     onOpenPartnerGallery,
     projects,
+    favoriteProjectIds,
+    projectWidgetFavOnly,
+    onToggleProjectWidgetFavOnly: () =>
+      setProjectWidgetFavOnly((prev) => !prev),
+    projectDeckPhase,
+    projectWidgetHovered,
+    onProjectWidgetHoverChange: handleProjectWidgetHoverChange,
+    isDragOverUpload,
+    onChangeDragOverUpload: setIsDragOverUpload,
     onOpenProjectShuffle,
     users,
     onOpenUserHierarchy,
@@ -301,12 +537,6 @@ export const TriWallRoomStage: React.FC<TriWallRoomStageProps> = React.memo(({
     onChangeDocGenMiniTab: setDocGenMiniTab,
     docGenQuickQuery,
     onChangeDocGenQuickQuery: setDocGenQuickQuery,
-    addingSchedule,
-    onSetAddingSchedule: setAddingSchedule,
-    newSchTime,
-    onSetNewSchTime: setNewSchTime,
-    newSchTitle,
-    onSetNewSchTitle: setNewSchTitle,
     isPaused: isReceded,
   };
 
@@ -480,6 +710,12 @@ export const TriWallRoomStage: React.FC<TriWallRoomStageProps> = React.memo(({
               {/* 2A. LEFT WALL UI PLANE */}
               <div
                 ref={leftWallRef}
+                onPointerOver={(e) => {
+                  if (e.pointerType !== 'touch') {
+                    syncMirroredHover('left', e.target);
+                  }
+                }}
+                onPointerLeave={handleWallPointerLeave}
                 className={`mr-side-wall absolute right-full top-1/2 -mt-[250px] pt-[40px] overflow-hidden ${
                   isReceded ? 'pointer-events-none' : 'pointer-events-auto'
                 }`}
@@ -493,6 +729,7 @@ export const TriWallRoomStage: React.FC<TriWallRoomStageProps> = React.memo(({
                 }}
               >
                 <div
+                  ref={leftRibbonRef}
                   style={{
                     transform: `translate3d(${snappedScrollX + sideWidth}px, 0px, 0px)`,
                     willChange: 'transform',
@@ -505,6 +742,12 @@ export const TriWallRoomStage: React.FC<TriWallRoomStageProps> = React.memo(({
               {/* 2B. FRONT WALL UI PLANE */}
               <div
                 ref={frontWallRef}
+                onPointerOver={(e) => {
+                  if (e.pointerType !== 'touch') {
+                    syncMirroredHover('front', e.target);
+                  }
+                }}
+                onPointerLeave={handleWallPointerLeave}
                 className={`absolute left-0 top-1/2 -mt-[250px] pt-[40px] overflow-hidden ${
                   isReceded ? 'pointer-events-none' : 'pointer-events-auto'
                 }`}
@@ -518,6 +761,7 @@ export const TriWallRoomStage: React.FC<TriWallRoomStageProps> = React.memo(({
                 }}
               >
                 <div
+                  ref={frontRibbonRef}
                   style={{
                     transform: `translate3d(${snappedScrollX}px, 0px, 0px)`,
                     willChange: 'transform',
@@ -530,6 +774,12 @@ export const TriWallRoomStage: React.FC<TriWallRoomStageProps> = React.memo(({
               {/* 2C. RIGHT WALL UI PLANE */}
               <div
                 ref={rightWallRef}
+                onPointerOver={(e) => {
+                  if (e.pointerType !== 'touch') {
+                    syncMirroredHover('right', e.target);
+                  }
+                }}
+                onPointerLeave={handleWallPointerLeave}
                 className={`mr-side-wall absolute left-full top-1/2 -mt-[250px] pt-[40px] overflow-hidden ${
                   isReceded ? 'pointer-events-none' : 'pointer-events-auto'
                 }`}
@@ -543,6 +793,7 @@ export const TriWallRoomStage: React.FC<TriWallRoomStageProps> = React.memo(({
                 }}
               >
                 <div
+                  ref={rightRibbonRef}
                   style={{
                     transform: `translate3d(${snappedScrollX - frontWidth}px, 0px, 0px)`,
                     willChange: 'transform',

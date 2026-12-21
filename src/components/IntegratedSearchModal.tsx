@@ -110,7 +110,6 @@ export const IntegratedSearchModal: React.FC<IntegratedSearchModalProps> = ({
 }) => {
   const [formatFilter, setFormatFilter] = useState<FormatFilter>('ALL');
   const [sortBy, setSortBy] = useState<SortKey>('latest');
-  const [favoritesOnly, setFavoritesOnly] = useState<boolean>(false);
   const [docTypeSearch, setDocTypeSearch] = useState<string>('');
   const [mobileFilterOpen, setMobileFilterOpen] = useState<boolean>(false);
   const [recentQueries, setRecentQueries] = useState<string[]>(
@@ -152,7 +151,7 @@ export const IntegratedSearchModal: React.FC<IntegratedSearchModalProps> = ({
   const filteredDocs = useMemo(() => {
     const q = searchFilter.query.trim().toLowerCase();
     const list = accessibleDocs.filter((doc) => {
-      if (favoritesOnly && !favoriteDocIds.includes(doc.id)) return false;
+      if (searchFilter.favoritesOnly && !favoriteDocIds.includes(doc.id)) return false;
       if (formatFilter !== 'ALL' && doc.fileFormat !== formatFilter) {
         return false;
       }
@@ -195,7 +194,6 @@ export const IntegratedSearchModal: React.FC<IntegratedSearchModalProps> = ({
     return sorted;
   }, [
     accessibleDocs,
-    favoritesOnly,
     favoriteDocIds,
     formatFilter,
     searchFilter,
@@ -221,12 +219,11 @@ export const IntegratedSearchModal: React.FC<IntegratedSearchModalProps> = ({
     searchFilter.selectedDocTypes.length +
     (searchFilter.startDate || searchFilter.endDate ? 1 : 0) +
     (formatFilter !== 'ALL' ? 1 : 0) +
-    (favoritesOnly ? 1 : 0);
+    (searchFilter.favoritesOnly ? 1 : 0);
 
   const handleResetAllFilters = () => {
     onResetSearchFilter();
     setFormatFilter('ALL');
-    setFavoritesOnly(false);
     setDocTypeSearch('');
   };
 
@@ -653,16 +650,20 @@ export const IntegratedSearchModal: React.FC<IntegratedSearchModalProps> = ({
                 <div className="flex items-center gap-2">
                   <button
                     type="button"
-                    onClick={() => setFavoritesOnly((prev) => !prev)}
+                    onClick={() =>
+                      onUpdateSearchFilter({
+                        favoritesOnly: !searchFilter.favoritesOnly,
+                      })
+                    }
                     className={`px-2.5 py-1 rounded-lg text-[11px] font-medium flex items-center gap-1 transition-colors cursor-pointer whitespace-nowrap ${
-                      favoritesOnly
+                      searchFilter.favoritesOnly
                         ? 'ds-btn-solid'
                         : 'bg-ds-ink/[0.07] hover:bg-ds-ink/[0.14] text-ds-ink/75'
                     }`}
                   >
                     <Star
                       className={`w-3 h-3 ${
-                        favoritesOnly
+                        searchFilter.favoritesOnly
                           ? 'fill-current'
                           : 'text-status-warning'
                       }`}

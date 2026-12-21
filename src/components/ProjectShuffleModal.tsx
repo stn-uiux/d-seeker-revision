@@ -1,10 +1,12 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import {
+  ArrowUpRight,
   ChevronLeft,
   ChevronRight,
   LayoutGrid,
   List,
+  Pencil,
   Plus,
   RotateCcw,
   Search,
@@ -13,9 +15,12 @@ import {
   X,
 } from 'lucide-react';
 import {
+  CURRENT_USER_PROJECT_ADMIN,
+  PROJECT_ADMIN_CANDIDATES,
   PROJECT_CATEGORIES,
   PROJECT_DEPARTMENTS,
   PROJECT_STATUSES,
+  ProjectAdminMember,
   ProjectCategory,
   ProjectDepartment,
   ProjectItem,
@@ -29,7 +34,13 @@ interface ProjectShuffleModalProps {
   isOpen: boolean;
   onClose: () => void;
   projects: ProjectItem[];
+  favoriteProjectIds: string[];
+  onToggleFavoriteProject: (projectId: string) => void;
   onAddProject: (project: ProjectItem) => void;
+  onUpdateProject?: (project: ProjectItem) => void;
+  onSelectPartner?: (partnerName: string, project: ProjectItem) => void;
+  isProjectAdmin?: boolean;
+  initialProjectId?: string | null;
   theme: RoomColorTheme;
 }
 
@@ -75,18 +86,26 @@ export const ProjectShuffleModal: React.FC<ProjectShuffleModalProps> = ({
   isOpen,
   onClose,
   projects,
+  favoriteProjectIds,
+  onToggleFavoriteProject,
   onAddProject,
+  onUpdateProject,
+  onSelectPartner,
+  isProjectAdmin = false,
+  initialProjectId = null,
 }) => {
   const [viewMode, setViewMode] = useState<'deck' | 'list'>('deck');
   const [searchQuery, setSearchQuery] = useState('');
   const [categoryFilter, setCategoryFilter] = useState<'전체' | ProjectCategory>('전체');
   const [departmentFilter, setDepartmentFilter] = useState<'전체' | ProjectDepartment>('전체');
   const [statusFilter, setStatusFilter] = useState<'전체' | ProjectStatus>('전체');
+  const [favoritesOnly, setFavoritesOnly] = useState<boolean>(false);
 
   // Committed filters rendered by the physical card deck (swapped at scatter peak)
   const [appliedCategory, setAppliedCategory] = useState<'전체' | ProjectCategory>('전체');
   const [appliedDepartment, setAppliedDepartment] = useState<'전체' | ProjectDepartment>('전체');
   const [appliedStatus, setAppliedStatus] = useState<'전체' | ProjectStatus>('전체');
+  const [appliedFavoritesOnly, setAppliedFavoritesOnly] = useState<boolean>(false);
 
   // Physical card shuffle state: 'idle' -> 'scatter' -> 'reassemble' -> 'idle'
   const [shufflePhase, setShufflePhase] = useState<'idle' | 'scatter' | 'reassemble'>('idle');
@@ -96,8 +115,10 @@ export const ProjectShuffleModal: React.FC<ProjectShuffleModalProps> = ({
   const [pinnedProjectId, setPinnedProjectId] = useState<string | null>(null);
   const [listPage, setListPage] = useState(1);
 
-  // Inline "+ 프로젝트 등록" modal state
+  // Inline "+ 프로젝트 등록" / "프로젝트 수정" modal state
   const [isAddingProject, setIsAddingProject] = useState(false);
+  const [editingProject, setEditingProject] = useState<ProjectItem | null>(null);
+  const isProjectFormOpen = isAddingProject || editingProject !== null;
   const [formName, setFormName] = useState('');
   const [formCode, setFormCode] = useState('');
   const [formCategory, setFormCategory] = useState<ProjectCategory>('용역서비스매출');
@@ -105,6 +126,7 @@ export const ProjectShuffleModal: React.FC<ProjectShuffleModalProps> = ({
   const [formPartner, setFormPartner] = useState('');
   const [formManager, setFormManager] = useState('');
   const [formStatus, setFormStatus] = useState<ProjectStatus>('진행');
+  const [formProgress, setFormProgress] = useState<number>(40);
   const [formRep, setFormRep] = useState(false);
   const [formMonitoring, setFormMonitoring] = useState(true);
   const [formPublic, setFormPublic] = useState(true);
@@ -113,6 +135,9 @@ export const ProjectShuffleModal: React.FC<ProjectShuffleModalProps> = ({
   const [formEndDate, setFormEndDate] = useState('2027-06-30');
   const [formMaintEndDate, setFormMaintEndDate] = useState('2028-06-30');
   const [formMemo, setFormMemo] = useState('');
+  const [formAdmins, setFormAdmins] = useState<ProjectAdminMember[]>([
+    CURRENT_USER_PROJECT_ADMIN,
+  ]);
 
   const scatterTimerRef = useRef<number | null>(null);
   const settleTimerRef = useRef<number | null>(null);
@@ -181,17 +206,18 @@ export const ProjectShuffleModal: React.FC<ProjectShuffleModalProps> = ({
     return () => clearShuffleTimers();
   }, []);
 
-  // Escape key closes registration modal first, then ProjectShuffleModal
+  // Escape key closes create/edit modal first, then ProjectShuffleModal
   useEffect(() => {
     if (!isOpen) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
-        if (isAddingProject) {
+        if (isProjectFormOpen) {
           setIsAddingProject(false);
+          setEditingProject(null);
         } else {
           onClose();
         }
-      } else if (!isAddingProject && viewMode === 'deck') {
+      } else if (!isProjectFormOpen && viewMode === 'deck') {
         if (e.key === 'ArrowLeft') {
           setActiveIndex((prev) => Math.max(0, prev - 1));
         } else if (e.key === 'ArrowRight') {
@@ -201,17 +227,19 @@ export const ProjectShuffleModal: React.FC<ProjectShuffleModalProps> = ({
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [isOpen, isAddingProject, viewMode, onClose]);
+  }, [isOpen, isProjectFormOpen, viewMode, onClose]);
 
   // Trigger physical card scatter -> swap filtered deck -> reassemble upright
   const triggerFilterShuffle = (
     nextCategory: '전체' | ProjectCategory,
     nextDepartment: '전체' | ProjectDepartment,
-    nextStatus: '전체' | ProjectStatus
+    nextStatus: '전체' | ProjectStatus,
+    nextFavOnly: boolean = favoritesOnly
   ) => {
     setCategoryFilter(nextCategory);
     setDepartmentFilter(nextDepartment);
     setStatusFilter(nextStatus);
+    setFavoritesOnly(nextFavOnly);
     setListPage(1);
     setHoveredProjectId(null);
     setPinnedProjectId(null);
@@ -220,6 +248,7 @@ export const ProjectShuffleModal: React.FC<ProjectShuffleModalProps> = ({
       setAppliedCategory(nextCategory);
       setAppliedDepartment(nextDepartment);
       setAppliedStatus(nextStatus);
+      setAppliedFavoritesOnly(nextFavOnly);
       setActiveIndex(0);
       return;
     }
@@ -232,6 +261,7 @@ export const ProjectShuffleModal: React.FC<ProjectShuffleModalProps> = ({
       setAppliedCategory(nextCategory);
       setAppliedDepartment(nextDepartment);
       setAppliedStatus(nextStatus);
+      setAppliedFavoritesOnly(nextFavOnly);
       setActiveIndex(0);
       setShufflePhase('reassemble');
 
@@ -257,15 +287,52 @@ export const ProjectShuffleModal: React.FC<ProjectShuffleModalProps> = ({
     }, 220);
   };
 
+  const favoriteProjectSet = useMemo(
+    () => new Set(favoriteProjectIds),
+    [favoriteProjectIds]
+  );
+
+  // When navigated directly from a Partner's linked project, reset filters and center/pin that project
+  const appliedInitialFocusRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (!isOpen) {
+      appliedInitialFocusRef.current = null;
+      return;
+    }
+    if (!initialProjectId || appliedInitialFocusRef.current === initialProjectId) {
+      return;
+    }
+    const targetIdx = projects.findIndex((p) => p.id === initialProjectId);
+    if (targetIdx === -1) return;
+
+    appliedInitialFocusRef.current = initialProjectId;
+    clearShuffleTimers();
+    setShufflePhase('idle');
+    setSearchQuery('');
+    setCategoryFilter('전체');
+    setDepartmentFilter('전체');
+    setStatusFilter('전체');
+    setFavoritesOnly(false);
+    setAppliedCategory('전체');
+    setAppliedDepartment('전체');
+    setAppliedStatus('전체');
+    setAppliedFavoritesOnly(false);
+    setHoveredProjectId(null);
+    setPinnedProjectId(initialProjectId);
+    setActiveIndex(targetIdx);
+    setListPage(Math.floor(targetIdx / LIST_PAGE_SIZE) + 1);
+  }, [isOpen, initialProjectId, projects]);
+
   const hasActiveFilters =
     searchQuery.trim().length > 0 ||
     categoryFilter !== '전체' ||
     departmentFilter !== '전체' ||
-    statusFilter !== '전체';
+    statusFilter !== '전체' ||
+    favoritesOnly;
 
   const resetAllFilters = () => {
     setSearchQuery('');
-    triggerFilterShuffle('전체', '전체', '전체');
+    triggerFilterShuffle('전체', '전체', '전체', false);
   };
 
   // Global summary metrics across all projects
@@ -306,10 +373,12 @@ export const ProjectShuffleModal: React.FC<ProjectShuffleModalProps> = ({
     return map;
   }, [projects, categoryFilter, statusFilter]);
 
-  // Filtered list (uses applied filters so the deck updates cleanly at scatter peak)
+  // Filtered list: keep natural order so starring marks items in place without jumping;
+  // only filter to important projects when the "중요" filter toggle is active.
   const filteredProjects = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return projects.filter((p) => {
+      if (appliedFavoritesOnly && !favoriteProjectSet.has(p.id)) return false;
       if (appliedCategory !== '전체' && p.category !== appliedCategory) return false;
       if (appliedDepartment !== '전체' && p.department !== appliedDepartment) return false;
       if (appliedStatus !== '전체' && p.status !== appliedStatus) return false;
@@ -324,7 +393,15 @@ export const ProjectShuffleModal: React.FC<ProjectShuffleModalProps> = ({
       }
       return true;
     });
-  }, [projects, appliedCategory, appliedDepartment, appliedStatus, searchQuery]);
+  }, [
+    projects,
+    appliedCategory,
+    appliedDepartment,
+    appliedStatus,
+    appliedFavoritesOnly,
+    favoriteProjectSet,
+    searchQuery,
+  ]);
 
   const deckProjects = filteredProjects;
 
@@ -357,6 +434,13 @@ export const ProjectShuffleModal: React.FC<ProjectShuffleModalProps> = ({
     }
     return deckProjects[safeActiveIndex] ?? filteredProjects[0] ?? null;
   }, [hoveredProjectId, pinnedProjectId, filteredProjects, deckProjects, safeActiveIndex]);
+
+  const currentUserId = CURRENT_USER_PROJECT_ADMIN.id;
+  const hasProjectEditAccess = (project: ProjectItem | null): boolean => {
+    if (!project || !isProjectAdmin) return false;
+    return (project.projectAdmins ?? []).some((m) => m.id === currentUserId);
+  };
+  const canEditInspectedProject = hasProjectEditAccess(inspectedProject);
 
   // O(1) virtualized window of upright vertical cards around safeActiveIndex
   const visibleDeckCards = useMemo(() => {
@@ -413,7 +497,72 @@ export const ProjectShuffleModal: React.FC<ProjectShuffleModalProps> = ({
     }
   };
 
-  const handleSubmitNewProject = (e: React.FormEvent) => {
+  const closeProjectForm = () => {
+    setIsAddingProject(false);
+    setEditingProject(null);
+  };
+
+  const openAddProject = () => {
+    setEditingProject(null);
+    setFormName('');
+    setFormCode('');
+    setFormCategory('용역서비스매출');
+    setFormDepartment('영업3본부');
+    setFormPartner('');
+    setFormManager('');
+    setFormStatus('진행');
+    setFormProgress(40);
+    setFormRep(false);
+    setFormMonitoring(true);
+    setFormPublic(true);
+    setFormContractDate('2026-12-01');
+    setFormStartDate('2026-12-01');
+    setFormEndDate('2027-06-30');
+    setFormMaintEndDate('2028-06-30');
+    setFormMemo('');
+    setFormAdmins([CURRENT_USER_PROJECT_ADMIN]);
+    setIsAddingProject(true);
+  };
+
+  const openEditProject = (project: ProjectItem) => {
+    if (!hasProjectEditAccess(project)) return;
+    setIsAddingProject(false);
+    setEditingProject(project);
+    setFormName(project.name);
+    setFormCode(project.code);
+    setFormCategory(project.category);
+    setFormDepartment(project.department);
+    setFormPartner(project.partnerName);
+    setFormManager(project.manager);
+    setFormStatus(project.status);
+    setFormProgress(project.progress);
+    setFormRep(project.isRepresentative);
+    setFormMonitoring(project.monitoringIncluded);
+    setFormPublic(project.isPublic);
+    setFormContractDate(project.contractDate);
+    setFormStartDate(project.contractStartDate);
+    setFormEndDate(project.contractEndDate);
+    setFormMaintEndDate(project.maintenanceEndDate);
+    setFormMemo(project.memo === '—' ? '' : project.memo);
+    setFormAdmins(
+      project.projectAdmins && project.projectAdmins.length > 0
+        ? project.projectAdmins
+        : [CURRENT_USER_PROJECT_ADMIN]
+    );
+  };
+
+  const toggleFormAdmin = (member: ProjectAdminMember) => {
+    setFormAdmins((prev) => {
+      const exists = prev.some((m) => m.id === member.id);
+      if (exists) {
+        if (prev.length <= 1) return prev;
+        return prev.filter((m) => m.id !== member.id);
+      }
+      return [...prev, member];
+    });
+  };
+
+  const handleSubmitProjectForm = (e: React.FormEvent) => {
     e.preventDefault();
     const trimmedName = formName.trim();
     if (!trimmedName) return;
@@ -422,6 +571,37 @@ export const ProjectShuffleModal: React.FC<ProjectShuffleModalProps> = ({
     const todayStr = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(
       today.getDate()
     ).padStart(2, '0')}`;
+
+    const clampedProgress = Math.max(0, Math.min(100, Math.round(formProgress)));
+    const nextAdmins =
+      formAdmins.length > 0 ? formAdmins : [CURRENT_USER_PROJECT_ADMIN];
+
+    if (editingProject) {
+      const updated: ProjectItem = {
+        ...editingProject,
+        name: trimmedName,
+        code: formCode.trim() || editingProject.code,
+        category: formCategory,
+        department: formDepartment,
+        partnerName: formPartner.trim() || editingProject.partnerName,
+        manager: formManager.trim() || editingProject.manager,
+        projectAdmins: nextAdmins,
+        status: formStatus,
+        isRepresentative: formRep,
+        monitoringIncluded: formMonitoring,
+        isPublic: formPublic,
+        contractDate: formContractDate || editingProject.contractDate,
+        contractStartDate: formStartDate || editingProject.contractStartDate,
+        contractEndDate: formEndDate || editingProject.contractEndDate,
+        maintenanceEndDate: formMaintEndDate || editingProject.maintenanceEndDate,
+        memo: formMemo.trim() || '—',
+        progress: formStatus === '완료' ? 100 : clampedProgress,
+      };
+      onUpdateProject?.(updated);
+      setEditingProject(null);
+      setPinnedProjectId(updated.id);
+      return;
+    }
 
     const created: ProjectItem = {
       id: `prj-custom-${Date.now()}`,
@@ -435,6 +615,7 @@ export const ProjectShuffleModal: React.FC<ProjectShuffleModalProps> = ({
       department: formDepartment,
       partnerName: formPartner.trim() || '신규 거래처',
       manager: formManager.trim() || '정성현',
+      projectAdmins: nextAdmins,
       status: formStatus,
       isRepresentative: formRep,
       monitoringIncluded: formMonitoring,
@@ -446,7 +627,7 @@ export const ProjectShuffleModal: React.FC<ProjectShuffleModalProps> = ({
       registrar: formManager.trim() || '정성현',
       registeredDate: todayStr,
       memo: formMemo.trim() || '—',
-      progress: formStatus === '완료' ? 100 : formStatus === '대기/보류' ? 15 : 40,
+      progress: formStatus === '완료' ? 100 : clampedProgress,
     };
 
     onAddProject(created);
@@ -530,7 +711,7 @@ export const ProjectShuffleModal: React.FC<ProjectShuffleModalProps> = ({
 
               <button
                 type="button"
-                onClick={() => setIsAddingProject(true)}
+                onClick={openAddProject}
                 className="h-8 px-3.5 rounded-xl ds-btn-accent active:scale-[0.98] text-xs font-semibold flex items-center gap-1.5 transition-all cursor-pointer whitespace-nowrap shrink-0"
               >
                 <Plus className="w-3.5 h-3.5 shrink-0" />
@@ -669,6 +850,37 @@ export const ProjectShuffleModal: React.FC<ProjectShuffleModalProps> = ({
                     ]}
                     className="min-w-[116px]"
                   />
+
+                  <button
+                    type="button"
+                    onClick={() =>
+                      triggerFilterShuffle(
+                        categoryFilter,
+                        departmentFilter,
+                        statusFilter,
+                        !favoritesOnly
+                      )
+                    }
+                    aria-pressed={favoritesOnly}
+                    title="중요 프로젝트만 보기"
+                    className={`h-8 px-3.5 rounded-full text-[11.5px] font-semibold flex items-center gap-1.5 whitespace-nowrap transition-all cursor-pointer border ${
+                      favoritesOnly
+                        ? 'bg-status-warning/20 border-status-warning/60 text-ds-ink shadow-sm'
+                        : 'bg-ds-ink/[0.06] hover:bg-ds-ink/14 border-ds-ink/16 text-ds-ink/80 hover:text-ds-ink'
+                    }`}
+                  >
+                    <Star
+                      className={`w-3.5 h-3.5 shrink-0 ${
+                        favoritesOnly
+                          ? 'text-status-warning fill-status-warning'
+                          : 'text-status-warning'
+                      }`}
+                    />
+                    <span>중요</span>
+                    <span className="text-[10.5px] opacity-75 tabular-nums">
+                      {favoriteProjectIds.length}
+                    </span>
+                  </button>
 
                   {hasActiveFilters && (
                     <button
@@ -811,10 +1023,13 @@ export const ProjectShuffleModal: React.FC<ProjectShuffleModalProps> = ({
                               ? 120
                               : 100 - absOff * 20;
 
+                          const isFav = favoriteProjectSet.has(project.id);
+
                           return (
-                            <button
+                            <div
                               key={project.id}
-                              type="button"
+                              role="button"
+                              tabIndex={0}
                               onMouseEnter={() => setHoveredProjectId(project.id)}
                               onMouseLeave={() =>
                                 setHoveredProjectId((curr) =>
@@ -824,6 +1039,13 @@ export const ProjectShuffleModal: React.FC<ProjectShuffleModalProps> = ({
                               onClick={() => {
                                 setActiveIndex(deckIdx);
                                 setPinnedProjectId(project.id);
+                              }}
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter' || e.key === ' ') {
+                                  e.preventDefault();
+                                  setActiveIndex(deckIdx);
+                                  setPinnedProjectId(project.id);
+                                }
                               }}
                               aria-label={`${project.name} 프로젝트 선택`}
                               className="absolute rounded-xl p-3.5 sm:p-4 text-left flex flex-col justify-between cursor-pointer focus:outline-none"
@@ -857,7 +1079,7 @@ export const ProjectShuffleModal: React.FC<ProjectShuffleModalProps> = ({
                                     : `0 14px 28px -12px ${alpha(FOUNDATION_COLORS.navy[925], 0.48)}, inset 0 1px 0 ${alpha(FOUNDATION_COLORS.white, 0.24)}`,
                               }}
                             >
-                              {/* Top Dossier Kicker + Representative Star */}
+                              {/* Top Dossier Kicker + Favorite Star Toggle */}
                               <div className="flex items-start justify-between gap-1.5">
                                 <div className="min-w-0">
                                   <div className="text-[9.5px] sm:text-[10px] font-medium ds-accent-text opacity-85 truncate">
@@ -867,9 +1089,26 @@ export const ProjectShuffleModal: React.FC<ProjectShuffleModalProps> = ({
                                     {project.code}
                                   </div>
                                 </div>
-                                {project.isRepresentative && (
-                                  <Star className="w-3.5 h-3.5 ds-accent-icon fill-current shrink-0 mt-0.5" />
-                                )}
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    onToggleFavoriteProject(project.id);
+                                  }}
+                                  aria-label={
+                                    isFav ? '중요 해제' : '중요 표시'
+                                  }
+                                  title={isFav ? '중요 해제' : '중요 표시'}
+                                  className="w-6 h-6 -mt-0.5 -mr-1 rounded-lg hover:bg-ds-ink/12 flex items-center justify-center transition-colors cursor-pointer shrink-0"
+                                >
+                                  <Star
+                                    className={`w-3.5 h-3.5 transition-colors ${
+                                      isFav
+                                        ? 'text-status-warning fill-status-warning'
+                                        : 'text-ds-ink/35 hover:text-status-warning'
+                                    }`}
+                                  />
+                                </button>
                               </div>
 
                               {/* Center Project Title & Department */}
@@ -877,11 +1116,22 @@ export const ProjectShuffleModal: React.FC<ProjectShuffleModalProps> = ({
                                 <h3 className="font-display text-[12.5px] sm:text-[14px] font-semibold leading-snug text-ds-ink line-clamp-3">
                                   {project.name}
                                 </h3>
-                                <div className="mt-2 flex flex-col gap-0.5 text-[10.5px] sm:text-[11px] text-ds-ink/80">
-                                  <span className="truncate">{project.department}</span>
-                                  <span className="truncate text-ds-ink/60">
-                                    {project.partnerName}
-                                  </span>
+                                <div className="mt-2 flex flex-col items-start gap-0.5 text-[10.5px] sm:text-[11px] text-ds-ink/80">
+                                  <span className="truncate w-full">{project.department}</span>
+                                  <button
+                                    type="button"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      onSelectPartner?.(project.partnerName, project);
+                                    }}
+                                    title={`${project.partnerName} 거래처로 이동하기`}
+                                    className="group/partner inline-flex items-center gap-0.5 max-w-full text-left text-ds-ink/60 hover:text-ds-accent hover:font-semibold transition-colors cursor-pointer"
+                                  >
+                                    <span className="truncate group-hover/partner:underline underline-offset-2">
+                                      {project.partnerName}
+                                    </span>
+                                    <ArrowUpRight className="w-2.5 h-2.5 shrink-0 opacity-60 group-hover/partner:opacity-100 group-hover/partner:translate-x-0.5 group-hover/partner:-translate-y-0.5 transition-all" />
+                                  </button>
                                 </div>
                               </div>
 
@@ -909,7 +1159,7 @@ export const ProjectShuffleModal: React.FC<ProjectShuffleModalProps> = ({
                                   />
                                 </div>
                               </div>
-                            </button>
+                            </div>
                           );
                         })}
                       </div>
@@ -930,7 +1180,7 @@ export const ProjectShuffleModal: React.FC<ProjectShuffleModalProps> = ({
                           )}
                           <button
                             type="button"
-                            onClick={() => setIsAddingProject(true)}
+                            onClick={openAddProject}
                             className="px-3.5 py-1.5 rounded-xl ds-btn-accent text-xs font-semibold cursor-pointer"
                           >
                             신규 프로젝트 등록
@@ -943,24 +1193,36 @@ export const ProjectShuffleModal: React.FC<ProjectShuffleModalProps> = ({
                   /* ==================== CLEAN LIST TABLE VIEW ==================== */
                   <div className="ds-surface-card rounded-2xl shrink-0 h-[280px] sm:h-[320px] lg:h-auto lg:flex-1 lg:min-h-0 flex flex-col text-ds-ink overflow-hidden">
                     <div className="flex-1 min-h-0 overflow-x-auto mr-scroll flex flex-col">
-                      <div className="min-w-[740px] flex-1 min-h-0 flex flex-col">
-                        <div className="grid grid-cols-[100px_1.7fr_104px_104px_1.1fr_76px_72px] gap-3 px-4 sm:px-5 py-3 bg-ds-ink/[0.03] border-b border-ds-ink/10 text-[11px] font-medium text-ds-ink/52 shrink-0">
+                      <div className="min-w-[840px] flex-1 min-h-0 flex flex-col">
+                        <div className="grid grid-cols-[32px_96px_1.6fr_96px_96px_1.05fr_68px_108px_64px] gap-3 px-4 sm:px-5 py-3 bg-ds-ink/[0.03] border-b border-ds-ink/10 text-[11px] font-medium text-ds-ink/52 shrink-0">
+                          <span className="text-center" aria-label="중요">
+                            ★
+                          </span>
                           <span>코드</span>
                           <span>프로젝트명</span>
                           <span>구분</span>
                           <span>담당부서</span>
                           <span>거래처명</span>
                           <span>담당자</span>
+                          <span>프로젝트 관리자</span>
                           <span className="text-right">진행여부</span>
                         </div>
                         <div className="mr-scroll flex-1 min-h-0 overflow-y-auto divide-y divide-ds-ink/8">
                           {listPageItems.length > 0 ? (
                             listPageItems.map((p) => {
                               const isSelected = inspectedProject?.id === p.id;
+                              const isFav = favoriteProjectSet.has(p.id);
+                              const admins = p.projectAdmins ?? [];
+                              const adminNamesTitle = admins
+                                .map((m) =>
+                                  m.id === currentUserId ? `${m.name}(나)` : m.name
+                                )
+                                .join(', ');
                               return (
-                                <button
+                                <div
                                   key={p.id}
-                                  type="button"
+                                  role="button"
+                                  tabIndex={0}
                                   onMouseEnter={() => setHoveredProjectId(p.id)}
                                   onMouseLeave={() =>
                                     setHoveredProjectId((curr) =>
@@ -968,12 +1230,40 @@ export const ProjectShuffleModal: React.FC<ProjectShuffleModalProps> = ({
                                     )
                                   }
                                   onClick={() => setPinnedProjectId(p.id)}
-                                  className={`w-full grid grid-cols-[100px_1.7fr_104px_104px_1.1fr_76px_72px] gap-3 px-4 sm:px-5 py-2.5 text-left text-xs items-center transition-colors cursor-pointer ${
+                                  onKeyDown={(e) => {
+                                    if (e.key === 'Enter' || e.key === ' ') {
+                                      e.preventDefault();
+                                      setPinnedProjectId(p.id);
+                                    }
+                                  }}
+                                  className={`w-full grid grid-cols-[32px_96px_1.6fr_96px_96px_1.05fr_68px_108px_64px] gap-3 px-4 sm:px-5 py-2.5 text-left text-xs items-center transition-colors cursor-pointer ${
                                     isSelected
                                       ? 'bg-ds-ink/[0.08]'
                                       : 'hover:bg-ds-ink/[0.04]'
                                   }`}
                                 >
+                                  <button
+                                    type="button"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      onToggleFavoriteProject(p.id);
+                                    }}
+                                    aria-label={
+                                      isFav
+                                        ? `${p.name} 중요 해제`
+                                        : `${p.name} 중요 표시`
+                                    }
+                                    title={isFav ? '중요 해제' : '중요 표시'}
+                                    className="w-7 h-7 rounded-lg hover:bg-ds-ink/12 flex items-center justify-center transition-colors cursor-pointer mx-auto"
+                                  >
+                                    <Star
+                                      className={`w-3.5 h-3.5 transition-colors ${
+                                        isFav
+                                          ? 'text-status-warning fill-status-warning'
+                                          : 'text-ds-ink/35 hover:text-status-warning'
+                                      }`}
+                                    />
+                                  </button>
                                   <span className="font-mono text-[11px] text-ds-ink/60 tabular-nums truncate">
                                     {p.code}
                                   </span>
@@ -986,12 +1276,52 @@ export const ProjectShuffleModal: React.FC<ProjectShuffleModalProps> = ({
                                   <span className="text-ds-ink/72 truncate">
                                     {p.department}
                                   </span>
-                                  <span className="text-ds-ink/65 truncate">
-                                    {p.partnerName}
-                                  </span>
+                                  <button
+                                    type="button"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      onSelectPartner?.(p.partnerName, p);
+                                    }}
+                                    title={`${p.partnerName} 거래처로 이동하기`}
+                                    className="group/partner inline-flex items-center gap-1 min-w-0 max-w-full text-left text-ds-ink/70 hover:text-ds-accent hover:font-semibold transition-colors cursor-pointer"
+                                  >
+                                    <span className="truncate group-hover/partner:underline underline-offset-2">
+                                      {p.partnerName}
+                                    </span>
+                                    <ArrowUpRight className="w-3 h-3 shrink-0 text-ds-ink/35 group-hover/partner:text-ds-accent group-hover/partner:translate-x-0.5 group-hover/partner:-translate-y-0.5 transition-all" />
+                                  </button>
                                   <span className="text-ds-ink/72 truncate">
                                     {p.manager}
                                   </span>
+                                  <div
+                                    title={
+                                      adminNamesTitle
+                                        ? `프로젝트 관리자: ${adminNamesTitle}`
+                                        : '지정된 프로젝트 관리자 없음'
+                                    }
+                                    className="flex items-center -space-x-1.5"
+                                  >
+                                    {admins.slice(0, 4).map((adm) => {
+                                      const isMe = adm.id === currentUserId;
+                                      return (
+                                        <img
+                                          key={adm.id}
+                                          src={adm.avatarUrl}
+                                          alt={adm.name}
+                                          className={`w-6 h-6 rounded-full object-cover bg-ds-surface-deep shrink-0 ${
+                                            isMe
+                                              ? 'ring-2 ring-ds-accent z-10'
+                                              : 'ring-1 ring-ds-base'
+                                          }`}
+                                        />
+                                      );
+                                    })}
+                                    {admins.length > 4 && (
+                                      <span className="w-6 h-6 rounded-full bg-ds-ink/12 border border-ds-ink/20 text-[9.5px] font-semibold text-ds-ink/80 flex items-center justify-center shrink-0">
+                                        +{admins.length - 4}
+                                      </span>
+                                    )}
+                                  </div>
                                   <span
                                     className={`text-right text-[11.5px] font-medium ${
                                       p.status === '진행'
@@ -1003,7 +1333,7 @@ export const ProjectShuffleModal: React.FC<ProjectShuffleModalProps> = ({
                                   >
                                     {p.status}
                                   </span>
-                                </button>
+                                </div>
                               );
                             })
                           ) : (
@@ -1032,8 +1362,36 @@ export const ProjectShuffleModal: React.FC<ProjectShuffleModalProps> = ({
                 {inspectedProject && (
                   <div className="ds-surface-card rounded-2xl px-4 sm:px-5 py-3.5 text-ds-ink shrink-0">
                     {/* Header line */}
-                    <div className="flex flex-wrap items-baseline justify-between gap-2 pb-2.5 mb-2.5 border-b border-ds-ink/10">
-                      <div className="flex flex-wrap items-baseline gap-2 min-w-0">
+                    <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 mb-2.5 border-b border-ds-ink/10">
+                      <div className="flex flex-wrap items-center gap-2 min-w-0">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            onToggleFavoriteProject(inspectedProject.id)
+                          }
+                          aria-pressed={favoriteProjectSet.has(
+                            inspectedProject.id
+                          )}
+                          title={
+                            favoriteProjectSet.has(inspectedProject.id)
+                              ? '중요 표시 해제'
+                              : '중요 프로젝트로 표시'
+                          }
+                          className={`px-2 py-0.5 rounded-lg text-[11px] font-semibold inline-flex items-center gap-1 transition-all cursor-pointer border shrink-0 ${
+                            favoriteProjectSet.has(inspectedProject.id)
+                              ? 'bg-status-warning/18 border-status-warning/50 text-ds-ink'
+                              : 'bg-ds-ink/[0.06] hover:bg-ds-ink/14 border-ds-ink/14 text-ds-ink/70 hover:text-ds-ink'
+                          }`}
+                        >
+                          <Star
+                            className={`w-3 h-3 shrink-0 ${
+                              favoriteProjectSet.has(inspectedProject.id)
+                                ? 'text-status-warning fill-status-warning'
+                                : 'text-ds-ink/50'
+                            }`}
+                          />
+                          <span>중요</span>
+                        </button>
                         <h2 className="font-display text-sm sm:text-[15px] font-semibold text-ds-ink leading-snug">
                           {inspectedProject.name}
                         </h2>
@@ -1055,6 +1413,17 @@ export const ProjectShuffleModal: React.FC<ProjectShuffleModalProps> = ({
                         >
                           {inspectedProject.status}
                         </span>
+                        {canEditInspectedProject && (
+                          <button
+                            type="button"
+                            onClick={() => openEditProject(inspectedProject)}
+                            title="프로젝트 정보 수정"
+                            className="ml-1 h-7 px-2.5 rounded-lg ds-btn-accent text-[11px] font-semibold inline-flex items-center gap-1 transition-all cursor-pointer shrink-0"
+                          >
+                            <Pencil className="w-3 h-3 shrink-0" />
+                            <span>수정</span>
+                          </button>
+                        )}
                       </div>
                     </div>
 
@@ -1079,8 +1448,23 @@ export const ProjectShuffleModal: React.FC<ProjectShuffleModalProps> = ({
                             {inspectedProject.department}
                           </dd>
                           <dt className="text-ds-ink/48">거래처명</dt>
-                          <dd className="text-ds-ink/90 truncate">
-                            {inspectedProject.partnerName}
+                          <dd className="min-w-0">
+                            <button
+                              type="button"
+                              onClick={() =>
+                                onSelectPartner?.(
+                                  inspectedProject.partnerName,
+                                  inspectedProject
+                                )
+                              }
+                              title={`${inspectedProject.partnerName} 거래처로 이동하기`}
+                              className="group/partner inline-flex items-center gap-1 max-w-full text-left text-ds-ink/90 hover:text-ds-accent hover:font-semibold transition-colors cursor-pointer"
+                            >
+                              <span className="truncate group-hover/partner:underline underline-offset-2">
+                                {inspectedProject.partnerName}
+                              </span>
+                              <ArrowUpRight className="w-3 h-3 shrink-0 text-ds-ink/45 group-hover/partner:text-ds-accent group-hover/partner:translate-x-0.5 group-hover/partner:-translate-y-0.5 transition-all" />
+                            </button>
                           </dd>
                           <dt className="text-ds-ink/48">담당자 (실무자)</dt>
                           <dd className="text-ds-ink/90 truncate">
@@ -1146,6 +1530,46 @@ export const ProjectShuffleModal: React.FC<ProjectShuffleModalProps> = ({
                             {inspectedProject.registeredDate}
                           </dd>
                         </dl>
+                      </div>
+                    </div>
+
+                    {/* Project Admin Profiles Row — shows all admins assigned to this project */}
+                    <div className="mt-2.5 pt-2.5 border-t border-ds-ink/10 flex flex-wrap items-center gap-2 text-[11.5px]">
+                      <span className="text-ds-ink/48 font-medium shrink-0">
+                        프로젝트 관리자 ({(inspectedProject.projectAdmins ?? []).length}명)
+                      </span>
+                      <div className="flex flex-wrap items-center gap-1.5 min-w-0">
+                        {(inspectedProject.projectAdmins ?? []).map((adm) => {
+                          const isMe = adm.id === currentUserId;
+                          return (
+                            <span
+                              key={adm.id}
+                              title={`${adm.name} · ${adm.department} ${adm.rank}`}
+                              className={`inline-flex items-center gap-1.5 pl-1 pr-2.5 py-0.5 rounded-full border text-[11px] transition-colors ${
+                                isMe
+                                  ? 'bg-ds-accent/14 border-ds-accent/50 text-ds-ink font-semibold'
+                                  : 'bg-ds-ink/[0.05] border-ds-ink/12 text-ds-ink/80'
+                              }`}
+                            >
+                              <img
+                                src={adm.avatarUrl}
+                                alt={adm.name}
+                                className={`w-5 h-5 rounded-full object-cover bg-ds-surface-deep shrink-0 ${
+                                  isMe ? 'ring-1 ring-ds-accent' : ''
+                                }`}
+                              />
+                              <span>{adm.name}</span>
+                              {isMe && (
+                                <span className="text-[10px] font-bold ds-accent-text">
+                                  나
+                                </span>
+                              )}
+                              <span className="text-[10px] text-ds-ink/45">
+                                {adm.rank}
+                              </span>
+                            </span>
+                          );
+                        })}
                       </div>
                     </div>
                   </div>
@@ -1294,32 +1718,32 @@ export const ProjectShuffleModal: React.FC<ProjectShuffleModalProps> = ({
             )}
           </footer>
 
-          {/* ==================== INLINE PROJECT REGISTRATION MODAL (100% DESIGN SYSTEM) ==================== */}
+          {/* ==================== INLINE PROJECT CREATE / EDIT MODAL (100% DESIGN SYSTEM) ==================== */}
           <AnimatePresence>
-            {isAddingProject && (
+            {isProjectFormOpen && (
               <motion.div
                 initial={{ opacity: 0 }}
                 animate={{ opacity: 1 }}
                 exit={{ opacity: 0 }}
                 className="fixed inset-0 z-[200] ds-modal-scrim flex items-center justify-center p-4"
-                onClick={() => setIsAddingProject(false)}
+                onClick={closeProjectForm}
               >
                 <motion.form
                   initial={{ opacity: 0, scale: 0.96, y: 12 }}
                   animate={{ opacity: 1, scale: 1, y: 0 }}
                   exit={{ opacity: 0, scale: 0.96, y: 10 }}
                   onClick={(e) => e.stopPropagation()}
-                  onSubmit={handleSubmitNewProject}
+                  onSubmit={handleSubmitProjectForm}
                   className="ds-modal-shell border border-ds-border shadow-2xl w-full max-w-[540px] max-h-[86vh] overflow-y-auto mr-scroll rounded-2xl p-6 text-ds-ink flex flex-col gap-4"
                 >
                   <div className="flex items-center justify-between pb-3 border-b border-ds-ink/10">
                     <h2 className="font-display text-base font-bold text-ds-ink">
-                      신규 프로젝트 등록
+                      {editingProject ? '프로젝트 수정' : '신규 프로젝트 등록'}
                     </h2>
                     <button
                       type="button"
-                      onClick={() => setIsAddingProject(false)}
-                      aria-label="등록 창 닫기"
+                      onClick={closeProjectForm}
+                      aria-label={editingProject ? '수정 창 닫기' : '등록 창 닫기'}
                       className="w-7 h-7 rounded-lg hover:bg-ds-ink/10 flex items-center justify-center text-ds-ink/60 hover:text-ds-ink transition-colors cursor-pointer"
                     >
                       <X className="w-4 h-4" />
@@ -1456,6 +1880,68 @@ export const ProjectShuffleModal: React.FC<ProjectShuffleModalProps> = ({
                       />
                     </label>
 
+                    <div className="sm:col-span-2 flex flex-col gap-1.5">
+                      <div className="flex items-center justify-between text-ds-ink/65 font-medium">
+                        <span>진행률</span>
+                        <span className="font-mono text-ds-ink font-semibold tabular-nums">
+                          {formStatus === '완료' ? 100 : formProgress}%
+                        </span>
+                      </div>
+                      <input
+                        type="range"
+                        min={0}
+                        max={100}
+                        step={5}
+                        disabled={formStatus === '완료'}
+                        value={formStatus === '완료' ? 100 : formProgress}
+                        onChange={(e) => setFormProgress(Number(e.target.value))}
+                        className="w-full accent-ds-accent cursor-pointer disabled:opacity-50"
+                      />
+                    </div>
+
+                    <div className="sm:col-span-2 flex flex-col gap-1.5">
+                      <div className="flex items-center justify-between text-ds-ink/65 font-medium">
+                        <span>프로젝트 관리자 (복수 선택)</span>
+                        <span className="text-[11px] text-ds-ink/50 tabular-nums">
+                          {formAdmins.length}명 선택됨
+                        </span>
+                      </div>
+                      <div className="flex flex-wrap gap-1.5 p-2 rounded-xl ds-surface-deep border border-ds-ink/10">
+                        {PROJECT_ADMIN_CANDIDATES.map((member) => {
+                          const selected = formAdmins.some(
+                            (m) => m.id === member.id
+                          );
+                          const isMe = member.id === currentUserId;
+                          return (
+                            <button
+                              key={member.id}
+                              type="button"
+                              onClick={() => toggleFormAdmin(member)}
+                              aria-pressed={selected}
+                              className={`inline-flex items-center gap-1.5 pl-1 pr-2.5 py-1 rounded-full text-[11px] border transition-all cursor-pointer ${
+                                selected
+                                  ? 'bg-ds-accent/18 border-ds-accent/60 text-ds-ink font-semibold'
+                                  : 'bg-ds-ink/[0.04] hover:bg-ds-ink/[0.1] border-ds-ink/12 text-ds-ink/65 hover:text-ds-ink'
+                              }`}
+                            >
+                              <img
+                                src={member.avatarUrl}
+                                alt={member.name}
+                                className="w-4.5 h-4.5 rounded-full object-cover shrink-0"
+                              />
+                              <span>
+                                {member.name}
+                                {isMe ? ' (나)' : ''}
+                              </span>
+                              <span className="text-[10px] opacity-60">
+                                {member.rank}
+                              </span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+
                     <label className="sm:col-span-2 flex flex-col gap-1.5">
                       <span className="text-ds-ink/65 font-medium">비고</span>
                       <input
@@ -1501,7 +1987,7 @@ export const ProjectShuffleModal: React.FC<ProjectShuffleModalProps> = ({
                   <div className="flex items-center justify-end gap-2 pt-3 border-t border-ds-ink/10">
                     <button
                       type="button"
-                      onClick={() => setIsAddingProject(false)}
+                      onClick={closeProjectForm}
                       className="px-4 py-2 rounded-xl ds-btn-ghost text-xs font-medium cursor-pointer"
                     >
                       취소
@@ -1510,7 +1996,7 @@ export const ProjectShuffleModal: React.FC<ProjectShuffleModalProps> = ({
                       type="submit"
                       className="px-5 py-2 rounded-xl ds-btn-accent text-xs font-semibold cursor-pointer"
                     >
-                      등록 완료
+                      {editingProject ? '수정 저장' : '등록 완료'}
                     </button>
                   </div>
                 </motion.form>

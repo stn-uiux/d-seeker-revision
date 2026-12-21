@@ -61,6 +61,9 @@ export const COMPONENT_TOKENS = {
     dangerHover: 'var(--fd-status-danger-hover)',
     dangerBorder: 'var(--fd-status-danger-border)',
     dangerText: 'var(--fd-status-danger-text)',
+    dangerSolidBg: 'var(--fd-status-danger)',
+    dangerSolidHover: 'var(--fd-status-danger-strong)',
+    dangerSolidText: FOUNDATION_COLORS.white,
   },
   input: {
     bg: 'var(--ds-surface-input)',
@@ -155,6 +158,9 @@ export function applyComponentTokensToRoot(): void {
     '--cmp-btn-danger-hover': COMPONENT_TOKENS.button.dangerHover,
     '--cmp-btn-danger-border': COMPONENT_TOKENS.button.dangerBorder,
     '--cmp-btn-danger-text': COMPONENT_TOKENS.button.dangerText,
+    '--cmp-btn-danger-solid-bg': COMPONENT_TOKENS.button.dangerSolidBg,
+    '--cmp-btn-danger-solid-hover': COMPONENT_TOKENS.button.dangerSolidHover,
+    '--cmp-btn-danger-solid-text': COMPONENT_TOKENS.button.dangerSolidText,
 
     // Inputs & Search Bar
     '--cmp-input-bg': COMPONENT_TOKENS.input.bg,

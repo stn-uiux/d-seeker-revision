@@ -1,8 +1,14 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import {
+  AlertTriangle,
+  ArrowUpRight,
+  BellRing,
+  Check,
   ChevronRight,
+  Clock,
   FileText,
+  FolderKanban,
   GripHorizontal,
   History,
   Loader2,
@@ -30,12 +36,46 @@ export interface ChatCitation {
   excerpt: string;
 }
 
+export type AgentAlertUrgency = 'normal' | 'urgent';
+
+export interface AgentAlertPayload {
+  id: string;
+  kind: 'project-admin-assigned' | 'report-overdue';
+  urgency?: AgentAlertUrgency;
+  projectId: string;
+  projectName: string;
+  partnerName: string;
+  assignedBy: string;
+  assignedByRole?: string;
+  projectStatus?: string;
+  deadlineLabel?: string;
+  overdueLabel?: string;
+  reportType?: 'weekly' | 'monthly';
+  createdAtLabel: string;
+}
+
+export interface ChatProjectActionCard {
+  kind: 'project-admin-assigned' | 'report-overdue';
+  urgency?: AgentAlertUrgency;
+  projectId: string;
+  projectName: string;
+  partnerName: string;
+  assignedBy: string;
+  assignedByRole?: string;
+  projectStatus?: string;
+  deadlineLabel?: string;
+  overdueLabel?: string;
+  reportType?: 'weekly' | 'monthly';
+  resolved?: 'navigated' | 'dismissed';
+}
+
 export interface ChatMessage {
   id: string;
   role: 'user' | 'assistant';
   content: string;
   citations?: ChatCitation[];
   attachedDocTitle?: string;
+  actionCard?: ChatProjectActionCard;
   timestamp: string;
 }
 
@@ -61,6 +101,11 @@ interface AIChatModalProps {
   isMobileViewport?: boolean;
   isDraggingAnchor?: boolean;
   onHeaderDragStart?: (e: React.PointerEvent<HTMLDivElement>) => void;
+  /** Newly opened AI Orb alert to inject immediately into the chat room */
+  deliveredAlert?: AgentAlertPayload | null;
+  onConsumeDeliveredAlert?: (alertId: string) => void;
+  onNavigateToProject?: (projectId: string) => void;
+  onNavigateToReport?: (reportType: 'weekly' | 'monthly') => void;
 }
 
 const INITIAL_THREADS: ChatThread[] = [
@@ -236,9 +281,14 @@ export const AIChatModal: React.FC<AIChatModalProps> = ({
   isMobileViewport = false,
   isDraggingAnchor = false,
   onHeaderDragStart,
+  deliveredAlert = null,
+  onConsumeDeliveredAlert,
+  onNavigateToProject,
+  onNavigateToReport,
 }) => {
   const [threads, setThreads] = useState<ChatThread[]>(INITIAL_THREADS);
   const [activeThreadId, setActiveThreadId] = useState<string>('thread-today-1');
+  const consumedAlertIdsRef = useRef<Set<string>>(new Set());
   const [showMoreHistory, setShowMoreHistory] = useState(false);
   const [mobileHistoryOpen, setMobileHistoryOpen] = useState(false);
   const [inputValue, setInputValue] = useState('');
@@ -329,6 +379,130 @@ export const AIChatModal: React.FC<AIChatModalProps> = ({
     }
   }, [isOpen, mode, activeThread?.messages.length, isSending]);
 
+  // Inject incoming AI Orb alert into the chat room automatically when opened
+  useEffect(() => {
+    if (!isOpen || !deliveredAlert) return;
+    if (consumedAlertIdsRef.current.has(deliveredAlert.id)) {
+      onConsumeDeliveredAlert?.(deliveredAlert.id);
+      return;
+    }
+    consumedAlertIdsRef.current.add(deliveredAlert.id);
+
+    const isUrgentReport = deliveredAlert.kind === 'report-overdue';
+    const assignerLabel = deliveredAlert.assignedByRole
+      ? `${deliveredAlert.assignedBy} ${deliveredAlert.assignedByRole}`
+      : deliveredAlert.assignedBy;
+
+    const alertMsg: ChatMessage = isUrgentReport
+      ? {
+          id: `alert-msg-${deliveredAlert.id}`,
+          role: 'assistant',
+          content: `긴급 안내입니다. 「${deliveredAlert.projectName}」 제출 마감 기한(${deliveredAlert.deadlineLabel ?? '오늘 18:00'})이 ${deliveredAlert.overdueLabel ?? '2시간 경과'}했습니다.\n\n지금 바로 ${deliveredAlert.reportType === 'monthly' ? '월간보고' : '주간보고'} 작성 화면으로 이동해서 빠르게 마무리하실까요?`,
+          actionCard: {
+            kind: 'report-overdue',
+            urgency: 'urgent',
+            projectId: deliveredAlert.projectId,
+            projectName: deliveredAlert.projectName,
+            partnerName: deliveredAlert.partnerName,
+            assignedBy: assignerLabel,
+            deadlineLabel: deliveredAlert.deadlineLabel,
+            overdueLabel: deliveredAlert.overdueLabel,
+            reportType: deliveredAlert.reportType ?? 'weekly',
+          },
+          timestamp: deliveredAlert.createdAtLabel || nowTimeLabel(),
+        }
+      : {
+          id: `alert-msg-${deliveredAlert.id}`,
+          role: 'assistant',
+          content: `${assignerLabel}님이 안현정님을 새 프로젝트 「${deliveredAlert.projectName}」의 프로젝트 관리자로 지정했습니다.\n\n해당 프로젝트로 바로 이동해서 상세 정보와 수정 권한을 확인해 보시겠어요?`,
+          actionCard: {
+            kind: 'project-admin-assigned',
+            urgency: 'normal',
+            projectId: deliveredAlert.projectId,
+            projectName: deliveredAlert.projectName,
+            partnerName: deliveredAlert.partnerName,
+            assignedBy: assignerLabel,
+            projectStatus: deliveredAlert.projectStatus,
+          },
+          timestamp: deliveredAlert.createdAtLabel || nowTimeLabel(),
+        };
+
+    const alertThreadId = isUrgentReport
+      ? 'thread-urgent-alerts'
+      : 'thread-project-admin-alerts';
+    setThreads((prev) => {
+      const existing = prev.find((t) => t.id === alertThreadId);
+      if (existing) {
+        return prev.map((t) =>
+          t.id === alertThreadId
+            ? { ...t, messages: [...t.messages, alertMsg] }
+            : t
+        );
+      }
+      const createdThread: ChatThread = {
+        id: alertThreadId,
+        title: isUrgentReport ? '긴급 마감 알림' : '프로젝트 관리자 알림',
+        group: '오늘',
+        messages: [alertMsg],
+      };
+      return [createdThread, ...prev];
+    });
+    setActiveThreadId(alertThreadId);
+    setErrorMsg(null);
+    onConsumeDeliveredAlert?.(deliveredAlert.id);
+  }, [isOpen, deliveredAlert, onConsumeDeliveredAlert]);
+
+  const handleResolveAlertCard = (
+    threadId: string,
+    messageId: string,
+    decision: 'navigated' | 'dismissed',
+    card: ChatProjectActionCard
+  ) => {
+    const isUrgentReport = card.kind === 'report-overdue';
+    const reportLabel = card.reportType === 'monthly' ? '월간보고' : '주간보고';
+    const replyMsg: ChatMessage = {
+      id: `alert-res-${Date.now()}`,
+      role: 'assistant',
+      content:
+        decision === 'navigated'
+          ? isUrgentReport
+            ? `${reportLabel} 작성 화면을 바로 열었습니다. 이전 보고서 내용을 불러와 빠르게 작성하실 수 있습니다.`
+            : `「${card.projectName}」 프로젝트 화면으로 바로 이동했습니다. 우측 상단의 수정 버튼으로 프로젝트 정보를 관리하실 수 있습니다.`
+          : isUrgentReport
+            ? '알겠습니다. 제출이 지연 중이니 여유가 되시면 위 카드에서 바로 작성 화면을 열어 주세요.'
+            : '알겠습니다. 필요하실 때 위 카드에서 바로 이동하거나 프로젝트 관리 메뉴에서 확인해 주세요.',
+      timestamp: nowTimeLabel(),
+    };
+
+    setThreads((prev) =>
+      prev.map((t) => {
+        if (t.id !== threadId) return t;
+        return {
+          ...t,
+          messages: [
+            ...t.messages.map((m) =>
+              m.id === messageId && m.actionCard
+                ? {
+                    ...m,
+                    actionCard: { ...m.actionCard, resolved: decision },
+                  }
+                : m
+            ),
+            replyMsg,
+          ],
+        };
+      })
+    );
+
+    if (decision === 'navigated') {
+      if (isUrgentReport) {
+        onNavigateToReport?.(card.reportType ?? 'weekly');
+      } else {
+        onNavigateToProject?.(card.projectId);
+      }
+    }
+  };
+
   const handleNewConversation = () => {
     const emptyToday = threads.find(
       (t) => t.group === '오늘' && t.messages.length === 0
@@ -403,6 +577,32 @@ export const AIChatModal: React.FC<AIChatModalProps> = ({
     setInputValue('');
     const docIdForRequest = attachedDoc?.id ?? null;
     setAttachedDocId(null);
+
+    // Quick natural-language handling when the user answers a pending project-navigation prompt
+    const pendingCardMsg = [...activeThread.messages]
+      .reverse()
+      .find((m) => m.role === 'assistant' && m.actionCard && !m.actionCard.resolved);
+
+    if (pendingCardMsg?.actionCard) {
+      const normalized = trimmed.replace(/\s+/g, '');
+      const wantsNavigate = /^(응|네|예|어|좋아|이동|이동해|이동해줘|이동할게|이동할래|갈게|가자|열어줘|보여줘|확인할게|확인해줘|작성할게|작성할래|작성해|쓸게)/.test(
+        normalized
+      );
+      const wantsDismiss = /^(아니|아니요|괜찮아|나중에|패스|안갈래|취소)/.test(
+        normalized
+      );
+
+      if (wantsNavigate || wantsDismiss) {
+        handleResolveAlertCard(
+          targetThreadId,
+          pendingCardMsg.id,
+          wantsNavigate ? 'navigated' : 'dismissed',
+          pendingCardMsg.actionCard
+        );
+        return;
+      }
+    }
+
     setIsSending(true);
 
     try {
@@ -508,6 +708,153 @@ export const AIChatModal: React.FC<AIChatModalProps> = ({
               )}
 
               <p className="whitespace-pre-wrap break-words">{msg.content}</p>
+
+              {/* Interactive Alert Action Card (Project Admin Assignment / Urgent Overdue Report) */}
+              {!isUser && msg.actionCard && (() => {
+                const card = msg.actionCard;
+                const isUrgentReport = card.kind === 'report-overdue';
+                const reportLabel =
+                  card.reportType === 'monthly' ? '월간보고' : '주간보고';
+
+                return (
+                  <div
+                    className={`${
+                      compact ? 'mt-2.5 pt-2.5' : 'mt-3 pt-3'
+                    } border-t border-ds-ink/12 space-y-2.5`}
+                  >
+                    <div
+                      className={`rounded-lg bg-ds-surface-deep border px-3 py-2.5 space-y-1 ${
+                        isUrgentReport
+                          ? 'border-status-danger-border'
+                          : 'border-ds-ink/12'
+                      }`}
+                    >
+                      <div
+                        className={`flex items-center gap-1.5 text-[11px] font-semibold ${
+                          isUrgentReport
+                            ? 'text-status-danger-text'
+                            : 'ds-accent-text'
+                        }`}
+                      >
+                        {isUrgentReport ? (
+                          <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+                        ) : (
+                          <BellRing className="w-3.5 h-3.5 shrink-0" />
+                        )}
+                        <span>
+                          {isUrgentReport
+                            ? `긴급 알림 · ${reportLabel} 마감 경과`
+                            : '프로젝트 관리자 지정 알림'}
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-1.5 text-[12.5px] font-semibold text-ds-ink">
+                        {isUrgentReport ? (
+                          <Clock className="w-3.5 h-3.5 text-status-danger-text shrink-0" />
+                        ) : (
+                          <FolderKanban className="w-3.5 h-3.5 text-ds-ink/65 shrink-0" />
+                        )}
+                        <span className="truncate">{card.projectName}</span>
+                      </div>
+                      <div className="text-[11px] text-ds-ink/60 flex items-center flex-wrap gap-x-1.5 gap-y-0.5 tabular-nums">
+                        {isUrgentReport ? (
+                          <>
+                            <span>{card.partnerName}</span>
+                            <span aria-hidden="true">·</span>
+                            <span>마감 {card.deadlineLabel ?? '오늘 18:00'}</span>
+                            <span aria-hidden="true">·</span>
+                            <span className="font-semibold text-status-danger-text">
+                              {card.overdueLabel ?? '2시간 경과'}
+                            </span>
+                          </>
+                        ) : (
+                          <>
+                            <span>{card.partnerName}</span>
+                            <span aria-hidden="true">·</span>
+                            <span>지정자 {card.assignedBy}</span>
+                            {card.projectStatus && (
+                              <>
+                                <span aria-hidden="true">·</span>
+                                <span>{card.projectStatus}</span>
+                              </>
+                            )}
+                          </>
+                        )}
+                      </div>
+                    </div>
+
+                    {!card.resolved ? (
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            handleResolveAlertCard(
+                              activeThread.id,
+                              msg.id,
+                              'navigated',
+                              card
+                            )
+                          }
+                          className={`${
+                            isUrgentReport
+                              ? 'ds-btn-danger-solid'
+                              : 'ds-btn-accent'
+                          } flex-1 py-1.5 px-3 rounded-lg text-[11.5px] font-semibold flex items-center justify-center gap-1 transition-all cursor-pointer whitespace-nowrap`}
+                        >
+                          <span>
+                            {isUrgentReport
+                              ? `${reportLabel} 바로 작성하기`
+                              : '프로젝트로 이동하기'}
+                          </span>
+                          <ArrowUpRight className="w-3.5 h-3.5 shrink-0" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            handleResolveAlertCard(
+                              activeThread.id,
+                              msg.id,
+                              'dismissed',
+                              card
+                            )
+                          }
+                          className="ds-btn-ghost py-1.5 px-3 rounded-lg text-[11.5px] font-medium cursor-pointer whitespace-nowrap"
+                        >
+                          나중에
+                        </button>
+                      </div>
+                    ) : (
+                      <div className="flex items-center justify-between gap-2 text-[11px]">
+                        <span className="inline-flex items-center gap-1 text-ds-ink/60">
+                          <Check className="w-3 h-3 ds-accent-icon shrink-0" />
+                          <span>
+                            {card.resolved === 'navigated'
+                              ? isUrgentReport
+                                ? `${reportLabel} 작성 화면으로 이동함`
+                                : '프로젝트 화면으로 이동함'
+                              : '나중에 확인하기로 보류함'}
+                          </span>
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (isUrgentReport) {
+                              onNavigateToReport?.(card.reportType ?? 'weekly');
+                            } else {
+                              onNavigateToProject?.(card.projectId);
+                            }
+                          }}
+                          className="inline-flex items-center gap-0.5 font-semibold ds-accent-text hover:underline cursor-pointer whitespace-nowrap"
+                        >
+                          <span>
+                            {isUrgentReport ? '작성 화면 열기' : '프로젝트 열기'}
+                          </span>
+                          <ArrowUpRight className="w-3 h-3 shrink-0" />
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                );
+              })()}
 
               {/* Grounded Source Citations */}
               {!isUser && msg.citations && msg.citations.length > 0 && (
@@ -858,7 +1205,7 @@ export const AIChatModal: React.FC<AIChatModalProps> = ({
               : { type: 'spring', stiffness: 320, damping: 28 }
           }
           onPointerDown={(e) => e.stopPropagation()}
-          className={`fixed top-0 left-0 z-[84] mr-glass-card rounded-2xl text-ds-ink flex flex-col overflow-hidden pointer-events-auto shadow-[0_22px_60px_rgba(0,0,0,0.48)] ${
+          className={`fixed top-0 left-0 z-[400] mr-glass-card rounded-2xl text-ds-ink flex flex-col overflow-hidden pointer-events-auto shadow-[0_22px_60px_rgba(0,0,0,0.48)] ${
             isDraggingAnchor ? 'select-none' : ''
           }`}
           style={{
@@ -1039,7 +1386,7 @@ export const AIChatModal: React.FC<AIChatModalProps> = ({
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
           transition={{ duration: 0.2 }}
-          className="fixed inset-0 z-[84] flex items-center justify-center px-3 sm:px-6 pt-7 md:pt-20 pb-20 md:pb-24 pointer-events-none"
+          className="fixed inset-0 z-[400] flex items-center justify-center px-3 sm:px-6 pt-7 md:pt-20 pb-20 md:pb-24 pointer-events-none"
           onPointerDown={(e) => e.stopPropagation()}
         >
           {/* Dimmed backdrop in full popup mode — clicking scrim collapses or closes */}

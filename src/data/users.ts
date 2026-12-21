@@ -169,6 +169,7 @@ export interface UserItem {
   email: string;
   phone: string;
   permissionLevel: number;
+  isProjectAdmin?: boolean;
   projectCount: number;
   joinedDate: string;
   avatarUrl: string;
@@ -492,6 +493,7 @@ function generateUsers(): UserItem[] {
         email: `user${seq}@aion-corp.co.kr`,
         phone: `010-${mid}-${last}`,
         permissionLevel: cfg.permissionLevel,
+        isProjectAdmin: status === '사용 중' && (j === 0 || seq % 23 === 0),
         projectCount: Math.max(1, Math.floor((8 - cfg.tierIndex) * 2.2 + rng() * 9)),
         joinedDate: `${joinYear}-${joinMonth}-${joinDay}`,
         avatarUrl: USER_AVATAR_URLS[avatarIdx],

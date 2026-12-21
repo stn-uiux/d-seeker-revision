@@ -5,7 +5,10 @@
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
+  AlertTriangle,
+  ArrowUpRight,
   Bell,
+  BellRing,
   Check,
   ChevronDown,
   ChevronLeft,
@@ -13,12 +16,14 @@ import {
   Clock,
   Image as ImageIcon,
   Link2,
+  Moon,
   Palette,
   Pause,
   Play,
   RotateCcw,
   Search,
   Settings,
+  Sun,
   Upload,
   X,
 } from 'lucide-react';
@@ -38,22 +43,28 @@ import {
   PERMISSION_LEVELS,
   ROOM_COLOR_THEMES,
   SAMPLE_ARCHIVE_DOCS,
-  SOUNDSCAPES,
   ScreenAnchorId,
   SearchFilterState,
 } from './types/bedroom';
-import { ambientAudio } from './utils/ambientAudio';
 import { AnimatePresence, motion } from 'motion/react';
 import { CARD_RIBBON_WIDTH } from './components/SpatialCardRibbon';
 import { TriWallRoomStage } from './components/TriWallRoomStage';
 import { PermissionOrb } from './components/PermissionOrb';
-import { AIChatModal, AIChatViewMode } from './components/AIChatModal';
+import {
+  AgentAlertPayload,
+  AIChatModal,
+  AIChatViewMode,
+} from './components/AIChatModal';
 import { DocumentDetailModal } from './components/DocumentDetailModal';
 import { FolderBrowserModal } from './components/FolderBrowserModal';
 import { PartnerGalleryModal } from './components/PartnerGalleryModal';
 import { ProjectShuffleModal } from './components/ProjectShuffleModal';
 import { UserHierarchyModal } from './components/UserHierarchyModal';
 import { BoardExplorerModal } from './components/BoardExplorerModal';
+import {
+  QuickUploadRegisterModal,
+  QuickUploadRegisterPayload,
+} from './components/QuickUploadRegisterModal';
 import { DocAutoGenModal, DocGenTab } from './components/DocAutoGenModal';
 import { RegisterProposalDocInput } from './components/ProposalGeneratorTab';
 import { ReportWriterModal } from './components/ReportWriterModal';
@@ -73,8 +84,13 @@ import {
   NotificationsPopover,
   WorkspaceGuideModal,
 } from './components/TopBarPopovers';
-import { INITIAL_PARTNERS, PartnerItem } from './data/partners';
-import { INITIAL_PROJECTS, ProjectItem } from './data/projects';
+import { INITIAL_PARTNERS, PartnerItem, PartnerProject } from './data/partners';
+import {
+  CURRENT_USER_PROJECT_ADMIN,
+  INITIAL_PROJECTS,
+  PROJECT_ADMIN_CANDIDATES,
+  ProjectItem,
+} from './data/projects';
 import {
   INITIAL_USERS,
   USER_AVATAR_URLS,
@@ -106,16 +122,14 @@ const SCREEN_ANCHORS: Array<{
   label: string;
   centerX: number;
 }> = [
-  { id: 'schedule', label: 'Schedule', centerX: 122 },
-  { id: 'climate', label: 'Night & Light', centerX: 407 },
-  { id: 'search', label: 'Search', centerX: 800 },
-  { id: 'docs', label: 'Docs', centerX: 1200 },
-  { id: 'board', label: 'Board', centerX: 1600 },
-  { id: 'partners', label: 'Partners', centerX: 2005 },
-  { id: 'projects', label: 'Projects', centerX: 2335 },
-  { id: 'users', label: 'Users', centerX: 2665 },
-  { id: 'docgen', label: 'Doc Gen', centerX: 3010 },
-  { id: 'reports', label: 'Reports', centerX: 3430 },
+  { id: 'search', label: 'Search', centerX: 230 },
+  { id: 'docs', label: 'Docs', centerX: 630 },
+  { id: 'board', label: 'Board', centerX: 1030 },
+  { id: 'partners', label: 'Partners', centerX: 1435 },
+  { id: 'projects', label: 'Projects', centerX: 1765 },
+  { id: 'users', label: 'Users', centerX: 2095 },
+  { id: 'docgen', label: 'Doc Gen', centerX: 2440 },
+  { id: 'reports', label: 'Reports', centerX: 2860 },
 ];
 
 function clamp(v: number, min: number, max: number): number {
@@ -294,6 +308,17 @@ export default function App() {
   const [reducedMotion, setReducedMotion] = useState<boolean>(false);
   const [isChatOpen, setIsChatOpen] = useState<boolean>(false);
   const [chatMode, setChatMode] = useState<AIChatViewMode>('mini');
+  const [pendingOrbAlerts, setPendingOrbAlerts] = useState<AgentAlertPayload[]>(
+    []
+  );
+  const [visibleToastAlert, setVisibleToastAlert] =
+    useState<AgentAlertPayload | null>(null);
+  const [deliveredChatAlert, setDeliveredChatAlert] =
+    useState<AgentAlertPayload | null>(null);
+  const toastAutoHideTimerRef = useRef<number | null>(null);
+  const initialDemoAlertFiredRef = useRef<boolean>(false);
+  const simulatedAlertIndexRef = useRef<number>(0);
+  const isChatOpenLiveRef = useRef<boolean>(false);
   const [orbPos, setOrbPos] = useState<{ x: number; y: number } | null>(null);
   const [isDraggingOrb, setIsDraggingOrb] = useState<boolean>(false);
   const orbSuppressClickRef = useRef<boolean>(false);
@@ -322,12 +347,49 @@ export default function App() {
   const [boardState, setBoardState] =
     useState<BoardWidgetState>(INITIAL_BOARD_STATE);
   const [isBoardExplorerOpen, setIsBoardExplorerOpen] = useState<boolean>(false);
+  const [quickUploadFiles, setQuickUploadFiles] = useState<File[] | null>(null);
+  const isQuickUploadModalOpen = quickUploadFiles !== null;
   const [partners, setPartners] = useState<PartnerItem[]>(INITIAL_PARTNERS);
+  const [favoritePartnerIds, setFavoritePartnerIds] = useState<string[]>(() => {
+    try {
+      const saved = localStorage.getItem('dseeker_favorite_partners_v1');
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed)) return parsed;
+      }
+    } catch {
+      // ignore storage errors
+    }
+    return INITIAL_PARTNERS.slice(0, 3).map((p) => p.id);
+  });
   const [isPartnerGalleryOpen, setIsPartnerGalleryOpen] =
     useState<boolean>(false);
+  const [focusedPartnerId, setFocusedPartnerId] = useState<string | null>(null);
   const [projects, setProjects] = useState<ProjectItem[]>(INITIAL_PROJECTS);
+  const [favoriteProjectIds, setFavoriteProjectIds] = useState<string[]>(() => {
+    try {
+      const saved = localStorage.getItem('dseeker_favorite_projects_v1');
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed)) return parsed;
+      }
+    } catch {
+      // ignore storage errors
+    }
+    return INITIAL_PROJECTS.slice(0, 3).map((p) => p.id);
+  });
   const [isProjectShuffleOpen, setIsProjectShuffleOpen] =
     useState<boolean>(false);
+  const [focusedProjectId, setFocusedProjectId] = useState<string | null>(null);
+  const [isProjectAdmin, setIsProjectAdmin] = useState<boolean>(() => {
+    try {
+      const saved = localStorage.getItem('dseeker_project_admin_v1');
+      if (saved !== null) return saved === 'true';
+    } catch {
+      // ignore storage errors
+    }
+    return true;
+  });
   const [users, setUsers] = useState<UserItem[]>(INITIAL_USERS);
   const [isUserHierarchyOpen, setIsUserHierarchyOpen] =
     useState<boolean>(false);
@@ -361,7 +423,7 @@ export default function App() {
   const tiltUpdaterRef = useRef<((nx: number) => void) | null>(null);
   const wakeScrollLoopRef = useRef<() => void>(() => {});
 
-  const INITIAL_SCROLL_X = -180;
+  const INITIAL_SCROLL_X = 12;
   const [scrollX, setScrollX] = useState<number>(INITIAL_SCROLL_X);
 
   const scrollXRef = useRef<number>(INITIAL_SCROLL_X);
@@ -400,6 +462,7 @@ export default function App() {
 
   useEffect(() => {
     isChatOpenRef.current = isChatOpen && chatMode === 'popup';
+    isChatOpenLiveRef.current = isChatOpen;
   }, [isChatOpen, chatMode]);
 
   useEffect(() => {
@@ -407,12 +470,16 @@ export default function App() {
       if (searchExpandTimerRef.current !== null) {
         window.clearTimeout(searchExpandTimerRef.current);
       }
+      if (toastAutoHideTimerRef.current !== null) {
+        window.clearTimeout(toastAutoHideTimerRef.current);
+      }
     };
   }, []);
 
   useEffect(() => {
     isDocOpenRef.current = Boolean(
       !isLoggedIn ||
+        openPopover !== null ||
         selectedDocument ||
         activeFolder ||
         isPartnerGalleryOpen ||
@@ -422,11 +489,13 @@ export default function App() {
         isReportWriterOpen ||
         isIntegratedSearchOpen ||
         isBoardExplorerOpen ||
+        isQuickUploadModalOpen ||
         isDocHistoryOpen ||
         isGuideOpen
     );
   }, [
     isLoggedIn,
+    openPopover,
     selectedDocument,
     activeFolder,
     isPartnerGalleryOpen,
@@ -436,6 +505,7 @@ export default function App() {
     isReportWriterOpen,
     isIntegratedSearchOpen,
     isBoardExplorerOpen,
+    isQuickUploadModalOpen,
     isDocHistoryOpen,
     isGuideOpen,
   ]);
@@ -457,6 +527,9 @@ export default function App() {
     setIsMobileTopBarOpen(false);
     setIsChatOpen(false);
     setChatMode('mini');
+    setVisibleToastAlert(null);
+    setPendingOrbAlerts([]);
+    setDeliveredChatAlert(null);
     setSelectedDocument(null);
     setActiveFolder(null);
     setIsPartnerGalleryOpen(false);
@@ -473,8 +546,8 @@ export default function App() {
 
   const getBounds = useCallback((fw: number) => {
     if (viewportRef.current.w < 768) {
-      const maxScroll = Math.round(fw / 2 - 122);
-      const minScroll = Math.round(fw / 2 - 3010);
+      const maxScroll = Math.round(fw / 2 - 230);
+      const minScroll = Math.round(fw / 2 - 2860);
       return { minScroll, maxScroll };
     }
     const maxScroll = 240;
@@ -656,7 +729,7 @@ export default function App() {
     const onWheel = (e: WheelEvent) => {
       if (isChatOpenRef.current || isDocOpenRef.current) return;
       const target = e.target as HTMLElement | null;
-      if (target?.closest('[data-chat-mini]')) {
+      if (target?.closest('[data-chat-mini], [data-ui-chrome]')) {
         return;
       }
       if (
@@ -813,18 +886,43 @@ export default function App() {
     setState((prev) => ({ ...prev, ...patch }));
   }, []);
 
-  const handleAddSchedule = useCallback(
-    (time: string, title: string, location: string) => {
-      setState((prev) => ({
-        ...prev,
-        schedules: [
-          ...prev.schedules,
-          { id: `sch-${Date.now()}`, time, title, location },
-        ],
-      }));
-    },
-    []
-  );
+  useEffect(() => {
+    try {
+      localStorage.setItem(
+        'dseeker_favorite_partners_v1',
+        JSON.stringify(favoritePartnerIds)
+      );
+    } catch {
+      // ignore storage errors
+    }
+  }, [favoritePartnerIds]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(
+        'dseeker_favorite_projects_v1',
+        JSON.stringify(favoriteProjectIds)
+      );
+    } catch {
+      // ignore storage errors
+    }
+  }, [favoriteProjectIds]);
+
+  const toggleFavoritePartner = useCallback((partnerId: string) => {
+    setFavoritePartnerIds((prev) =>
+      prev.includes(partnerId)
+        ? prev.filter((id) => id !== partnerId)
+        : [partnerId, ...prev]
+    );
+  }, []);
+
+  const toggleFavoriteProject = useCallback((projectId: string) => {
+    setFavoriteProjectIds((prev) =>
+      prev.includes(projectId)
+        ? prev.filter((id) => id !== projectId)
+        : [projectId, ...prev]
+    );
+  }, []);
 
   const handleCreateFolder = useCallback(
     (parentId: string, name: string, colorIndex: number): CustomFolderNode => {
@@ -928,6 +1026,92 @@ export default function App() {
       }, 3600);
     },
     [state.permissionLevel]
+  );
+
+  const handleQuickUploadDrop = useCallback((files: FileList) => {
+    const arr = Array.from(files);
+    if (arr.length === 0) return;
+    setOpenPopover(null);
+    setAutoFlow(false);
+    autoFlowRef.current = false;
+    setQuickUploadFiles(arr);
+  }, []);
+
+  const handleConfirmQuickUploadRegister = useCallback(
+    (payload: QuickUploadRegisterPayload) => {
+      if (payload.items.length === 0) return;
+      const today = new Date();
+      const dateStr = `${today.getFullYear()}-${String(
+        today.getMonth() + 1
+      ).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
+      const ccSummary =
+        [...payload.ccTeams, ...payload.ccUsers].join(', ') || '참조 없음';
+      const classLabel =
+        payload.classificationMode === 'auto' ? 'AI 자동 분류' : '수동 분류';
+
+      const created: ArchiveDocument[] = payload.items.map((item, idx) => ({
+        id: `doc-up-${Date.now()}-${idx}`,
+        title: item.displayTitle,
+        author: '안현정',
+        content: `[${payload.accessScopeLabel} · ${classLabel}] ${item.docTypes.join(', ')} (${item.sizeLabel})`,
+        docType: item.docType,
+        docTypes: item.docTypes,
+        date: dateStr,
+        minPermission: payload.minPermission,
+        fileFormat: item.format,
+        fileSize: item.sizeLabel,
+        fileName: item.fileName,
+        summary: `빠른 업로드를 통해 등록된 ${item.format} 문서「${item.displayTitle}」입니다. 접근 범위는 ${payload.accessScopeLabel}(${payload.accessScopeDetail}), 분류 방식은 ${classLabel}로 지정되었습니다.`,
+        project: item.project,
+        department: 'AX 연구소',
+        division: 'AX 연구소',
+        docCode: `DOC-USR-${today.getFullYear()}-${String(
+          Math.floor(100 + Math.random() * 899)
+        )}`,
+        isUserUpload: true,
+        previewSections: [
+          {
+            heading: '1. 등록 문서 기본 정보',
+            body: `파일명 ${item.fileName} (${item.sizeLabel})이 ${payload.accessScopeLabel}(${payload.accessScopeDetail}) 범위로 등록되었습니다.`,
+            table: {
+              headers: ['항목', '설정 내용'],
+              rows: [
+                ['문서 제목', item.displayTitle],
+                ['원본 파일명', item.fileName],
+                ['문서 유형', item.docTypes.join(', ')],
+                ['연결 프로젝트', item.project],
+                ['접근 범위', `${payload.accessScopeLabel} (${payload.accessScopeDetail})`],
+                ['참조 대상', ccSummary],
+                ['분류 방식', classLabel],
+                ['작성자 / 귀속 본부', '안현정 (AX 연구소)'],
+                ['등록 일자', dateStr],
+              ],
+            },
+          },
+        ],
+      }));
+
+      setDocuments((prev) => [...created, ...prev]);
+      const newNotifications: NotificationItem[] = created.map((doc) => ({
+        id: `noti-${doc.id}`,
+        type: 'upload',
+        title: '새 문서 등록',
+        fileName: doc.fileName,
+        actor: '안현정',
+        date: dateStr,
+        unread: true,
+      }));
+      setNotifications((prev) => [...newNotifications, ...prev]);
+      const label =
+        created.length === 1
+          ? `${created[0].title} 등록됨`
+          : `${created.length}개 문서 등록됨`;
+      setRecentUploadName(label);
+      window.setTimeout(() => {
+        setRecentUploadName((curr) => (curr === label ? null : curr));
+      }, 3600);
+    },
+    []
   );
 
   const handleRegisterProposalDoc = useCallback(
@@ -1105,43 +1289,8 @@ export default function App() {
     }));
   }, []);
 
-  useEffect(() => {
-    if (state.isPlaying && !state.isMuted && state.volume > 0) {
-      ambientAudio.start(state.trackId, state.volume);
-    } else {
-      ambientAudio.stop();
-    }
-  }, [state.isPlaying, state.isMuted, state.trackId]);
-
-  useEffect(() => {
-    if (!state.isMuted) {
-      ambientAudio.setVolume(state.volume);
-    }
-  }, [state.volume, state.isMuted]);
-
-  useEffect(() => {
-    return () => ambientAudio.stop();
-  }, []);
-
-  useEffect(() => {
-    if (!state.isPlaying) return;
-    const track =
-      SOUNDSCAPES.find((t) => t.id === state.trackId) ?? SOUNDSCAPES[0];
-    const interval = window.setInterval(() => {
-      setState((prev) => {
-        if (!prev.isPlaying) return prev;
-        const nextSec = prev.elapsedSec + 1;
-        return {
-          ...prev,
-          elapsedSec: nextSec >= track.durationSec ? 0 : nextSec,
-        };
-      });
-    }, 1000);
-    return () => window.clearInterval(interval);
-  }, [state.isPlaying, state.trackId]);
-
   const frontCenterInRibbon = frontWidth / 2 - scrollX;
-  let activeAnchorId: ScreenAnchorId = 'climate';
+  let activeAnchorId: ScreenAnchorId = 'search';
   let minDist = Infinity;
   for (const anchor of SCREEN_ANCHORS) {
     const d = Math.abs(anchor.centerX - frontCenterInRibbon);
@@ -1203,6 +1352,229 @@ export default function App() {
     setIsIntegratedSearchOpen(true);
   }, []);
 
+  const handleOpenLinkedProject = useCallback(
+    (partner: PartnerItem, linkedProj: PartnerProject) => {
+      const linkedId = `prj-linked-${linkedProj.id}`;
+      const normalizedTarget = linkedProj.name.trim().toLowerCase();
+
+      const existing =
+        projects.find((p) => p.id === linkedId) ??
+        projects.find((p) => p.name.trim().toLowerCase() === normalizedTarget) ??
+        projects.find(
+          (p) =>
+            p.partnerName === partner.companyName &&
+            p.name.toLowerCase().includes(normalizedTarget)
+        ) ??
+        projects.find((p) => p.name.toLowerCase().includes(normalizedTarget));
+
+      let targetId = existing?.id;
+
+      if (!targetId) {
+        const mappedStatus =
+          linkedProj.status === '완료'
+            ? '완료'
+            : linkedProj.status === '검토 중'
+              ? '대기/보류'
+              : '진행';
+        const mappedProgress =
+          linkedProj.status === '완료'
+            ? 100
+            : linkedProj.status === '검토 중'
+              ? 25
+              : 72;
+        const inferredCategory =
+          /공사|포설|인프라/.test(linkedProj.name)
+            ? '공사매출'
+            : /솔루션|공급|납품|제품/.test(linkedProj.name)
+              ? '제품매출'
+              : '용역서비스매출';
+        const codeSuffix = linkedProj.id
+          .replace(/[^a-zA-Z0-9]/g, '')
+          .toUpperCase()
+          .slice(-4)
+          .padStart(4, '0');
+
+        const createdProject: ProjectItem = {
+          id: linkedId,
+          name: linkedProj.name,
+          code: `PRJ-2026-${codeSuffix}`,
+          category: inferredCategory,
+          department: 'ICT사업본부',
+          partnerName: partner.companyName,
+          manager: '김도현 팀장',
+          projectAdmins: PROJECT_ADMIN_CANDIDATES.slice(0, 3),
+          status: mappedStatus,
+          isRepresentative: true,
+          monitoringIncluded: true,
+          isPublic: true,
+          contractDate: '2026-03-10',
+          contractStartDate: '2026-04-01',
+          contractEndDate: '2026-12-31',
+          maintenanceEndDate: '2027-12-31',
+          registrar: '이서연 과장',
+          registeredDate: '2026-03-12',
+          memo: `${partner.companyName} (${partner.category}) 연결 프로젝트 · 현재 상태: ${linkedProj.status}`,
+          progress: mappedProgress,
+        };
+
+        targetId = createdProject.id;
+        setProjects((prev) =>
+          prev.some((p) => p.id === createdProject.id)
+            ? prev
+            : [createdProject, ...prev]
+        );
+      }
+
+      setOpenPopover(null);
+      setActiveFolder(null);
+      setSelectedDocument(null);
+      setIsPartnerGalleryOpen(false);
+      setIsUserHierarchyOpen(false);
+      setIsDocAutoGenOpen(false);
+      setIsReportWriterOpen(false);
+      setAutoFlow(false);
+      autoFlowRef.current = false;
+      setFocusedProjectId(targetId);
+      setIsProjectShuffleOpen(true);
+    },
+    [projects]
+  );
+
+  const handleOpenPartnerFromProject = useCallback(
+    (partnerName: string, sourceProject: ProjectItem) => {
+      const cleanName = (s: string) =>
+        s
+          .replace(/\(주\)|주식회사|\s+/g, '')
+          .trim()
+          .toLowerCase();
+
+      const targetClean = cleanName(partnerName);
+      const aliasMap: Record<string, string> = {
+        kt: 'kt',
+        sk텔레콤: 'sk',
+        sk브로드밴드: 'sk',
+        sk: 'sk',
+        현대자동차: 'hyundai',
+        현대오토에버: 'hyundai',
+        한국토지주택공사: 'lh',
+        네이버: 'naver',
+        네이버클라우드: 'naver',
+        삼성전자: 'samsung',
+        삼성에스디에스: 'samsung',
+        삼성sds: 'samsung',
+        lg전자: 'lg',
+        lg유플러스: 'lg',
+        lgcns: 'lg',
+        카카오: 'kakao',
+        카카오엔터프라이즈: 'kakao',
+        포스코dx: 'posco',
+        한화시스템: 'hanwha',
+      };
+      const matchedLogoKey = aliasMap[targetClean];
+
+      const existing =
+        partners.find((p) => cleanName(p.companyName) === targetClean) ??
+        partners.find((p) => cleanName(p.shortName) === targetClean) ??
+        (matchedLogoKey
+          ? partners.find((p) => p.logoKey === matchedLogoKey)
+          : undefined) ??
+        partners.find(
+          (p) =>
+            targetClean.length >= 2 &&
+            (cleanName(p.companyName).includes(targetClean) ||
+              targetClean.includes(cleanName(p.companyName)))
+        );
+
+      let targetId = existing?.id;
+
+      if (!targetId) {
+        const deterministicId = `partner-from-prj-${targetClean || 'custom'}`;
+        const existingCreated = partners.find((p) => p.id === deterministicId);
+        if (existingCreated) {
+          targetId = existingCreated.id;
+        } else {
+          const relatedProjects = projects
+            .filter((p) => cleanName(p.partnerName) === targetClean)
+            .slice(0, 6)
+            .map((p) => ({
+              id: `pj-ref-${p.id}`,
+              name: p.name,
+              status: (p.status === '완료'
+                ? '완료'
+                : p.status === '대기/보류'
+                  ? '검토 중'
+                  : '진행 중') as PartnerProject['status'],
+            }));
+
+          const shortName =
+            partnerName
+              .replace(/^주식회사\s*|\(주\)\s*|\s*주식회사$/g, '')
+              .trim()
+              .slice(0, 8) || partnerName.slice(0, 6);
+
+          const isPublicOrg = /공사|대학|연구원|공단|청|부|시청|병원/.test(
+            partnerName
+          );
+          const createdPartner: PartnerItem = {
+            id: deterministicId,
+            shortName,
+            companyName: partnerName,
+            industry: isPublicOrg
+              ? '공공 · 인프라 기관'
+              : '엔터프라이즈 ICT · 솔루션',
+            category: isPublicOrg ? '공공기관' : '고객사',
+            bizNumber: `214-86-${String(
+              10000 + ((targetClean.length * 7919) % 89999)
+            )}`,
+            ceo: sourceProject.manager.split(' ')[0] || '김도현',
+            note: `${sourceProject.department} 연계 프로젝트 거래처`,
+            linkedProjects:
+              relatedProjects.length > 0
+                ? relatedProjects
+                : [
+                    {
+                      id: `pj-ref-${sourceProject.id}`,
+                      name: sourceProject.name,
+                      status:
+                        sourceProject.status === '완료'
+                          ? '완료'
+                          : sourceProject.status === '대기/보류'
+                            ? '검토 중'
+                            : '진행 중',
+                    },
+                  ],
+            isUsed: true,
+            isManaged: true,
+            logoKey: `gen-${partners.length % 6}`,
+            brandColor: '#1d4ed8',
+            secondaryColor: '#38bdf8',
+          };
+
+          targetId = createdPartner.id;
+          setPartners((prev) =>
+            prev.some((p) => p.id === createdPartner.id)
+              ? prev
+              : [createdPartner, ...prev]
+          );
+        }
+      }
+
+      setOpenPopover(null);
+      setActiveFolder(null);
+      setSelectedDocument(null);
+      setIsProjectShuffleOpen(false);
+      setFocusedProjectId(null);
+      setIsUserHierarchyOpen(false);
+      setIsDocAutoGenOpen(false);
+      setIsReportWriterOpen(false);
+      setAutoFlow(false);
+      autoFlowRef.current = false;
+      setFocusedPartnerId(targetId);
+      setIsPartnerGalleryOpen(true);
+    },
+    [partners, projects]
+  );
+
   const handleTopSearchSubmit = useCallback(
     (e?: React.FormEvent) => {
       e?.preventDefault();
@@ -1260,7 +1632,8 @@ export default function App() {
       isDocAutoGenOpen ||
       isReportWriterOpen ||
       isIntegratedSearchOpen ||
-      isBoardExplorerOpen
+      isBoardExplorerOpen ||
+      isQuickUploadModalOpen
   );
   const hasActiveModal = Boolean(
     hasOtherModalOpen || (isChatOpen && chatMode === 'popup')
@@ -1280,6 +1653,293 @@ export default function App() {
     setIsMobileSearchOpen(false);
     setOpenPopover(null);
   }, []);
+
+  const triggerProjectAdminOrbAlert = useCallback(
+    (project: ProjectItem, assignedBy: string, assignedByRole?: string) => {
+      const now = new Date();
+      const dateStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(
+        2,
+        '0'
+      )}-${String(now.getDate()).padStart(2, '0')}`;
+      const timeLabel = `${String(now.getHours()).padStart(2, '0')}:${String(
+        now.getMinutes()
+      ).padStart(2, '0')}`;
+      const alertId = `orb-alert-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
+
+      const payload: AgentAlertPayload = {
+        id: alertId,
+        kind: 'project-admin-assigned',
+        projectId: project.id,
+        projectName: project.name,
+        partnerName: project.partnerName,
+        assignedBy,
+        assignedByRole,
+        projectStatus: project.status,
+        createdAtLabel: timeLabel,
+      };
+
+      const actorDisplay = assignedByRole
+        ? `${assignedBy} ${assignedByRole}`
+        : assignedBy;
+
+      setNotifications((prev) => [
+        {
+          id: `noti-${alertId}`,
+          type: 'project-admin',
+          title: '프로젝트 관리자 지정',
+          fileName: project.name,
+          actor: actorDisplay,
+          date: dateStr,
+          extra: project.partnerName,
+          unread: true,
+          projectId: project.id,
+        },
+        ...prev,
+      ]);
+
+      if (isChatOpenLiveRef.current) {
+        setDeliveredChatAlert(payload);
+        return;
+      }
+
+      setPendingOrbAlerts((prev) => [payload, ...prev]);
+      setVisibleToastAlert(payload);
+
+      if (toastAutoHideTimerRef.current !== null) {
+        window.clearTimeout(toastAutoHideTimerRef.current);
+      }
+      toastAutoHideTimerRef.current = window.setTimeout(() => {
+        setVisibleToastAlert((curr) => (curr?.id === alertId ? null : curr));
+        toastAutoHideTimerRef.current = null;
+      }, 9500);
+    },
+    []
+  );
+
+  const handleOpenOrbAlertInChat = useCallback(
+    (targetAlert?: AgentAlertPayload) => {
+      const chosen = targetAlert ?? pendingOrbAlerts[0];
+      if (!chosen) return;
+
+      if (toastAutoHideTimerRef.current !== null) {
+        window.clearTimeout(toastAutoHideTimerRef.current);
+        toastAutoHideTimerRef.current = null;
+      }
+      setVisibleToastAlert(null);
+      setPendingOrbAlerts([]);
+      setNotifications((prev) =>
+        prev.map((n) =>
+          n.projectId === chosen.projectId ? { ...n, unread: false } : n
+        )
+      );
+      setOpenPopover(null);
+      setDeliveredChatAlert(chosen);
+      setChatMode('mini');
+      setIsChatOpen(true);
+    },
+    [pendingOrbAlerts]
+  );
+
+  const handleNavigateToProjectFromChat = useCallback((projectId: string) => {
+    setOpenPopover(null);
+    setActiveFolder(null);
+    setSelectedDocument(null);
+    setIsPartnerGalleryOpen(false);
+    setIsUserHierarchyOpen(false);
+    setIsDocAutoGenOpen(false);
+    setIsReportWriterOpen(false);
+    setIsIntegratedSearchOpen(false);
+    setIsBoardExplorerOpen(false);
+    setQuickUploadFiles(null);
+    setIsDocHistoryOpen(false);
+    setIsGuideOpen(false);
+    setAutoFlow(false);
+    autoFlowRef.current = false;
+    setIsChatOpen(false);
+    setChatMode('mini');
+    setFocusedProjectId(projectId);
+    setIsProjectShuffleOpen(true);
+  }, []);
+
+  const handleNavigateToReportFromChat = useCallback(
+    (reportType: 'weekly' | 'monthly') => {
+      setOpenPopover(null);
+      setActiveFolder(null);
+      setSelectedDocument(null);
+      setIsPartnerGalleryOpen(false);
+      setIsProjectShuffleOpen(false);
+      setIsUserHierarchyOpen(false);
+      setIsDocAutoGenOpen(false);
+      setIsIntegratedSearchOpen(false);
+      setIsBoardExplorerOpen(false);
+      setQuickUploadFiles(null);
+      setIsDocHistoryOpen(false);
+      setIsGuideOpen(false);
+      setAutoFlow(false);
+      autoFlowRef.current = false;
+      setIsChatOpen(false);
+      setChatMode('mini');
+      setReportLaunchMode({ view: 'create', reportType });
+      setIsReportWriterOpen(true);
+    },
+    []
+  );
+
+  const handleSimulateUrgentReportAlert = useCallback(() => {
+    const now = new Date();
+    const dateStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(
+      2,
+      '0'
+    )}-${String(now.getDate()).padStart(2, '0')}`;
+    const timeLabel = `${String(now.getHours()).padStart(2, '0')}:${String(
+      now.getMinutes()
+    ).padStart(2, '0')}`;
+    const alertId = `orb-urgent-${Date.now()}`;
+
+    const payload: AgentAlertPayload = {
+      id: alertId,
+      kind: 'report-overdue',
+      urgency: 'urgent',
+      projectId: 'report-weekly-overdue',
+      projectName: '12월 2주차 AX 연구소 주간업무보고',
+      partnerName: 'AX 연구소 · 정기 보고',
+      assignedBy: '보고서 마감 알림',
+      deadlineLabel: '오늘 18:00',
+      overdueLabel: '2시간 경과',
+      reportType: 'weekly',
+      createdAtLabel: timeLabel,
+    };
+
+    setNotifications((prev) => [
+      {
+        id: `noti-${alertId}`,
+        type: 'urgent-report',
+        title: '긴급 · 주간보고 마감 경과',
+        fileName: payload.projectName,
+        actor: '마감 18:00',
+        date: dateStr,
+        extra: '2시간 경과',
+        unread: true,
+        projectId: payload.projectId,
+      },
+      ...prev,
+    ]);
+    setOpenPopover(null);
+
+    if (isChatOpenLiveRef.current) {
+      setDeliveredChatAlert(payload);
+      return;
+    }
+
+    setPendingOrbAlerts((prev) => [payload, ...prev]);
+    setVisibleToastAlert(payload);
+
+    if (toastAutoHideTimerRef.current !== null) {
+      window.clearTimeout(toastAutoHideTimerRef.current);
+    }
+    toastAutoHideTimerRef.current = window.setTimeout(() => {
+      setVisibleToastAlert((curr) => (curr?.id === alertId ? null : curr));
+      toastAutoHideTimerRef.current = null;
+    }, 10500);
+  }, []);
+
+  const handleSimulateProjectAdminAlert = useCallback(() => {
+    const samples = [
+      {
+        name: '2026 차세대 AI 통합관제 플랫폼 고도화',
+        partnerName: '(주)네오브릿지시스템즈',
+        category: '용역서비스매출' as const,
+        department: 'AX 연구소' as const,
+        assigner: PROJECT_ADMIN_CANDIDATES[1], // 김도현 팀장
+      },
+      {
+        name: '스마트 팩토리 예지보전 디지털 트윈 구축',
+        partnerName: '한빛테크놀로지(주)',
+        category: '제품매출' as const,
+        department: 'DX 연구소' as const,
+        assigner: PROJECT_ADMIN_CANDIDATES[2], // 이서연 책임
+      },
+      {
+        name: '공공 클라우드 보안관제 자동화 사업',
+        partnerName: '(주)에스지엔지니어링',
+        category: '추진사업' as const,
+        department: 'ICT사업본부' as const,
+        assigner: PROJECT_ADMIN_CANDIDATES[6], // 최지훈 팀장
+      },
+    ];
+
+    const idx = simulatedAlertIndexRef.current % samples.length;
+    simulatedAlertIndexRef.current += 1;
+    const sample = samples[idx];
+    const now = new Date();
+    const dateStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(
+      2,
+      '0'
+    )}-${String(now.getDate()).padStart(2, '0')}`;
+
+    const endDate = `${now.getFullYear() + 1}-${String(
+      now.getMonth() + 1
+    ).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+
+    const createdProject: ProjectItem = {
+      id: `prj-assigned-${Date.now()}`,
+      name: sample.name,
+      code: `PRJ-${now.getFullYear()}-${String(
+        Math.floor(400 + Math.random() * 599)
+      )}`,
+      category: sample.category,
+      partnerName: sample.partnerName,
+      department: sample.department,
+      manager: `${sample.assigner.name} ${sample.assigner.rank}`,
+      status: '진행',
+      isRepresentative: true,
+      monitoringIncluded: true,
+      isPublic: true,
+      contractDate: dateStr,
+      contractStartDate: dateStr,
+      contractEndDate: endDate,
+      maintenanceEndDate: endDate,
+      registrar: sample.assigner.name,
+      registeredDate: dateStr,
+      memo: `${sample.assigner.name} ${sample.assigner.rank}님이 신규 등록하며 안현정님을 프로젝트 관리자로 지정한 프로젝트입니다.`,
+      progress: 18,
+      projectAdmins: [
+        sample.assigner,
+        CURRENT_USER_PROJECT_ADMIN,
+        PROJECT_ADMIN_CANDIDATES[(idx + 3) % PROJECT_ADMIN_CANDIDATES.length],
+      ],
+    };
+
+    setProjects((prev) => [createdProject, ...prev]);
+    setOpenPopover(null);
+    triggerProjectAdminOrbAlert(
+      createdProject,
+      sample.assigner.name,
+      sample.assigner.rank
+    );
+  }, [triggerProjectAdminOrbAlert]);
+
+  // Trigger one realistic incoming project-manager assignment alert shortly after workspace entry
+  useEffect(() => {
+    if (!isLoggedIn || initialDemoAlertFiredRef.current) return;
+    const timer = window.setTimeout(() => {
+      if (initialDemoAlertFiredRef.current) return;
+      const firstManaged =
+        INITIAL_PROJECTS.find((p) =>
+          (p.projectAdmins ?? []).some(
+            (m) => m.id === CURRENT_USER_PROJECT_ADMIN.id
+          )
+        ) ?? INITIAL_PROJECTS[0];
+      if (!firstManaged) return;
+      initialDemoAlertFiredRef.current = true;
+      const assigner =
+        (firstManaged.projectAdmins ?? []).find(
+          (m) => m.id !== CURRENT_USER_PROJECT_ADMIN.id
+        ) ?? PROJECT_ADMIN_CANDIDATES[1];
+      triggerProjectAdminOrbAlert(firstManaged, assigner.name, assigner.rank);
+    }, 1500);
+    return () => window.clearTimeout(timer);
+  }, [isLoggedIn, triggerProjectAdminOrbAlert]);
 
   // Floating AI Agent Orb default top-right coordinates & clamping bounds
   const clampOrbPos = useCallback(
@@ -1420,7 +2080,6 @@ export default function App() {
         wallAngle={wallAngle}
         tiltUpdaterRef={tiltUpdaterRef}
         onUpdate={updateState}
-        onAddSchedule={handleAddSchedule}
         onOpenSettings={() =>
           setOpenPopover((prev) => (prev === 'account' ? null : 'account'))
         }
@@ -1434,7 +2093,8 @@ export default function App() {
             isDocAutoGenOpen ||
             isReportWriterOpen ||
             isIntegratedSearchOpen ||
-            isBoardExplorerOpen
+            isBoardExplorerOpen ||
+            isQuickUploadModalOpen
         )}
         isLoggedIn={isLoggedIn}
         documents={documents}
@@ -1451,7 +2111,7 @@ export default function App() {
           autoFlowRef.current = false;
           setSelectedDocument(doc);
         }}
-        onUploadFiles={handleUploadFiles}
+        onUploadFiles={handleQuickUploadDrop}
         onOpenFolder={(folder) => {
           setOpenPopover(null);
           setIsPartnerGalleryOpen(false);
@@ -1484,6 +2144,7 @@ export default function App() {
           setIsBoardExplorerOpen(true);
         }}
         partners={partners}
+        favoritePartnerIds={favoritePartnerIds}
         onOpenPartnerGallery={() => {
           setOpenPopover(null);
           setActiveFolder(null);
@@ -1494,9 +2155,11 @@ export default function App() {
           setIsReportWriterOpen(false);
           setAutoFlow(false);
           autoFlowRef.current = false;
+          setFocusedPartnerId(null);
           setIsPartnerGalleryOpen(true);
         }}
         projects={projects}
+        favoriteProjectIds={favoriteProjectIds}
         onOpenProjectShuffle={() => {
           setOpenPopover(null);
           setActiveFolder(null);
@@ -1507,6 +2170,7 @@ export default function App() {
           setIsReportWriterOpen(false);
           setAutoFlow(false);
           autoFlowRef.current = false;
+          setFocusedProjectId(null);
           setIsProjectShuffleOpen(true);
         }}
         users={users}
@@ -1880,6 +2544,8 @@ export default function App() {
           <NotificationsPopover
             notifications={notifications}
             onClearAll={() => setNotifications([])}
+            onSimulateProjectAdminAlert={handleSimulateProjectAdminAlert}
+            onSimulateUrgentReportAlert={handleSimulateUrgentReportAlert}
             onSelectNotification={(item) => {
               setNotifications((prev) =>
                 prev.map((n) =>
@@ -1887,6 +2553,38 @@ export default function App() {
                 )
               );
               setOpenPopover(null);
+              if (item.type === 'urgent-report') {
+                handleOpenOrbAlertInChat({
+                  id: `noti-open-${item.id}-${Date.now()}`,
+                  kind: 'report-overdue',
+                  urgency: 'urgent',
+                  projectId: item.projectId ?? 'report-weekly-overdue',
+                  projectName: item.fileName,
+                  partnerName: 'AX 연구소 · 정기 보고',
+                  assignedBy: '보고서 마감 알림',
+                  deadlineLabel: '오늘 18:00',
+                  overdueLabel: item.extra ?? '2시간 경과',
+                  reportType: 'weekly',
+                  createdAtLabel: item.date,
+                });
+                return;
+              }
+              if (item.type === 'project-admin' && item.projectId) {
+                const matchedProj = projects.find((p) => p.id === item.projectId);
+                if (matchedProj) {
+                  handleOpenOrbAlertInChat({
+                    id: `noti-open-${item.id}-${Date.now()}`,
+                    kind: 'project-admin-assigned',
+                    projectId: matchedProj.id,
+                    projectName: matchedProj.name,
+                    partnerName: matchedProj.partnerName,
+                    assignedBy: item.actor,
+                    projectStatus: matchedProj.status,
+                    createdAtLabel: item.date,
+                  });
+                  return;
+                }
+              }
               const matchedDoc = documents.find(
                 (d) =>
                   d.fileName === item.fileName ||
@@ -1923,6 +2621,18 @@ export default function App() {
             userEmail="hyunjung.ahn@d-seeker.io"
             permissionLevel={state.permissionLevel}
             activePermission={activePermission}
+            isProjectAdmin={isProjectAdmin}
+            onToggleProjectAdmin={() =>
+              setIsProjectAdmin((prev) => {
+                const next = !prev;
+                try {
+                  localStorage.setItem('dseeker_project_admin_v1', String(next));
+                } catch {
+                  // ignore storage errors
+                }
+                return next;
+              })
+            }
             activeThemeName={activeDesignTheme.name}
             onOpenThemeStudio={() => setOpenPopover('color')}
             onChangePermission={(level) =>
@@ -2144,9 +2854,136 @@ export default function App() {
               )}
             </div>
 
+            <div className="h-px bg-ds-ink/12" />
+
+            {/* Section 3: Ambient Lighting & Night Mode */}
+            <div className="flex flex-col gap-2.5">
+              <div className="flex items-center justify-between text-[11px]">
+                <span className="flex items-center gap-1.5 font-semibold text-ds-ink/80">
+                  <Sun className="w-3.5 h-3.5 ds-accent-icon shrink-0" />
+                  <span>조명 · 야간 모드</span>
+                </span>
+                <span className="font-medium text-ds-ink/65 tabular-nums">
+                  {state.sleepModeOn
+                    ? '야간 저조도'
+                    : state.lightOn
+                      ? `밝기 ${state.lightBrightness}%`
+                      : '조명 꺼짐'}
+                </span>
+              </div>
+
+              <div className="ds-surface-card rounded-xl p-3 flex flex-col gap-3">
+                {/* Night Routine (Low-Light Focus Mode) */}
+                <div className="flex items-center justify-between gap-3">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <Moon className="w-3.5 h-3.5 text-ds-ink/75 shrink-0" />
+                    <div className="flex flex-col min-w-0">
+                      <span className="text-xs font-semibold text-ds-ink leading-tight">
+                        야간 모드
+                      </span>
+                      <span className="text-[10.5px] text-ds-ink/55 truncate">
+                        저조도 집중 화면 전환
+                      </span>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={state.sleepModeOn}
+                    aria-label="야간 모드 전환"
+                    onClick={() => {
+                      const next = !state.sleepModeOn;
+                      updateState({
+                        sleepModeOn: next,
+                        lightOn: true,
+                        lightBrightness: next ? 16 : 75,
+                        curtainOpenness: next ? 8 : 60,
+                      });
+                    }}
+                    className={`relative w-10 h-5.5 rounded-full transition-colors cursor-pointer shrink-0 ${
+                      state.sleepModeOn ? 'bg-ds-accent' : 'bg-ds-ink/15'
+                    } border border-ds-ink/25`}
+                  >
+                    <span
+                      className={`block w-4 h-4 rounded-full bg-ds-solid-bg shadow-sm transition-transform duration-200 ${
+                        state.sleepModeOn ? 'translate-x-5' : 'translate-x-0.5'
+                      }`}
+                    />
+                  </button>
+                </div>
+
+                <div className="h-px bg-ds-ink/10" />
+
+                {/* Light On/Off + Brightness Slider */}
+                <div className="flex flex-col gap-2">
+                  <div className="flex items-center justify-between gap-3">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <Sun className="w-3.5 h-3.5 text-ds-ink/75 shrink-0" />
+                      <span className="text-xs font-semibold text-ds-ink">
+                        {state.lightOn ? '화면 조명 켜짐' : '화면 조명 꺼짐'}
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={state.lightOn}
+                      aria-label="화면 조명 켜기/끄기"
+                      onClick={() => updateState({ lightOn: !state.lightOn })}
+                      className={`relative w-10 h-5.5 rounded-full transition-colors cursor-pointer shrink-0 ${
+                        state.lightOn ? 'bg-ds-accent' : 'bg-ds-ink/15'
+                      } border border-ds-ink/25`}
+                    >
+                      <span
+                        className={`block w-4 h-4 rounded-full bg-ds-solid-bg shadow-sm transition-transform duration-200 ${
+                          state.lightOn ? 'translate-x-5' : 'translate-x-0.5'
+                        }`}
+                      />
+                    </button>
+                  </div>
+
+                  <div className="flex items-center gap-2.5">
+                    <span className="text-[11px] text-ds-ink/60 shrink-0">
+                      밝기
+                    </span>
+                    <div className="relative flex-1 h-6 flex items-center">
+                      <div className="w-full h-1.5 rounded-full bg-ds-ink/18 border border-ds-ink/10 overflow-hidden pointer-events-none">
+                        <div
+                          className={`h-full rounded-full transition-[width] duration-75 ${
+                            state.lightOn ? 'bg-ds-accent' : 'bg-ds-ink/15'
+                          }`}
+                          style={{
+                            width: `${state.lightOn ? state.lightBrightness : 0}%`,
+                          }}
+                        />
+                      </div>
+                      <input
+                        type="range"
+                        min={0}
+                        max={100}
+                        value={state.lightOn ? state.lightBrightness : 0}
+                        onChange={(e) => {
+                          const val = Number(e.target.value);
+                          updateState({
+                            lightBrightness: val,
+                            lightOn: val > 0,
+                            sleepModeOn: val <= 20 ? state.sleepModeOn : false,
+                          });
+                        }}
+                        aria-label="화면 조명 밝기"
+                        className="mr-slider absolute inset-0 w-full h-full"
+                      />
+                    </div>
+                    <span className="text-xs font-semibold tabular-nums text-ds-ink w-9 text-right shrink-0">
+                      {state.lightOn ? `${state.lightBrightness}%` : '0%'}
+                    </span>
+                  </div>
+                </div>
+              </div>
+            </div>
+
             <div className="hidden md:block h-px bg-ds-ink/12" />
 
-            {/* Section 3: Spatial Framing Settings (Corner Fold Angle + Reset, Desktop only) */}
+            {/* Section 4: Spatial Framing Settings (Corner Fold Angle + Reset, Desktop only) */}
             <div className="hidden md:flex flex-col gap-2.5">
               <div className="flex items-center justify-between text-[11px]">
                 <span className="flex items-center gap-1.5 font-semibold text-ds-ink/80">
@@ -2227,7 +3064,7 @@ export default function App() {
             role="group"
             aria-label="Left wall panels"
           >
-            {SCREEN_ANCHORS.slice(0, 5).map((anchor) => {
+            {SCREEN_ANCHORS.slice(0, 4).map((anchor) => {
               const active = activeAnchorId === anchor.id;
               return (
                 <button
@@ -2264,7 +3101,7 @@ export default function App() {
             role="group"
             aria-label="Right wall panels"
           >
-            {SCREEN_ANCHORS.slice(5).map((anchor) => {
+            {SCREEN_ANCHORS.slice(4).map((anchor) => {
               const active = activeAnchorId === anchor.id;
               return (
                 <button
@@ -2358,11 +3195,18 @@ export default function App() {
       {/* ==================== 3D REVOLVING PARTNER GALLERY OVERLAY ==================== */}
       <PartnerGalleryModal
         isOpen={isPartnerGalleryOpen}
-        onClose={() => setIsPartnerGalleryOpen(false)}
+        onClose={() => {
+          setIsPartnerGalleryOpen(false);
+          setFocusedPartnerId(null);
+        }}
         partners={partners}
+        favoritePartnerIds={favoritePartnerIds}
+        onToggleFavoritePartner={toggleFavoritePartner}
         onAddPartner={(newPartner) =>
           setPartners((prev) => [newPartner, ...prev])
         }
+        onSelectLinkedProject={handleOpenLinkedProject}
+        initialPartnerId={focusedPartnerId}
         theme={
           ROOM_COLOR_THEMES.find((t) => t.id === state.themeId) ??
           ROOM_COLOR_THEMES[0]
@@ -2372,11 +3216,54 @@ export default function App() {
       {/* ==================== 3D CARD SHUFFLE PROJECT LIST OVERLAY ==================== */}
       <ProjectShuffleModal
         isOpen={isProjectShuffleOpen}
-        onClose={() => setIsProjectShuffleOpen(false)}
+        onClose={() => {
+          setIsProjectShuffleOpen(false);
+          setFocusedProjectId(null);
+        }}
         projects={projects}
-        onAddProject={(newProject) =>
-          setProjects((prev) => [newProject, ...prev])
-        }
+        favoriteProjectIds={favoriteProjectIds}
+        onToggleFavoriteProject={toggleFavoriteProject}
+        onAddProject={(newProject) => {
+          setProjects((prev) => [newProject, ...prev]);
+          const includesMe = (newProject.projectAdmins ?? []).some(
+            (m) => m.id === CURRENT_USER_PROJECT_ADMIN.id
+          );
+          if (includesMe) {
+            const coAdmin = (newProject.projectAdmins ?? []).find(
+              (m) => m.id !== CURRENT_USER_PROJECT_ADMIN.id
+            );
+            triggerProjectAdminOrbAlert(
+              newProject,
+              coAdmin?.name ?? '프로젝트 등록자',
+              coAdmin?.rank
+            );
+          }
+        }}
+        onUpdateProject={(updatedProject) => {
+          const prevProject = projects.find((p) => p.id === updatedProject.id);
+          const wasAdmin = (prevProject?.projectAdmins ?? []).some(
+            (m) => m.id === CURRENT_USER_PROJECT_ADMIN.id
+          );
+          const isNowAdmin = (updatedProject.projectAdmins ?? []).some(
+            (m) => m.id === CURRENT_USER_PROJECT_ADMIN.id
+          );
+          setProjects((prev) =>
+            prev.map((p) => (p.id === updatedProject.id ? updatedProject : p))
+          );
+          if (!wasAdmin && isNowAdmin) {
+            const coAdmin = (updatedProject.projectAdmins ?? []).find(
+              (m) => m.id !== CURRENT_USER_PROJECT_ADMIN.id
+            );
+            triggerProjectAdminOrbAlert(
+              updatedProject,
+              coAdmin?.name ?? '관리자',
+              coAdmin?.rank
+            );
+          }
+        }}
+        onSelectPartner={handleOpenPartnerFromProject}
+        isProjectAdmin={isProjectAdmin}
+        initialProjectId={focusedProjectId}
         theme={
           ROOM_COLOR_THEMES.find((t) => t.id === state.themeId) ??
           ROOM_COLOR_THEMES[0]
@@ -2389,6 +3276,13 @@ export default function App() {
         onClose={() => setIsUserHierarchyOpen(false)}
         users={users}
         onAddUser={(newUser) => setUsers((prev) => [newUser, ...prev])}
+        onToggleProjectAdmin={(userId) =>
+          setUsers((prev) =>
+            prev.map((u) =>
+              u.id === userId ? { ...u, isProjectAdmin: !u.isProjectAdmin } : u
+            )
+          )
+        }
       />
 
       {/* ==================== FULL-SCREEN BOARD EXPLORER OVERLAY ==================== */}
@@ -2405,6 +3299,17 @@ export default function App() {
         onToggleBoardBookmark={handleToggleBoardBookmark}
         onOpenBoardPost={handleOpenBoardPost}
         onAddBoardComment={handleAddBoardComment}
+      />
+
+      {/* ==================== QUICK UPLOAD REGISTRATION SETTINGS MODAL ==================== */}
+      <QuickUploadRegisterModal
+        isOpen={isQuickUploadModalOpen}
+        initialFiles={quickUploadFiles ?? []}
+        users={users}
+        projects={projects}
+        defaultPermissionLevel={state.permissionLevel}
+        onClose={() => setQuickUploadFiles(null)}
+        onConfirmRegister={handleConfirmQuickUploadRegister}
       />
 
       {/* ==================== FULL-SCREEN INTEGRATED DOCUMENT SEARCH STUDIO ==================== */}
@@ -2498,6 +3403,12 @@ export default function App() {
         isMobileViewport={isMobileViewport}
         isDraggingAnchor={isDraggingOrb}
         onHeaderDragStart={handleStartOrbDrag}
+        deliveredAlert={deliveredChatAlert}
+        onConsumeDeliveredAlert={(alertId) =>
+          setDeliveredChatAlert((curr) => (curr?.id === alertId ? null : curr))
+        }
+        onNavigateToProject={handleNavigateToProjectFromChat}
+        onNavigateToReport={handleNavigateToReportFromChat}
       />
 
       {/* ==================== DOCUMENT CHANGE HISTORY & WORKSPACE GUIDE MODALS ==================== */}
@@ -2512,94 +3423,265 @@ export default function App() {
         onClose={() => setIsGuideOpen(false)}
       />
 
-      {/* ==================== FLOATING ROLLING AI ORB (BOTTOM CENTER <-> FREE-DRAGGABLE IN CHAT) ==================== */}
-      <motion.div
-        data-ui-chrome
-        initial={false}
-        onPointerDown={(e) => {
-          if (isChatOpen) {
-            handleStartOrbDrag(e);
-          }
-        }}
-        animate={
-          isChatOpen
-            ? {
-                x: activeChatOrbPos.x,
-                y: activeChatOrbPos.y,
-                scale: isMobileViewport ? 0.62 : 0.72,
-                opacity: 1,
+      {/* ==================== FLOATING ROLLING AI ORB + HIGHEST Z-INDEX ALERT TOAST ==================== */}
+      {(() => {
+        const hasUnreadOrbAlert = pendingOrbAlerts.length > 0;
+        const activeOrbUrgency: 'normal' | 'urgent' = pendingOrbAlerts.some(
+          (a) => a.urgency === 'urgent'
+        )
+          ? 'urgent'
+          : 'normal';
+        const isAlertOrbTopRight =
+          !isChatOpen && hasUnreadOrbAlert && hasOtherModalOpen;
+        const isOrbVisible =
+          isChatOpen || hasUnreadOrbAlert || !hasOtherModalOpen;
+        const showOrbToast = Boolean(visibleToastAlert && !isChatOpen);
+        const isToastUrgent = visibleToastAlert?.urgency === 'urgent';
+
+        return (
+          <motion.div
+            data-ui-chrome
+            initial={false}
+            onPointerDown={(e) => {
+              if (isChatOpen) {
+                handleStartOrbDrag(e);
               }
-            : activeFolder ||
-                isPartnerGalleryOpen ||
-                isProjectShuffleOpen ||
-                isUserHierarchyOpen ||
-                isDocAutoGenOpen ||
-                isReportWriterOpen ||
-                isIntegratedSearchOpen ||
-                isBoardExplorerOpen
-              ? {
-                  x: viewport.w / 2 - 66,
-                  y: viewport.h + 100,
-                  scale: 0.85,
-                  opacity: 0,
-                }
-              : {
-                  x: viewport.w / 2 - 66,
-                  y: viewport.h - (isMobileViewport ? 94 : 105),
-                  scale: isMobileViewport ? 0.82 : 1,
-                  opacity: 1,
-                }
-        }
-        transition={
-          isDraggingOrb
-            ? { duration: 0 }
-            : reducedMotion
-              ? { duration: 0.15 }
-              : {
-                  type: 'spring',
-                  stiffness: 165,
-                  damping: 22,
-                  mass: 0.9,
-                }
-        }
-        className={`fixed top-0 left-0 touch-none ${isChatOpen ? 'z-[85]' : 'z-50'} ${
-          !isChatOpen &&
-          (activeFolder ||
-            isPartnerGalleryOpen ||
-            isProjectShuffleOpen ||
-            isUserHierarchyOpen ||
-            isDocAutoGenOpen ||
-            isReportWriterOpen ||
-            isIntegratedSearchOpen)
-            ? 'pointer-events-none'
-            : 'pointer-events-auto'
-        }`}
-        style={{ width: '132px', height: '116px' }}
-      >
-        <PermissionOrb
-          permissionLevel={state.permissionLevel}
-          tooltipText={isChatOpen ? '대화 닫기' : '대화 신청'}
-          isTopRight={isChatOpen}
-          tooltipSide={
-            activeOrbAnchorCenter.x < viewport.w * 0.3 ? 'right' : 'left'
-          }
-          isDragging={isDraggingOrb}
-          paused={Boolean(!isLoggedIn || (!isChatOpen && hasOtherModalOpen))}
-          onClick={() => {
-            if (orbSuppressClickRef.current) return;
-            setIsChatOpen((prev) => {
-              const next = !prev;
-              if (next) {
-                setOpenPopover(null);
-                setChatMode('mini');
-              } else {
-                setChatMode('mini');
+            }}
+            animate={
+              isChatOpen
+                ? {
+                    x: activeChatOrbPos.x,
+                    y: activeChatOrbPos.y,
+                    scale: isMobileViewport ? 0.62 : 0.72,
+                    opacity: 1,
+                  }
+                : isAlertOrbTopRight
+                  ? {
+                      x: defaultChatOrbPos.x,
+                      y: isMobileViewport ? 4 : 10,
+                      scale: isMobileViewport ? 0.68 : 0.78,
+                      opacity: 1,
+                    }
+                  : hasOtherModalOpen
+                    ? {
+                        x: viewport.w / 2 - 66,
+                        y: viewport.h + 100,
+                        scale: 0.85,
+                        opacity: 0,
+                      }
+                    : {
+                        x: viewport.w / 2 - 66,
+                        y:
+                          viewport.h -
+                          (isMobileViewport
+                            ? hasUnreadOrbAlert
+                              ? 100
+                              : 94
+                            : hasUnreadOrbAlert
+                              ? 112
+                              : 105),
+                        scale: isMobileViewport
+                          ? hasUnreadOrbAlert
+                            ? 0.86
+                            : 0.82
+                          : hasUnreadOrbAlert
+                            ? 1.04
+                            : 1,
+                        opacity: 1,
+                      }
+            }
+            transition={
+              isDraggingOrb
+                ? { duration: 0 }
+                : reducedMotion
+                  ? { duration: 0.15 }
+                  : {
+                      type: 'spring',
+                      stiffness: 165,
+                      damping: 22,
+                      mass: 0.9,
+                    }
+            }
+            className={`fixed top-0 left-0 touch-none ${
+              isChatOpen || hasUnreadOrbAlert ? 'z-[410]' : 'z-50'
+            } ${isOrbVisible ? 'pointer-events-auto' : 'pointer-events-none'}`}
+            style={{ width: '132px', height: '116px' }}
+          >
+            {/* Highest-Z-Index Toast Bubble anchored directly to the AI Agent Orb */}
+            <AnimatePresence>
+              {showOrbToast && visibleToastAlert && (
+                <motion.div
+                  key={visibleToastAlert.id}
+                  role="status"
+                  aria-live="polite"
+                  initial={{
+                    opacity: 0,
+                    scale: 0.92,
+                    y: isAlertOrbTopRight ? 0 : 10,
+                    x: isAlertOrbTopRight ? 12 : 0,
+                  }}
+                  animate={{ opacity: 1, scale: 1, y: 0, x: 0 }}
+                  exit={{
+                    opacity: 0,
+                    scale: 0.94,
+                    y: isAlertOrbTopRight ? 0 : 8,
+                    x: isAlertOrbTopRight ? 10 : 0,
+                  }}
+                  transition={{ type: 'spring', stiffness: 360, damping: 28 }}
+                  onPointerDown={(e) => e.stopPropagation()}
+                  className={`absolute z-[420] pointer-events-auto ${
+                    isAlertOrbTopRight
+                      ? 'right-full mr-2 top-1/2 -translate-y-1/2 w-[min(308px,calc(100vw-116px))]'
+                      : 'bottom-full mb-1.5 left-1/2 -translate-x-1/2 w-[min(332px,90vw)]'
+                  }`}
+                >
+                  <div
+                    onClick={() => handleOpenOrbAlertInChat(visibleToastAlert)}
+                    className={`mr-glass-card relative overflow-hidden rounded-2xl border shadow-[0_20px_50px_rgba(0,0,0,0.42)] px-3.5 py-3 text-left text-ds-ink cursor-pointer transition-colors group ${
+                      isToastUrgent
+                        ? 'border-status-danger-border hover:border-status-danger'
+                        : 'border-ds-ink/22 hover:border-ds-ink/38'
+                    }`}
+                  >
+                    {/* Subtle optical glass top specular edge */}
+                    <div
+                      aria-hidden="true"
+                      className="absolute inset-x-0 top-0 h-[1.5px]"
+                      style={{
+                        background: isToastUrgent
+                          ? 'linear-gradient(90deg, transparent 0%, var(--fd-status-danger) 50%, transparent 100%)'
+                          : 'linear-gradient(90deg, transparent 0%, rgba(255,255,255,0.55) 50%, transparent 100%)',
+                      }}
+                    />
+
+                    <div className="flex items-start justify-between gap-2.5">
+                      <div className="flex items-start gap-2.5 min-w-0">
+                        <span
+                          className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 mt-0.5 ${
+                            isToastUrgent
+                              ? 'ds-badge-danger'
+                              : 'ds-accent-badge'
+                          }`}
+                        >
+                          {isToastUrgent ? (
+                            <AlertTriangle className="w-4 h-4" />
+                          ) : (
+                            <BellRing className="w-4 h-4" />
+                          )}
+                        </span>
+                        <div className="min-w-0 flex-1">
+                          <div
+                            className={`flex items-center gap-1.5 text-[11px] font-semibold ${
+                              isToastUrgent
+                                ? 'text-status-danger-text'
+                                : 'ds-accent-text'
+                            }`}
+                          >
+                            <span>
+                              {isToastUrgent
+                                ? '긴급 알림 · 주간보고 마감 경과'
+                                : '프로젝트 관리자 지정 알림'}
+                            </span>
+                            <span
+                              aria-hidden="true"
+                              className="text-ds-ink/40 font-normal"
+                            >
+                              ·
+                            </span>
+                            <span className="text-[10.5px] font-normal text-ds-ink/55 tabular-nums">
+                              {visibleToastAlert.createdAtLabel}
+                            </span>
+                          </div>
+                          <p className="text-[12.5px] font-semibold text-ds-ink leading-snug mt-0.5 line-clamp-2">
+                            {isToastUrgent ? (
+                              <>
+                                「{visibleToastAlert.projectName}」 제출 기한이{' '}
+                                {visibleToastAlert.overdueLabel ?? '2시간 경과'}
+                                했어요
+                              </>
+                            ) : (
+                              <>
+                                {visibleToastAlert.assignedByRole
+                                  ? `${visibleToastAlert.assignedBy} ${visibleToastAlert.assignedByRole}`
+                                  : visibleToastAlert.assignedBy}
+                                님이 「{visibleToastAlert.projectName}」 관리자로
+                                지정했어요
+                              </>
+                            )}
+                          </p>
+                          <div className="mt-1.5 inline-flex items-center gap-1 text-[11px] font-medium ds-accent-text group-hover:underline">
+                            <span>
+                              {isToastUrgent
+                                ? '구슬을 눌러 바로 작성 화면으로 이동하기'
+                                : '구슬을 눌러 AI 채팅에서 확인하기'}
+                            </span>
+                            <ArrowUpRight className="w-3 h-3 shrink-0 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
+                          </div>
+                        </div>
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          if (toastAutoHideTimerRef.current !== null) {
+                            window.clearTimeout(toastAutoHideTimerRef.current);
+                            toastAutoHideTimerRef.current = null;
+                          }
+                          setVisibleToastAlert(null);
+                        }}
+                        aria-label="토스트 닫기 (구슬 알림은 유지)"
+                        title="토스트만 닫기"
+                        className="w-6 h-6 rounded-lg hover:bg-ds-ink/12 flex items-center justify-center text-ds-ink/55 hover:text-ds-ink transition-colors cursor-pointer shrink-0"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  </div>
+                </motion.div>
+              )}
+            </AnimatePresence>
+
+            <PermissionOrb
+              permissionLevel={state.permissionLevel}
+              tooltipText={isChatOpen ? '대화 닫기' : '대화 신청'}
+              isTopRight={isChatOpen || isAlertOrbTopRight}
+              tooltipSide={
+                (isChatOpen ? activeOrbAnchorCenter.x : defaultChatOrbPos.x) <
+                viewport.w * 0.3
+                  ? 'right'
+                  : 'left'
               }
-              return next;
-            });
-          }}
-        />
-      </motion.div>
+              isDragging={isDraggingOrb}
+              hasAlert={hasUnreadOrbAlert && !isChatOpen}
+              alertUrgency={activeOrbUrgency}
+              alertCount={pendingOrbAlerts.length}
+              hideTooltip={showOrbToast}
+              paused={Boolean(
+                !isLoggedIn ||
+                  (!isChatOpen && !hasUnreadOrbAlert && hasOtherModalOpen)
+              )}
+              onClick={() => {
+                if (orbSuppressClickRef.current) return;
+                if (hasUnreadOrbAlert && !isChatOpen) {
+                  handleOpenOrbAlertInChat();
+                  return;
+                }
+                setIsChatOpen((prev) => {
+                  const next = !prev;
+                  if (next) {
+                    setOpenPopover(null);
+                    setChatMode('mini');
+                  } else {
+                    setChatMode('mini');
+                  }
+                  return next;
+                });
+              }}
+            />
+          </motion.div>
+        );
+      })()}
 
       {/* ==================== D-SEEKER SPATIAL LOGIN SCREEN (ON LOGOUT) ==================== */}
       <AnimatePresence>
