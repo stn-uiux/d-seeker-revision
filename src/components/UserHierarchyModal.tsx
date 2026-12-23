@@ -160,9 +160,9 @@ export const UserHierarchyModal: React.FC<UserHierarchyModalProps> = ({
   const [permissionSubMode, setPermissionSubMode] =
     useState<PermissionSubMode>('byRole');
   const [selectedRoleBucket, setSelectedRoleBucket] =
-    useState<SystemRole>('최고관리자');
+    useState<SystemRole>(currentSystemRole);
   const [selectedScopeBucket, setSelectedScopeBucket] = useState<string>(
-    makeDeptScopeId('AX 연구소')
+    makeDeptScopeId(currentUserDepartment)
   );
   const [permissionListLimit, setPermissionListLimit] = useState<number>(60);
 
@@ -198,15 +198,18 @@ export const UserHierarchyModal: React.FC<UserHierarchyModalProps> = ({
   >('idle');
   const [scatterSeed, setScatterSeed] = useState(0);
 
-  // Hovered & pinned user inspector
+  // Hovered & pinned user inspector (default to currently logged-in user)
   const [hoveredUserId, setHoveredUserId] = useState<string | null>(null);
-  const [pinnedUserId, setPinnedUserId] = useState<string | null>(null);
+  const [pinnedUserId, setPinnedUserId] = useState<string | null>(
+    currentUserId
+  );
 
   // Selected department & optional sub-team in Department Organization Tree View
   const [projectedDept, setProjectedDept] =
-    useState<ProjectDepartment>('AX 연구소');
+    useState<ProjectDepartment>(currentUserDepartment);
   const [projectedTeam, setProjectedTeam] = useState<string | null>(null);
   const [expandedDepts, setExpandedDepts] = useState<Record<string, boolean>>({
+    [currentUserDepartment]: true,
     'AX 연구소': true,
     기술본부: true,
   });
@@ -311,6 +314,21 @@ export const UserHierarchyModal: React.FC<UserHierarchyModalProps> = ({
     }
   }, [canManageUsers]);
 
+  // Whenever the modal opens or logged-in user changes, focus self first across all views
+  useEffect(() => {
+    if (!isOpen) return;
+    setHoveredUserId(null);
+    setPinnedUserId(currentUserId);
+    setProjectedDept(currentUserDepartment);
+    setProjectedTeam(null);
+    setExpandedDepts((prev) => ({
+      ...prev,
+      [currentUserDepartment]: true,
+    }));
+    setSelectedRoleBucket(currentSystemRole);
+    setSelectedScopeBucket(makeDeptScopeId(currentUserDepartment));
+  }, [isOpen, currentUserId, currentUserDepartment, currentSystemRole]);
+
   const triggerOrbScatter = (next: {
     mode?: ViewMode;
     dept?: '전체' | ProjectDepartment;
@@ -343,6 +361,21 @@ export const UserHierarchyModal: React.FC<UserHierarchyModalProps> = ({
       setAppliedRank(nextRank);
       setAppliedRole(nextRole);
       setAppliedStatus(nextStatus);
+      if (next.mode && next.mode !== appliedViewMode) {
+        setPinnedUserId(currentUserId);
+        if (nextMode === 'department' && nextDept === '전체') {
+          setProjectedDept(currentUserDepartment);
+          setProjectedTeam(null);
+          setExpandedDepts((prev) => ({
+            ...prev,
+            [currentUserDepartment]: true,
+          }));
+        }
+        if (nextMode === 'permission' && nextRole === '전체') {
+          setSelectedRoleBucket(currentSystemRole);
+          setSelectedScopeBucket(makeDeptScopeId(currentUserDepartment));
+        }
+      }
       if (nextDept !== '전체') {
         setProjectedDept(nextDept);
         setProjectedTeam(null);
@@ -577,6 +610,13 @@ export const UserHierarchyModal: React.FC<UserHierarchyModalProps> = ({
     return map;
   }, [users, projects]);
 
+  const projectById = useMemo(
+    () => new Map(projects.map((p) => [p.id, p])),
+    [projects]
+  );
+
+  const [managedTooltipOpen, setManagedTooltipOpen] = useState(false);
+
   // Full 14-department + sub-team tree overview (always keeps complete org hierarchy visible in View 2)
   const departmentTreeOverview = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -722,8 +762,17 @@ export const UserHierarchyModal: React.FC<UserHierarchyModalProps> = ({
       const found = activeNavigationPool.find((u) => u.id === pinnedUserId);
       if (found) return found;
     }
+    const selfInPool = activeNavigationPool.find((u) => u.id === currentUserId);
+    if (selfInPool) return selfInPool;
     return activeNavigationPool[0] ?? filteredUsers[0] ?? users[0] ?? null;
-  }, [hoveredUserId, pinnedUserId, activeNavigationPool, filteredUsers, users]);
+  }, [
+    hoveredUserId,
+    pinnedUserId,
+    currentUserId,
+    activeNavigationPool,
+    filteredUsers,
+    users,
+  ]);
 
   const inspectedUserIndex = useMemo(() => {
     if (!inspectedUser) return -1;
@@ -828,7 +877,12 @@ export const UserHierarchyModal: React.FC<UserHierarchyModalProps> = ({
       inspectedUser
     );
     const managedIds = managedProjectsByUserId.get(inspectedUser.id) ?? [];
-    const managedCount = managedIds.length;
+    const managedProjects = managedIds
+      .map((id) => projectById.get(id))
+      .filter((p): p is ProjectItem => Boolean(p));
+    const managedCount = managedProjects.length;
+    const primaryManagedProject = managedProjects[0] ?? null;
+    const extraManagedCount = Math.max(0, managedCount - 1);
     const isFull = variant === 'full';
 
     return (
@@ -837,22 +891,17 @@ export const UserHierarchyModal: React.FC<UserHierarchyModalProps> = ({
         initial={{ opacity: 0.72, y: 3 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
-        className={`ds-surface-card rounded-2xl px-4 sm:px-5 py-3.5 text-ds-ink shrink-0 flex flex-col ${
-          isFull ? 'lg:flex-row lg:items-center lg:justify-between' : 'xl:flex-row xl:items-center'
-        } gap-3`}
+        className="ds-surface-card rounded-2xl px-4 sm:px-5 py-3 text-ds-ink shrink-0 flex flex-col gap-3"
       >
-        {/* Identity block */}
-        <div
-          className={`flex items-center justify-between gap-3 shrink-0 ${
-            isFull ? 'lg:w-[215px]' : 'xl:w-[195px]'
-          }`}
-        >
-          <div className="flex items-center gap-3 min-w-0">
-            <div className="shrink-0 overflow-visible pt-1">
+        {/* Row 1: Identity (left) + Managed Project Badge & Prev/Next (right) */}
+        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2.5">
+          {/* Identity block */}
+          <div className="flex items-center gap-3 min-w-0 flex-1">
+            <div className="shrink-0 overflow-visible pt-0.5">
               <SpinningUserOrb
                 rank={inspectedUser.rank}
                 roleCrest={inspectedUser.systemRole}
-                size={46}
+                size={44}
                 spinDurationSec={inspectedUser.spinDurationSec}
                 ringTiltDeg={inspectedUser.ringTiltDeg}
                 avatarUrl={inspectedUser.avatarUrl}
@@ -867,49 +916,175 @@ export const UserHierarchyModal: React.FC<UserHierarchyModalProps> = ({
                 </h2>
                 <RankBadge rank={inspectedUser.rank} size="xs" />
               </div>
-              <div className="text-[11px] text-ds-ink/55 truncate mt-0.5">
+              <div className="text-[11px] text-ds-ink/55 truncate mt-0.5 leading-snug">
                 {inspectedUser.team
                   ? `${inspectedUser.department} · ${inspectedUser.team}`
                   : `${inspectedUser.department} · ${inspectedUser.status}`}
               </div>
-              <div className="text-[10px] font-mono text-ds-ink/45 tabular-nums truncate">
+              <div className="text-[10px] font-mono text-ds-ink/45 tabular-nums truncate leading-snug">
                 {inspectedUser.employeeNo} · {inspectedUser.status}
               </div>
             </div>
           </div>
 
-          {activeNavigationPool.length > 1 && inspectedUserIndex >= 0 && (
-            <div className={`flex ${isFull ? 'lg:hidden' : 'xl:hidden'} items-center gap-1 shrink-0`}>
-              <button
-                type="button"
-                onClick={() => stepInspectedUser(-1)}
-                aria-label="이전 구성원"
-                className="w-7 h-7 rounded-full ds-btn-ghost flex items-center justify-center cursor-pointer"
-              >
-                <ChevronLeft className="w-3.5 h-3.5" />
-              </button>
-              <button
-                type="button"
-                onClick={() => stepInspectedUser(1)}
-                aria-label="다음 구성원"
-                className="w-7 h-7 rounded-full ds-btn-ghost flex items-center justify-center cursor-pointer"
-              >
-                <ChevronRight className="w-3.5 h-3.5" />
-              </button>
+          {/* Right actions: Managed Project + Prev/Next */}
+          <div className="flex items-center gap-2 shrink-0 flex-wrap justify-end">
+            <div
+              className="relative inline-flex shrink-0"
+              onMouseEnter={() => managedCount > 0 && setManagedTooltipOpen(true)}
+              onMouseLeave={() => setManagedTooltipOpen(false)}
+              onFocus={() => managedCount > 0 && setManagedTooltipOpen(true)}
+              onBlur={() => setManagedTooltipOpen(false)}
+            >
+              {canManageUsers ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setManagedTooltipOpen(false);
+                    setAssigningProjectAdminUserId(inspectedUser.id);
+                  }}
+                  aria-label={
+                    managedCount > 0
+                      ? `담당 프로젝트 ${managedCount}건 관리 (${managedProjects.map((p) => p.name).join(', ')})`
+                      : '프로젝트 관리자 지정'
+                  }
+                  className={`h-8 px-2.5 rounded-xl text-[11px] font-semibold inline-flex items-center gap-1.5 whitespace-nowrap transition-all cursor-pointer border ${
+                    managedCount > 0
+                      ? 'bg-ds-accent/18 border-ds-accent/55 text-ds-ink shadow-sm hover:bg-ds-accent/26'
+                      : 'bg-ds-ink/[0.06] hover:bg-ds-ink/14 border-ds-ink/16 text-ds-ink/80 hover:text-ds-ink'
+                  }`}
+                >
+                  <ShieldCheck
+                    className={`w-3.5 h-3.5 shrink-0 ${
+                      managedCount > 0 ? 'ds-accent-icon' : 'text-ds-ink/50'
+                    }`}
+                  />
+                  {primaryManagedProject ? (
+                    <>
+                      <span className="max-w-[140px] sm:max-w-[170px] truncate">
+                        {primaryManagedProject.name}
+                      </span>
+                      {extraManagedCount > 0 && (
+                        <span className="px-1.5 py-0.5 rounded-md bg-ds-accent/22 border border-ds-accent/35 text-[10px] font-bold ds-accent-text tabular-nums leading-none shrink-0">
+                          +{extraManagedCount}
+                        </span>
+                      )}
+                    </>
+                  ) : (
+                    <span>프로젝트 관리자 지정</span>
+                  )}
+                </button>
+              ) : (
+                <span
+                  tabIndex={managedCount > 0 ? 0 : undefined}
+                  aria-label={
+                    managedCount > 0
+                      ? `담당 프로젝트 ${managedCount}건: ${managedProjects.map((p) => p.name).join(', ')}`
+                      : '프로젝트 관리자 미지정'
+                  }
+                  title={
+                    managedCount === 0
+                      ? '프로젝트 관리자 지정은 시스템운용자 또는 최고관리자 권한이 필요합니다.'
+                      : undefined
+                  }
+                  className={`h-8 px-2.5 rounded-xl text-[11px] font-medium inline-flex items-center gap-1.5 whitespace-nowrap border ${
+                    managedCount > 0
+                      ? 'bg-ds-accent/12 border-ds-accent/35 text-ds-ink/90 cursor-default'
+                      : 'bg-ds-ink/[0.04] border-ds-ink/10 text-ds-ink/50'
+                  }`}
+                >
+                  {managedCount > 0 ? (
+                    <ShieldCheck className="w-3.5 h-3.5 ds-accent-icon shrink-0" />
+                  ) : (
+                    <Lock className="w-3 h-3 text-ds-ink/40 shrink-0" />
+                  )}
+                  {primaryManagedProject ? (
+                    <>
+                      <span className="max-w-[140px] sm:max-w-[170px] truncate">
+                        {primaryManagedProject.name}
+                      </span>
+                      {extraManagedCount > 0 && (
+                        <span className="px-1.5 py-0.5 rounded-md bg-ds-accent/18 border border-ds-accent/30 text-[10px] font-bold ds-accent-text tabular-nums leading-none shrink-0">
+                          +{extraManagedCount}
+                        </span>
+                      )}
+                    </>
+                  ) : (
+                    <span>프로젝트 관리자 미지정</span>
+                  )}
+                </span>
+              )}
+
+              {managedTooltipOpen && managedCount > 0 && (
+                <div
+                  role="tooltip"
+                  className="absolute bottom-full right-0 mb-2 z-[120] min-w-[230px] max-w-[300px] rounded-xl ds-modal-shell border border-ds-ink/18 shadow-2xl p-2.5 text-left text-ds-ink pointer-events-none"
+                >
+                  <div className="text-[10px] font-semibold text-ds-ink/55 mb-1.5 pb-1 border-b border-ds-ink/10 flex items-center justify-between gap-2">
+                    <span className="flex items-center gap-1">
+                      <ShieldCheck className="w-3 h-3 ds-accent-icon shrink-0" />
+                      담당 프로젝트 관리자
+                    </span>
+                    <span className="tabular-nums">{managedCount}건</span>
+                  </div>
+                  <ul className="flex flex-col gap-1.5 max-h-[168px] overflow-y-auto mr-scroll">
+                    {managedProjects.map((project) => (
+                      <li
+                        key={project.id}
+                        className="flex items-start gap-1.5 text-[11px] leading-snug"
+                      >
+                        <FolderKanban className="w-3 h-3 text-ds-ink/45 shrink-0 mt-0.5" />
+                        <div className="min-w-0 flex-1">
+                          <div className="font-medium text-ds-ink/90 truncate">
+                            {project.name}
+                          </div>
+                          <div className="text-[10px] font-mono text-ds-ink/45 tabular-nums truncate">
+                            {project.code}
+                          </div>
+                        </div>
+                      </li>
+                    ))}
+                  </ul>
+                  {canManageUsers && (
+                    <div className="mt-2 pt-1.5 border-t border-ds-ink/10 text-[10px] text-ds-ink/45">
+                      클릭하여 프로젝트 관리자 지정·해제
+                    </div>
+                  )}
+                </div>
+              )}
             </div>
-          )}
+
+            {activeNavigationPool.length > 1 && inspectedUserIndex >= 0 && (
+              <div className="flex items-center gap-1 shrink-0 border-l border-ds-ink/10 pl-2">
+                <button
+                  type="button"
+                  onClick={() => stepInspectedUser(-1)}
+                  aria-label="이전 구성원"
+                  className="w-7 h-7 rounded-full ds-btn-ghost flex items-center justify-center cursor-pointer"
+                >
+                  <ChevronLeft className="w-3.5 h-3.5" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => stepInspectedUser(1)}
+                  aria-label="다음 구성원"
+                  className="w-7 h-7 rounded-full ds-btn-ghost flex items-center justify-center cursor-pointer"
+                >
+                  <ChevronRight className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            )}
+          </div>
         </div>
 
-        {/* Metadata grid: Rank, System Role (decoupled), Viewing Scope, Contact */}
-        <dl
-          className={`grid grid-cols-2 sm:grid-cols-4 ${
-            isFull ? 'lg:grid-cols-5 lg:border-t-0 lg:border-l lg:pl-4 lg:pt-0' : 'xl:border-t-0 xl:border-l xl:pl-4 xl:pt-0'
-          } gap-x-4 gap-y-2.5 text-[11px] pt-2.5 border-t border-ds-ink/10 flex-1 min-w-0 items-start`}
-        >
+        {/* Row 2: Metadata (Rank, System Role, Viewing Scope, Email) — flex-wrap prevents any overlap */}
+        <dl className="flex flex-wrap items-start gap-x-6 gap-y-2.5 text-[11px] pt-2.5 border-t border-ds-ink/10 min-w-0">
           {/* HR Rank (인사 정보, independent of systemRole) */}
-          <div className="min-w-0">
-            <dt className="text-ds-ink/45 mb-0.5">직급 (인사)</dt>
-            <dd className="min-w-0">
+          <div className="shrink-0">
+            <dt className="text-[11px] font-medium text-ds-ink/50 mb-1.5 leading-none">
+              직급 (인사)
+            </dt>
+            <dd className="min-h-[34px] flex items-center">
               {canManageUsers ? (
                 <DSDropdown
                   size="sm"
@@ -922,22 +1097,22 @@ export const UserHierarchyModal: React.FC<UserHierarchyModalProps> = ({
                     value: r.rank,
                     label: r.rank,
                   }))}
-                  className="w-full max-w-[104px]"
+                  className="w-[96px]"
                 />
               ) : (
-                <div className="pt-0.5">
-                  <RankBadge rank={inspectedUser.rank} size="xs" />
-                </div>
+                <RankBadge rank={inspectedUser.rank} size="xs" />
               )}
             </dd>
           </div>
 
           {/* Decoupled System Permission (5 Roles — Icon + Neutral Glass) */}
-          <div className="min-w-0">
-            <dt className="text-ds-ink/45 mb-0.5">권한</dt>
-            <dd className="min-w-0">
+          <div className="shrink-0">
+            <dt className="text-[11px] font-medium text-ds-ink/50 mb-1.5 leading-none">
+              권한
+            </dt>
+            <dd className="min-h-[34px] flex items-center">
               {canManageUsers ? (
-                <div className="flex items-center gap-1.5 min-w-0">
+                <div className="flex items-center gap-1.5">
                   {inspectedUser.systemRole !== '팀원' && (
                     <span
                       className="inline-flex items-center justify-center w-6 h-6 rounded-lg bg-ds-ink/[0.07] border border-ds-ink/15 shrink-0"
@@ -962,21 +1137,21 @@ export const UserHierarchyModal: React.FC<UserHierarchyModalProps> = ({
                       value: r.role,
                       label: r.role,
                     }))}
-                    className="w-full max-w-[116px]"
+                    className="w-[124px] shrink-0"
                   />
                 </div>
               ) : (
-                <div className="pt-0.5">
-                  <SystemRoleBadge role={inspectedUser.systemRole} size="xs" />
-                </div>
+                <SystemRoleBadge role={inspectedUser.systemRole} size="xs" />
               )}
             </dd>
           </div>
 
           {/* Document Viewing Scope (Primary Org +N tooltip + Admin Pencil) */}
-          <div className="min-w-0 col-span-2 sm:col-span-2">
-            <dt className="text-ds-ink/45 mb-0.5">열람 범위</dt>
-            <dd className="pt-0.5 min-w-0">
+          <div className="min-w-[140px] flex-1">
+            <dt className="text-[11px] font-medium text-ds-ink/50 mb-1.5 leading-none">
+              열람 범위
+            </dt>
+            <dd className="min-h-[34px] flex items-center min-w-0">
               <ViewScopeBadge
                 scopeIds={inspectedUser.viewScopes}
                 canInspect={canInspectScope}
@@ -988,90 +1163,19 @@ export const UserHierarchyModal: React.FC<UserHierarchyModalProps> = ({
 
           {/* Email / Contact */}
           {isFull && (
-            <div className="min-w-0 hidden lg:block">
-              <dt className="text-ds-ink/45 mb-0.5">이메일</dt>
-              <dd className="text-ds-ink/80 truncate pt-0.5" title={inspectedUser.email}>
-                {inspectedUser.email}
+            <div className="min-w-[160px] max-w-[260px]">
+              <dt className="text-[11px] font-medium text-ds-ink/50 mb-1.5 leading-none">
+                이메일
+              </dt>
+              <dd
+                className="min-h-[34px] flex items-center text-ds-ink/85 min-w-0"
+                title={inspectedUser.email}
+              >
+                <span className="truncate">{inspectedUser.email}</span>
               </dd>
             </div>
           )}
         </dl>
-
-        {/* Project Admin Assignment (Admin-only 2-step flow; Read-only for non-admins) */}
-        <div
-          className={`flex items-center justify-between sm:justify-end gap-2 shrink-0 pt-2 ${
-            isFull ? 'lg:pt-0 lg:border-t-0 lg:border-l lg:pl-3' : 'xl:pt-0 xl:border-t-0 xl:border-l xl:pl-3'
-          } border-t border-ds-ink/10`}
-        >
-          {canManageUsers ? (
-            <button
-              type="button"
-              onClick={() => setAssigningProjectAdminUserId(inspectedUser.id)}
-              title="프로젝트 지정 및 확인 절차를 거쳐 프로젝트 관리자를 설정합니다 (시스템 권한과 별도)"
-              className={`h-8 px-2.5 rounded-xl text-[11px] font-semibold inline-flex items-center gap-1.5 whitespace-nowrap transition-all cursor-pointer border ${
-                managedCount > 0
-                  ? 'bg-ds-accent/18 border-ds-accent/55 text-ds-ink shadow-sm hover:bg-ds-accent/26'
-                  : 'bg-ds-ink/[0.06] hover:bg-ds-ink/14 border-ds-ink/16 text-ds-ink/80 hover:text-ds-ink'
-              }`}
-            >
-              <ShieldCheck
-                className={`w-3.5 h-3.5 shrink-0 ${
-                  managedCount > 0 ? 'ds-accent-icon' : 'text-ds-ink/50'
-                }`}
-              />
-              <span>
-                {managedCount > 0
-                  ? `프로젝트 관리자 (${managedCount})`
-                  : '프로젝트 관리자 지정'}
-              </span>
-            </button>
-          ) : (
-            <span
-              title="프로젝트 관리자 지정은 시스템운용자 또는 최고관리자 권한이 필요합니다."
-              className={`h-8 px-2.5 rounded-xl text-[11px] font-medium inline-flex items-center gap-1.5 whitespace-nowrap border ${
-                managedCount > 0
-                  ? 'bg-ds-accent/12 border-ds-accent/35 text-ds-ink/90'
-                  : 'bg-ds-ink/[0.04] border-ds-ink/10 text-ds-ink/50'
-              }`}
-            >
-              {managedCount > 0 ? (
-                <ShieldCheck className="w-3.5 h-3.5 ds-accent-icon shrink-0" />
-              ) : (
-                <Lock className="w-3 h-3 text-ds-ink/40 shrink-0" />
-              )}
-              <span>
-                {managedCount > 0
-                  ? `프로젝트 관리자 (${managedCount})`
-                  : '프로젝트 관리자 미지정'}
-              </span>
-            </span>
-          )}
-
-          {activeNavigationPool.length > 1 && inspectedUserIndex >= 0 && (
-            <div
-              className={`hidden ${
-                isFull ? 'lg:flex' : 'xl:flex'
-              } items-center gap-1 shrink-0 border-l border-ds-ink/10 pl-2.5`}
-            >
-              <button
-                type="button"
-                onClick={() => stepInspectedUser(-1)}
-                aria-label="이전 구성원"
-                className="w-7 h-7 rounded-full ds-btn-ghost flex items-center justify-center cursor-pointer"
-              >
-                <ChevronLeft className="w-3.5 h-3.5" />
-              </button>
-              <button
-                type="button"
-                onClick={() => stepInspectedUser(1)}
-                aria-label="다음 구성원"
-                className="w-7 h-7 rounded-full ds-btn-ghost flex items-center justify-center cursor-pointer"
-              >
-                <ChevronRight className="w-3.5 h-3.5" />
-              </button>
-            </div>
-          )}
-        </div>
       </motion.section>
     );
   };
