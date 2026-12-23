@@ -23,6 +23,7 @@ import {
   Trash2,
   Upload,
   User,
+  X,
 } from 'lucide-react';
 import {
   ArchiveDocument,
@@ -1117,6 +1118,7 @@ interface SpatialCardRibbonProps {
     id: ScreenAnchorId,
     size: DashboardWidgetSize
   ) => void;
+  onHideDashboardWidget?: (id: ScreenAnchorId) => void;
 }
 
 function formatDateYMD(d: Date): string {
@@ -1196,6 +1198,7 @@ export const SpatialCardRibbon: React.FC<SpatialCardRibbonProps> = React.memo(({
   onReorderDashboardWidgets,
   onMoveDashboardWidget,
   onResizeDashboardWidget,
+  onHideDashboardWidget,
 }) => {
   const isDashboard = layoutMode === 'dashboard';
   const [draggingWidgetId, setDraggingWidgetId] =
@@ -1394,39 +1397,58 @@ export const SpatialCardRibbon: React.FC<SpatialCardRibbonProps> = React.memo(({
                 </div>
               </div>
 
-              {/* Size Selector (S / M / L / XL with per-widget constraints) */}
-              <div
-                role="group"
-                aria-label={`${meta?.labelKo ?? anchorId} 크기 선택`}
-                className="inline-flex items-center gap-0.5 p-0.5 rounded-lg bg-ds-ink/[0.07] border border-ds-ink/10 shrink-0"
-              >
-                {ALL_SIZES.map((sz) => {
-                  const allowed = allowedSizes.includes(sz);
-                  const active = resolvedSize === sz;
-                  return (
-                    <button
-                      key={sz}
-                      type="button"
-                      disabled={!allowed}
-                      aria-pressed={active}
-                      title={
-                        allowed
-                          ? `${sz} (${DASHBOARD_SIZE_META[sz].colsLabel})`
-                          : '콘텐츠 잘림 방지를 위해 이 크기는 지원하지 않습니다.'
-                      }
-                      onClick={() => onResizeDashboardWidget?.(anchorId, sz)}
-                      className={`min-w-[24px] h-5 px-1.5 rounded-md text-[10px] font-bold transition-all ${
-                        active
-                          ? 'ds-btn-accent shadow-sm'
-                          : allowed
-                            ? 'text-ds-ink/70 hover:text-ds-ink hover:bg-ds-ink/12 cursor-pointer'
-                            : 'text-ds-ink/25 cursor-not-allowed line-through'
-                      }`}
-                    >
-                      {sz}
-                    </button>
-                  );
-                })}
+              {/* Size Selector (S / M / L / XL) + Hide Widget (X) */}
+              <div className="inline-flex items-center gap-1.5 shrink-0">
+                <div
+                  role="group"
+                  aria-label={`${meta?.labelKo ?? anchorId} 크기 선택`}
+                  className="inline-flex items-center gap-0.5 p-0.5 rounded-lg bg-ds-ink/[0.07] border border-ds-ink/10 shrink-0"
+                >
+                  {ALL_SIZES.map((sz) => {
+                    const allowed = allowedSizes.includes(sz);
+                    const active = resolvedSize === sz;
+                    return (
+                      <button
+                        key={sz}
+                        type="button"
+                        disabled={!allowed}
+                        aria-pressed={active}
+                        title={
+                          allowed
+                            ? `${sz} (${DASHBOARD_SIZE_META[sz].colsLabel})`
+                            : '콘텐츠 잘림 방지를 위해 이 크기는 지원하지 않습니다.'
+                        }
+                        onClick={() => onResizeDashboardWidget?.(anchorId, sz)}
+                        className={`min-w-[24px] h-5 px-1.5 rounded-md text-[10px] font-bold transition-all ${
+                          active
+                            ? 'ds-btn-accent shadow-sm'
+                            : allowed
+                              ? 'text-ds-ink/70 hover:text-ds-ink hover:bg-ds-ink/12 cursor-pointer'
+                              : 'text-ds-ink/25 cursor-not-allowed line-through'
+                        }`}
+                      >
+                        {sz}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {onHideDashboardWidget && (
+                  <button
+                    type="button"
+                    disabled={orderedWidgetIds.length <= 1}
+                    onClick={() => onHideDashboardWidget(anchorId)}
+                    aria-label={`${meta?.labelKo ?? anchorId} 위젯 숨기기`}
+                    title={
+                      orderedWidgetIds.length <= 1
+                        ? '최소 1개 이상의 위젯은 표시되어야 합니다.'
+                        : '위젯 숨기기'
+                    }
+                    className="w-6 h-6 rounded-lg bg-ds-ink/[0.07] hover:bg-status-danger-soft text-ds-ink/65 hover:text-status-danger-text disabled:opacity-30 disabled:cursor-not-allowed flex items-center justify-center transition-colors cursor-pointer shrink-0"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                )}
               </div>
             </div>
           )}

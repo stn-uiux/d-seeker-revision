@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Check, RotateCcw, SlidersHorizontal, X } from 'lucide-react';
+import { Check, Plus, RotateCcw, SlidersHorizontal, X } from 'lucide-react';
 import {
   ArchiveDocument,
   BEDROOM_SCENE_IMAGE,
@@ -8,6 +8,7 @@ import {
   BoardWidgetState,
   DashboardWidgetSize,
   DocumentFolderKey,
+  MAIN_WIDGET_REGISTRY,
   MainViewMode,
   ROOM_COLOR_THEMES,
   ScreenAnchorId,
@@ -106,6 +107,8 @@ interface TriWallRoomStageProps {
     id: ScreenAnchorId,
     size: DashboardWidgetSize
   ) => void;
+  hiddenDashboardWidgetIds?: ScreenAnchorId[];
+  onToggleDashboardWidgetVisibility?: (id: ScreenAnchorId) => void;
   onDashboardActiveAnchorChange?: (anchorId: ScreenAnchorId) => void;
 }
 
@@ -171,6 +174,8 @@ export const TriWallRoomStage: React.FC<TriWallRoomStageProps> = React.memo(({
   onReorderDashboardWidgets,
   onMoveDashboardWidget,
   onResizeDashboardWidget,
+  hiddenDashboardWidgetIds = [],
+  onToggleDashboardWidgetVisibility,
   onDashboardActiveAnchorChange,
 }) => {
   const [bedImgFailed, setBedImgFailed] = useState(false);
@@ -608,6 +613,7 @@ export const TriWallRoomStage: React.FC<TriWallRoomStageProps> = React.memo(({
     onReorderDashboardWidgets,
     onMoveDashboardWidget,
     onResizeDashboardWidget,
+    onHideDashboardWidget: onToggleDashboardWidgetVisibility,
   };
 
   return (
@@ -771,6 +777,33 @@ export const TriWallRoomStage: React.FC<TriWallRoomStageProps> = React.memo(({
                     </div>
                   )}
                 </div>
+
+                {/* Hidden Widgets Quick-Restore Bar in Dashboard Edit Mode */}
+                {isDashboardEditing && hiddenDashboardWidgetIds.length > 0 && (
+                  <div className="w-full max-w-[1440px] mx-auto mb-3 sm:mb-4 px-3.5 py-2.5 rounded-2xl mr-glass-card border border-dashed border-ds-border flex flex-wrap items-center gap-2">
+                    <span className="text-[11.5px] font-semibold text-ds-ink/70 mr-1 shrink-0">
+                      숨긴 위젯 추가 ({hiddenDashboardWidgetIds.length})
+                    </span>
+                    {hiddenDashboardWidgetIds.map((widgetId) => {
+                      const meta = MAIN_WIDGET_REGISTRY.find(
+                        (w) => w.id === widgetId
+                      );
+                      return (
+                        <button
+                          key={widgetId}
+                          type="button"
+                          onClick={() =>
+                            onToggleDashboardWidgetVisibility?.(widgetId)
+                          }
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-ds-ink/[0.08] hover:bg-ds-accent/20 border border-ds-ink/14 hover:border-ds-accent/45 text-[11.5px] font-semibold text-ds-ink transition-colors cursor-pointer"
+                        >
+                          <Plus className="w-3 h-3 ds-accent-icon" />
+                          <span>{meta?.labelKo ?? widgetId}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
 
                 <SpatialCardRibbon
                   {...ribbonProps}

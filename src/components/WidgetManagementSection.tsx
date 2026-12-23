@@ -247,8 +247,11 @@ export const WidgetManagementSection: React.FC<WidgetManagementSectionProps> = (
       const fallback = after ?? before;
       if (fallback) {
         nextStartId = fallback.id;
-        const fallbackLabel = WIDGET_META_MAP[fallback.id]?.labelKo ?? fallback.id;
-        nextNotice = `시작 위젯이 숨김 처리되어 「${fallbackLabel}」 위젯으로 자동 변경되었습니다.`;
+        if (mode === 'spatial') {
+          const fallbackLabel =
+            WIDGET_META_MAP[fallback.id]?.labelKo ?? fallback.id;
+          nextNotice = `시작 위젯이 숨김 처리되어 「${fallbackLabel}」 위젯으로 자동 변경되었습니다.`;
+        }
       }
     }
 
@@ -259,11 +262,13 @@ export const WidgetManagementSection: React.FC<WidgetManagementSectionProps> = (
     });
   };
 
+  const isDashboard = mode === 'dashboard';
+
   return (
     <div className="flex flex-col gap-2 pb-3 border-b border-ds-ink/10">
       <div className="flex items-center justify-between gap-2 text-[11px]">
         <span className="font-semibold text-ds-ink/80">
-          위젯 관리 ({mode === 'spatial' ? '공간형' : '대시보드'})
+          위젯 관리 ({isDashboard ? '대시보드' : '공간형'})
         </span>
         <div className="flex items-center gap-2">
           <span className="text-ds-ink/55 tabular-nums">
@@ -283,26 +288,79 @@ export const WidgetManagementSection: React.FC<WidgetManagementSectionProps> = (
       </div>
 
       <p className="text-[10.5px] text-ds-ink/52 leading-snug">
-        좌측 핸들을 드래그해 순서를 바꾸고, 시작 위젯과 표시 여부를 설정하세요.
+        {isDashboard
+          ? "표시할 위젯을 켜거나 끄세요. 순서와 크기는 상단 '위젯 편집'에서 직접 변경할 수 있습니다."
+          : '좌측 핸들을 드래그해 순서를 바꾸고, 시작 위젯과 표시 여부를 설정하세요.'}
       </p>
 
-      <Reorder.Group
-        axis="y"
-        values={displayedWidgets}
-        onReorder={handleReorder}
-        className="flex flex-col gap-1.5 max-h-[244px] overflow-y-auto mr-scroll pr-0.5"
-      >
-        {displayedWidgets.map((item) => (
-          <WidgetOrderRow
-            key={item.id}
-            item={item}
-            isStartWidget={config.startWidgetId === item.id}
-            onSelectStart={handleSelectStart}
-            onToggleVisible={handleToggleVisible}
-            radioGroupName={`start-widget-${mode}`}
-          />
-        ))}
-      </Reorder.Group>
+      {isDashboard ? (
+        <div className="flex flex-col gap-1.5 max-h-[244px] overflow-y-auto mr-scroll pr-0.5">
+          {displayedWidgets.map((item) => {
+            const meta = WIDGET_META_MAP[item.id];
+            if (!meta) return null;
+            return (
+              <div
+                key={item.id}
+                className={`flex items-center gap-2.5 px-2.5 py-1.5 rounded-xl border transition-colors select-none ${
+                  item.visible
+                    ? 'bg-ds-ink/[0.04] border-ds-ink/10 hover:bg-ds-ink/[0.08]'
+                    : 'bg-ds-ink/[0.02] border-ds-ink/6 opacity-50'
+                }`}
+              >
+                <span
+                  className={`w-6 h-6 rounded-lg flex items-center justify-center shrink-0 ${
+                    item.visible
+                      ? 'bg-ds-ink/[0.08] ds-accent-icon'
+                      : 'bg-ds-ink/[0.05] text-ds-ink/45'
+                  }`}
+                >
+                  {renderWidgetIcon(item.id)}
+                </span>
+                <span className="flex-1 min-w-0 text-xs font-medium text-ds-ink truncate">
+                  {meta.labelKo}
+                </span>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={item.visible}
+                  aria-label={`${meta.labelKo} ${item.visible ? '숨기기' : '표시하기'}`}
+                  onClick={() => handleToggleVisible(item.id)}
+                  className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full border transition-colors cursor-pointer ${
+                    item.visible
+                      ? 'bg-[var(--fd-accent)] border-transparent'
+                      : 'bg-ds-ink/18 border-ds-ink/15'
+                  }`}
+                >
+                  <span
+                    aria-hidden="true"
+                    className={`inline-block h-3.5 w-3.5 rounded-full bg-white shadow-sm transition-transform ${
+                      item.visible ? 'translate-x-[18px]' : 'translate-x-[3px]'
+                    }`}
+                  />
+                </button>
+              </div>
+            );
+          })}
+        </div>
+      ) : (
+        <Reorder.Group
+          axis="y"
+          values={displayedWidgets}
+          onReorder={handleReorder}
+          className="flex flex-col gap-1.5 max-h-[244px] overflow-y-auto mr-scroll pr-0.5"
+        >
+          {displayedWidgets.map((item) => (
+            <WidgetOrderRow
+              key={item.id}
+              item={item}
+              isStartWidget={config.startWidgetId === item.id}
+              onSelectStart={handleSelectStart}
+              onToggleVisible={handleToggleVisible}
+              radioGroupName={`start-widget-${mode}`}
+            />
+          ))}
+        </Reorder.Group>
+      )}
 
       {notice && (
         <div
