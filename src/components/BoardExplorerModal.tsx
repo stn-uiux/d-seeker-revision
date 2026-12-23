@@ -6,7 +6,9 @@ import {
   ChevronLeft,
   ChevronRight,
   Eye,
+  Maximize,
   MessageSquare,
+  Minimize,
   Pencil,
   PenLine,
   Search,
@@ -51,6 +53,7 @@ interface BoardExplorerModalProps {
   onToggleBoardBookmark: (postId: string) => void;
   onOpenBoardPost: (postId: string) => void;
   onAddBoardComment: (postId: string, text: string) => void;
+  isFullscreenWorkspace?: boolean;
 }
 
 export function buildPaginationRange(
@@ -83,7 +86,10 @@ export const BoardExplorerModal: React.FC<BoardExplorerModalProps> = ({
   onToggleBoardBookmark,
   onOpenBoardPost,
   onAddBoardComment,
+  isFullscreenWorkspace = false,
 }) => {
+  const [isFullscreen, setIsFullscreen] = useState(false);
+  const effectiveFullscreen = isFullscreenWorkspace || isFullscreen;
   const [modalPage, setModalPage] = useState<number>(1);
   const [deleteConfirmPostId, setDeleteConfirmPostId] = useState<string | null>(
     null
@@ -154,16 +160,36 @@ export const BoardExplorerModal: React.FC<BoardExplorerModalProps> = ({
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
-          onClick={onClose}
-          className="fixed inset-0 z-[130] bg-black/70 backdrop-blur-md flex items-center justify-center p-3 sm:p-6"
+          onClick={effectiveFullscreen ? undefined : onClose}
+          className={`fixed inset-0 z-[130] flex items-center justify-center ${
+            effectiveFullscreen
+              ? 'p-0 bg-ds-base'
+              : 'bg-black/70 backdrop-blur-md p-3 sm:p-6'
+          }`}
         >
           <motion.div
-            initial={{ opacity: 0, scale: 0.96, y: 14 }}
-            animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.96, y: 12 }}
-            transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+            initial={
+              effectiveFullscreen
+                ? { opacity: 0 }
+                : { opacity: 0, scale: 0.96, y: 14 }
+            }
+            animate={
+              effectiveFullscreen
+                ? { opacity: 1 }
+                : { opacity: 1, scale: 1, y: 0 }
+            }
+            exit={
+              effectiveFullscreen
+                ? { opacity: 0 }
+                : { opacity: 0, scale: 0.96, y: 12 }
+            }
+            transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
             onClick={(e) => e.stopPropagation()}
-            className="ds-modal-shell border border-ds-ink/18 rounded-3xl w-full max-w-[920px] h-[min(86dvh,740px)] flex flex-col overflow-hidden text-ds-ink shadow-2xl"
+            className={`ds-modal-shell flex flex-col overflow-hidden text-ds-ink transition-all duration-200 ${
+              effectiveFullscreen
+                ? 'w-full h-[100dvh] rounded-none border-0 shadow-none'
+                : 'border border-ds-ink/18 rounded-3xl w-full max-w-[920px] h-[min(86dvh,740px)] shadow-2xl'
+            }`}
           >
             {/* Header */}
             <div className="px-5 sm:px-6 py-4 border-b border-ds-ink/12 flex items-center justify-between gap-3 shrink-0 bg-ds-ink/[0.03]">
@@ -245,6 +271,22 @@ export const BoardExplorerModal: React.FC<BoardExplorerModalProps> = ({
                       }
                     />
                     <span>{activePost.bookmarked ? '북마크됨' : '북마크'}</span>
+                  </button>
+                )}
+                {!isFullscreenWorkspace && (
+                  <button
+                    type="button"
+                    onClick={() => setIsFullscreen((prev) => !prev)}
+                    title={isFullscreen ? '원래 크기로 축소' : '전체 화면'}
+                    aria-label={isFullscreen ? '원래 크기로 축소' : '전체 화면으로 확대'}
+                    aria-pressed={isFullscreen}
+                    className="w-9 h-9 rounded-full bg-ds-ink/8 hover:bg-ds-ink/16 border border-ds-ink/14 flex items-center justify-center text-ds-ink/80 hover:text-ds-ink transition-colors cursor-pointer"
+                  >
+                    {isFullscreen ? (
+                      <Minimize className="w-4 h-4" />
+                    ) : (
+                      <Maximize className="w-4 h-4" />
+                    )}
                   </button>
                 )}
                 <button
