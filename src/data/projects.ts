@@ -144,11 +144,14 @@ export function matchesProjectQuery(
   const trimmed = rawQuery.trim().toLowerCase();
   if (!trimmed) return true;
   if (name.toLowerCase().includes(trimmed)) return true;
+  const compactQuery = trimmed.replace(/[-\s]/g, '');
+  if (compactQuery && name.toLowerCase().replace(/\s+/g, '').includes(compactQuery)) {
+    return true;
+  }
   if (code) {
     const codeLower = code.toLowerCase();
     if (codeLower.includes(trimmed)) return true;
-    const strippedQuery = trimmed.replace(/-/g, '');
-    if (strippedQuery && codeLower.replace(/-/g, '').includes(strippedQuery)) {
+    if (compactQuery && codeLower.replace(/[-\s]/g, '').includes(compactQuery)) {
       return true;
     }
   }

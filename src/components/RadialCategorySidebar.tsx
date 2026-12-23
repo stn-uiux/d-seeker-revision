@@ -320,17 +320,18 @@ export const RadialCategorySidebar: React.FC<RadialCategorySidebarProps> = ({
       .slice(0, 7);
   }, [categories, searchQuery]);
 
-  // ==================== ROUNDED-RECTANGLE CONVEYOR RAIL GEOMETRY ====================
+  // ==================== COMPACT ROUNDED-RECTANGLE CONVEYOR RAIL GEOMETRY ====================
   // Straight vertical column through the main viewing window, transitioning C1-smoothly
   // onto circular top-right & bottom-right corners where items gracefully curve away.
-  const rimX = clamp(stageSize.w * 0.36, 118, 134);
+  // Header controls moved to top bar so the rail shifts left and saves ~120px of width.
+  const rimX = clamp(stageSize.w * 0.13, 26, 32);
   const cy = stageSize.h / 2;
-  const totalRailH = Math.max(190, stageSize.h - 26);
-  const cornerR = clamp(totalRailH * 0.22, 54, 102);
+  const totalRailH = Math.max(190, stageSize.h - 24);
+  const cornerR = clamp(totalRailH * 0.2, 46, 84);
   const halfStraight = Math.max(26, totalRailH / 2 - cornerR);
-  const itemPitch = 52;
-  const pillWidth = clamp(stageSize.w - rimX - 18, 174, 204);
-  const pillHeight = 42;
+  const itemPitch = 50;
+  const pillWidth = clamp(stageSize.w - rimX - 14, 176, 196);
+  const pillHeight = 40;
 
   // Render generous virtual infinite-loop window [-7..+7] so straight + corner items fill the stage
   const baseSlot = Math.round(renderOffset);
@@ -397,7 +398,7 @@ export const RadialCategorySidebar: React.FC<RadialCategorySidebarProps> = ({
         slotIndex,
         item,
         delta,
-        x: arcX - 10,
+        x: arcX - 8,
         y: arcY - pillHeight / 2,
         scale,
         opacity,
@@ -411,14 +412,14 @@ export const RadialCategorySidebar: React.FC<RadialCategorySidebarProps> = ({
 
   return (
     <aside
-      className="hidden md:flex relative md:w-[344px] lg:w-[366px] h-full shrink-0 border-r border-ds-border-subtle flex-col overflow-hidden"
+      className="hidden md:flex relative md:w-[228px] lg:w-[244px] h-full shrink-0 border-r border-ds-border-subtle flex-col overflow-hidden"
       style={{
         background:
           'linear-gradient(180deg, color-mix(in srgb, var(--ds-bg-base) 52%, var(--ds-surface-deep)) 0%, color-mix(in srgb, var(--ds-bg-base) 74%, var(--ds-surface-deep)) 100%)',
       }}
     >
-      {/* Top Type Quick Search */}
-      <div className="relative z-40 px-3.5 pt-3 pb-2.5 border-b border-ds-border-subtle shrink-0">
+      {/* Top Type Quick Search + Compact 전체 선택 / 전체 미선택 Header */}
+      <div className="relative z-40 px-3 pt-3 pb-2.5 border-b border-ds-border-subtle shrink-0 flex flex-col gap-2">
         <form
           onSubmit={(e) => {
             e.preventDefault();
@@ -513,6 +514,46 @@ export const RadialCategorySidebar: React.FC<RadialCategorySidebarProps> = ({
             )}
           </div>
         )}
+
+        {/* Compact Top Header: 유형 (N종) + 전체 선택 / 전체 미선택 */}
+        <div className="flex items-center justify-between gap-1.5 pt-0.5">
+          <div className="flex items-baseline gap-1.5 min-w-0">
+            <span className="font-display text-xs font-bold tracking-tight text-ds-ink shrink-0">
+              유형
+            </span>
+            <span className="text-[10.5px] text-ds-ink/50 tabular-nums truncate">
+              {selectionMode === 'custom' && selectedTypes.length > 0
+                ? `${selectedTypes.length}/${categories.length}`
+                : `${categories.length}종`}
+            </span>
+          </div>
+          <div className="flex items-center gap-1 shrink-0">
+            <button
+              type="button"
+              onClick={onSelectAll}
+              aria-pressed={selectionMode === 'all'}
+              className={`px-2 py-1 rounded-lg text-[10.5px] font-semibold transition-all cursor-pointer whitespace-nowrap inline-flex items-center gap-0.5 ${
+                selectionMode === 'all'
+                  ? 'ds-btn-accent shadow-xs'
+                  : 'bg-ds-ink/[0.07] hover:bg-ds-ink/[0.13] text-ds-ink/75 hover:text-ds-ink border border-ds-border-subtle'
+              }`}
+            >
+              <span>전체 선택</span>
+            </button>
+            <button
+              type="button"
+              onClick={onSelectNone}
+              aria-pressed={selectionMode === 'none'}
+              className={`px-2 py-1 rounded-lg text-[10.5px] font-medium transition-all cursor-pointer whitespace-nowrap ${
+                selectionMode === 'none'
+                  ? 'ds-btn-solid shadow-xs'
+                  : 'bg-ds-ink/[0.05] hover:bg-ds-ink/[0.12] text-ds-ink/65 hover:text-ds-ink border border-ds-border-subtle'
+              }`}
+            >
+              <span>미선택</span>
+            </button>
+          </div>
+        </div>
       </div>
 
       {/* Vertical Rounded-Corner Conveyor Carousel Stage */}
@@ -619,61 +660,6 @@ export const RadialCategorySidebar: React.FC<RadialCategorySidebarProps> = ({
             strokeWidth="1"
           />
         </svg>
-
-        {/* Fixed Left Editorial Header + 전체 선택 / 전체 미선택 Controls */}
-        <div
-          onPointerDown={(e) => e.stopPropagation()}
-          className="absolute left-3.5 z-30 flex flex-col items-start pointer-events-auto"
-          style={{
-            top: `${cy}px`,
-            transform: 'translateY(-50%)',
-            width: `${Math.max(88, rimX - 24)}px`,
-          }}
-        >
-          <span className="font-display text-[17px] font-semibold tracking-tight text-ds-ink leading-tight">
-            유형
-          </span>
-          <span className="text-[11px] text-ds-ink/50 tabular-nums mt-0.5">
-            전체 {categories.length}종
-          </span>
-
-          {selectionMode === 'custom' && selectedTypes.length > 0 && (
-            <span className="text-[10.5px] font-semibold ds-accent-text tabular-nums mt-1">
-              {selectedTypes.length}개 선택
-            </span>
-          )}
-
-          {/* 전체 선택 / 전체 미선택 Controls */}
-          <div className="mt-3 flex flex-col gap-1.5 w-full">
-            <button
-              type="button"
-              onClick={onSelectAll}
-              aria-pressed={selectionMode === 'all'}
-              className={`w-full px-2.5 py-1.5 rounded-lg text-[11px] font-semibold text-left transition-all cursor-pointer whitespace-nowrap flex items-center justify-between gap-1 ${
-                selectionMode === 'all'
-                  ? 'ds-btn-accent shadow-sm'
-                  : 'bg-ds-ink/[0.07] hover:bg-ds-ink/[0.13] text-ds-ink/75 hover:text-ds-ink border border-ds-border-subtle'
-              }`}
-            >
-              <span>전체 선택</span>
-              {selectionMode === 'all' && (
-                <Check className="w-3 h-3 stroke-[3] shrink-0" />
-              )}
-            </button>
-            <button
-              type="button"
-              onClick={onSelectNone}
-              aria-pressed={selectionMode === 'none'}
-              className={`w-full px-2.5 py-1.5 rounded-lg text-[11px] font-medium text-left transition-all cursor-pointer whitespace-nowrap flex items-center justify-between gap-1 ${
-                selectionMode === 'none'
-                  ? 'ds-btn-solid shadow-sm'
-                  : 'bg-ds-ink/[0.05] hover:bg-ds-ink/[0.12] text-ds-ink/65 hover:text-ds-ink border border-ds-border-subtle'
-              }`}
-            >
-              <span>전체 미선택</span>
-            </button>
-          </div>
-        </div>
 
         {/* Conveyor Capsule Buttons (Straight vertical track in middle, circular corners at top & bottom) */}
         {visibleSlots.map(
