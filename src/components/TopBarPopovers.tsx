@@ -279,6 +279,7 @@ interface AccountPopoverProps {
   managedProjectCount: number;
   activeThemeName?: string;
   onOpenThemeStudio?: () => void;
+  onOpenProfileEdit?: () => void;
   onChangeSystemRole: (role: SystemRole) => void;
   onOpenGuide: () => void;
   onLogout: () => void;
@@ -297,6 +298,7 @@ export const AccountPopover: React.FC<AccountPopoverProps> = ({
   managedProjectCount,
   activeThemeName,
   onOpenThemeStudio,
+  onOpenProfileEdit,
   onChangeSystemRole,
   onOpenGuide,
   onLogout,
@@ -396,6 +398,21 @@ export const AccountPopover: React.FC<AccountPopoverProps> = ({
               </span>
             </div>
           </div>
+        )}
+
+        {/* 내 정보 수정 (우측 슬라이드 패널 진입) */}
+        {onOpenProfileEdit && (
+          <button
+            type="button"
+            onClick={() => {
+              onClose();
+              onOpenProfileEdit();
+            }}
+            className="w-full px-3 py-2.5 rounded-xl hover:bg-ds-ink/[0.08] transition-colors flex items-center gap-2.5 text-[13px] font-medium text-ds-ink cursor-pointer"
+          >
+            <Pencil className="w-4 h-4 text-ds-ink/70 shrink-0" />
+            <span>내 정보 수정</span>
+          </button>
         )}
 
         {/* Mobile-only Spatial Style & Color Switcher trigger */}

@@ -34,7 +34,9 @@ import {
   BoardPost,
   BoardWidgetState,
   canBoardCategoryBeAnonymous,
+  createDefaultViewModeLayoutConfig,
   CustomFolderNode,
+  DashboardWidgetSize,
   DocumentDeleteRequest,
   DocumentDeleteRequestRecord,
   DocumentFileFormat,
@@ -44,14 +46,23 @@ import {
   INITIAL_CUSTOM_FOLDERS,
   INITIAL_DELETE_REQUESTS,
   INITIAL_SEARCH_FILTER,
+  MAIN_WIDGET_REGISTRY,
+  MainLayoutPreferences,
+  MainViewMode,
   ROOM_COLOR_THEMES,
   SAMPLE_ARCHIVE_DOCS,
   ScreenAnchorId,
   SearchFilterState,
+  ViewModeLayoutConfig,
 } from './types/bedroom';
+import {
+  loadUserLayoutPreferences,
+  saveUserLayoutPreferences,
+} from './utils/layoutPreferencesStorage';
 import { AnimatePresence, motion } from 'motion/react';
 import { CARD_RIBBON_WIDTH } from './components/SpatialCardRibbon';
 import { TriWallRoomStage } from './components/TriWallRoomStage';
+import { WidgetManagementSection } from './components/WidgetManagementSection';
 import { PermissionOrb } from './components/PermissionOrb';
 import {
   AgentAlertPayload,
@@ -88,6 +99,10 @@ import {
   NotificationsPopover,
   WorkspaceGuideModal,
 } from './components/TopBarPopovers';
+import {
+  MyProfileEditDrawer,
+  ProfileSaveResult,
+} from './components/MyProfileEditDrawer';
 import { INITIAL_PARTNERS, PartnerItem, PartnerProject } from './data/partners';
 import {
   CURRENT_USER_PROJECT_ADMIN,
@@ -162,7 +177,13 @@ const BOARD_POSTS_STORAGE_KEY = 'dseeker_board_posts_v1';
 type UserOverridePatch = Partial<
   Pick<
     UserItem,
-    'rank' | 'systemRole' | 'viewScopes' | 'isProjectAdmin' | 'managedProjectIds'
+    | 'rank'
+    | 'systemRole'
+    | 'viewScopes'
+    | 'isProjectAdmin'
+    | 'managedProjectIds'
+    | 'phone'
+    | 'email'
   >
 >;
 
@@ -308,6 +329,106 @@ export default function App() {
     return 'theme';
   });
 
+  // Main screen view mode & Phase 2/3 user-scoped layout preferences
+  const accessibleWidgetIds = useMemo<ScreenAnchorId[]>(
+    () => MAIN_WIDGET_REGISTRY.map((w) => w.id),
+    []
+  );
+
+  const [initialUserLayout] = useState(() =>
+    loadUserLayoutPreferences(
+      'current-user',
+      MAIN_WIDGET_REGISTRY.map((w) => w.id)
+    )
+  );
+
+  const [mainViewMode, setMainViewMode] = useState<MainViewMode>(
+    initialUserLayout.viewMode
+  );
+  const mainViewModeRef = useRef<MainViewMode>(initialUserLayout.viewMode);
+  useEffect(() => {
+    mainViewModeRef.current = mainViewMode;
+  }, [mainViewMode]);
+  const [dashboardActiveAnchorId, setDashboardActiveAnchorId] =
+    useState<ScreenAnchorId>(
+      initialUserLayout.preferences.dashboard.startWidgetId
+    );
+
+  // Independent per-mode widget order, visibility, size, and start widget (instant-applied in settings)
+  const [appliedLayoutPrefs, setAppliedLayoutPrefs] =
+    useState<MainLayoutPreferences>(initialUserLayout.preferences);
+
+  // Phase 3: Dashboard direct widget edit mode state & reset confirmation state
+  const [isDashboardEditing, setIsDashboardEditing] = useState<boolean>(false);
+  const [dashboardEditDraft, setDashboardEditDraft] =
+    useState<ViewModeLayoutConfig | null>(null);
+  const [resetConfirmContext, setResetConfirmContext] = useState<{
+    source: 'settings' | 'dashboard-edit';
+    mode: MainViewMode;
+  } | null>(null);
+  const [layoutStorageNotice, setLayoutStorageNotice] = useState<string | null>(
+    null
+  );
+
+  const activeAppliedModeConfig =
+    mainViewMode === 'dashboard' && isDashboardEditing && dashboardEditDraft
+      ? dashboardEditDraft
+      : appliedLayoutPrefs[mainViewMode];
+
+  const visibleWidgetIds = useMemo<ScreenAnchorId[]>(() => {
+    const accessibleSet = new Set(accessibleWidgetIds);
+    const filtered = activeAppliedModeConfig.widgets
+      .filter((w) => w.visible && accessibleSet.has(w.id))
+      .map((w) => w.id);
+    return filtered.length > 0 ? filtered : [accessibleWidgetIds[0] ?? 'search'];
+  }, [activeAppliedModeConfig.widgets, accessibleWidgetIds]);
+
+  const dashboardWidgetSizes = useMemo<
+    Partial<Record<ScreenAnchorId, DashboardWidgetSize>>
+  >(() => {
+    const src =
+      isDashboardEditing && dashboardEditDraft
+        ? dashboardEditDraft
+        : appliedLayoutPrefs.dashboard;
+    const map: Partial<Record<ScreenAnchorId, DashboardWidgetSize>> = {};
+    for (const item of src.widgets) {
+      if (item.size) map[item.id] = item.size;
+    }
+    return map;
+  }, [isDashboardEditing, dashboardEditDraft, appliedLayoutPrefs.dashboard]);
+
+  const { dynamicAnchors, dynamicRibbonWidth } = useMemo(() => {
+    const metaById = new Map(MAIN_WIDGET_REGISTRY.map((w) => [w.id, w]));
+    let cursorX = 0;
+    const anchors: Array<{
+      id: ScreenAnchorId;
+      label: string;
+      centerX: number;
+    }> = [];
+    visibleWidgetIds.forEach((id, idx) => {
+      const meta = metaById.get(id);
+      const w = meta?.spatialWidth ?? 310;
+      if (idx > 0) cursorX += 20;
+      anchors.push({
+        id,
+        label: meta?.dockLabel ?? id,
+        centerX: cursorX + w / 2,
+      });
+      cursorX += w;
+    });
+    return {
+      dynamicAnchors: anchors,
+      dynamicRibbonWidth: Math.max(300, cursorX),
+    };
+  }, [visibleWidgetIds]);
+
+  const dynamicAnchorsRef = useRef(dynamicAnchors);
+  const dynamicRibbonWidthRef = useRef(dynamicRibbonWidth);
+  useEffect(() => {
+    dynamicAnchorsRef.current = dynamicAnchors;
+    dynamicRibbonWidthRef.current = dynamicRibbonWidth;
+  }, [dynamicAnchors, dynamicRibbonWidth]);
+
   const [customBgUrl, setCustomBgUrl] = useState<string | null>(() => {
     try {
       return localStorage.getItem(DESIGN_CUSTOM_BG_STORAGE_KEY);
@@ -396,6 +517,10 @@ export default function App() {
   const [isDocHistoryOpen, setIsDocHistoryOpen] = useState<boolean>(false);
   const [isRecentDocsOpen, setIsRecentDocsOpen] = useState<boolean>(false);
   const [isGuideOpen, setIsGuideOpen] = useState<boolean>(false);
+  const [isProfileEditOpen, setIsProfileEditOpen] = useState<boolean>(false);
+  const [profileSuccessToast, setProfileSuccessToast] = useState<string | null>(
+    null
+  );
   const [isIntegratedSearchOpen, setIsIntegratedSearchOpen] =
     useState<boolean>(false);
   const searchExpandTimerRef = useRef<number | null>(null);
@@ -703,6 +828,53 @@ export default function App() {
     },
     [currentSystemRole]
   );
+
+  // Self-only profile update (phone & email only; never alters rank/role/scopes or other users)
+  const handleUpdateOwnProfile = useCallback(
+    (patch: { phone: string; email: string }): ProfileSaveResult => {
+      const targetId = currentUserRecord.id;
+      const nextPhone = patch.phone.trim();
+      const nextEmail = patch.email.trim();
+      try {
+        const prevOverrides = readJsonStorage<
+          Record<string, UserOverridePatch>
+        >(USERS_OVERRIDES_STORAGE_KEY, {});
+        const nextOverrides = {
+          ...prevOverrides,
+          [targetId]: {
+            ...(prevOverrides[targetId] ?? {}),
+            phone: nextPhone,
+            email: nextEmail,
+          },
+        };
+        localStorage.setItem(
+          USERS_OVERRIDES_STORAGE_KEY,
+          JSON.stringify(nextOverrides)
+        );
+        setUsers((prev) =>
+          prev.map((u) =>
+            u.id === targetId
+              ? { ...u, phone: nextPhone, email: nextEmail }
+              : u
+          )
+        );
+        return { ok: true };
+      } catch {
+        return {
+          ok: false,
+          errorMessage:
+            '브라우저 저장 공간 오류로 정보를 저장하지 못했습니다. 잠시 후 다시 시도해 주세요.',
+        };
+      }
+    },
+    [currentUserRecord.id]
+  );
+
+  useEffect(() => {
+    if (!profileSuccessToast) return;
+    const t = window.setTimeout(() => setProfileSuccessToast(null), 3200);
+    return () => window.clearTimeout(t);
+  }, [profileSuccessToast]);
 
   const handleUpdateDocument = useCallback(
     (
@@ -1091,7 +1263,8 @@ export default function App() {
         isQuickUploadModalOpen ||
         isDocHistoryOpen ||
         isRecentDocsOpen ||
-        isGuideOpen
+        isGuideOpen ||
+        isProfileEditOpen
     );
   }, [
     isLoggedIn,
@@ -1109,6 +1282,7 @@ export default function App() {
     isDocHistoryOpen,
     isRecentDocsOpen,
     isGuideOpen,
+    isProfileEditOpen,
   ]);
 
   useEffect(() => {
@@ -1141,19 +1315,30 @@ export default function App() {
     setIsDocHistoryOpen(false);
     setIsRecentDocsOpen(false);
     setIsGuideOpen(false);
+    setIsProfileEditOpen(false);
     setAutoFlow(false);
     autoFlowRef.current = false;
+    setIsDashboardEditing(false);
+    setDashboardEditDraft(null);
+    setResetConfirmContext(null);
     setIsLoggedIn(false);
   }, []);
 
   const getBounds = useCallback((fw: number) => {
+    const anchors = dynamicAnchorsRef.current;
+    const ribbonW = dynamicRibbonWidthRef.current;
     if (viewportRef.current.w < 768) {
-      const maxScroll = Math.round(fw / 2 - 230);
-      const minScroll = Math.round(fw / 2 - 2860);
-      return { minScroll, maxScroll };
+      const firstCenter = anchors[0]?.centerX ?? 230;
+      const lastCenter = anchors[anchors.length - 1]?.centerX ?? 2860;
+      const maxScroll = Math.round(fw / 2 - firstCenter);
+      const minScroll = Math.round(fw / 2 - lastCenter);
+      return {
+        minScroll: Math.min(minScroll, maxScroll),
+        maxScroll: Math.max(minScroll, maxScroll),
+      };
     }
     const maxScroll = 240;
-    const minScroll = -(CARD_RIBBON_WIDTH - fw + 240);
+    const minScroll = Math.min(maxScroll, -(ribbonW - fw + 240));
     return { minScroll, maxScroll };
   }, []);
 
@@ -1292,7 +1477,18 @@ export default function App() {
 
   const glideToAnchor = useCallback(
     (anchorId: ScreenAnchorId) => {
-      const anchor = SCREEN_ANCHORS.find((a) => a.id === anchorId);
+      if (mainViewModeRef.current === 'dashboard') {
+        setDashboardActiveAnchorId(anchorId);
+        const targetEl = document.querySelector<HTMLElement>(
+          `[data-dashboard-widget="${anchorId}"]`
+        );
+        targetEl?.scrollIntoView({
+          behavior: reducedMotion ? 'auto' : 'smooth',
+          block: 'start',
+        });
+        return;
+      }
+      const anchor = dynamicAnchorsRef.current.find((a) => a.id === anchorId);
       if (!anchor) return;
       const { minScroll, maxScroll } = getBounds(frontWidthRef.current);
       const desired = frontWidthRef.current / 2 - anchor.centerX;
@@ -1301,11 +1497,25 @@ export default function App() {
       targetScrollXRef.current = clamp(desired, minScroll, maxScroll);
       wakeScrollLoopRef.current();
     },
-    [getBounds]
+    [getBounds, reducedMotion]
   );
 
   const stepScreen = useCallback(
     (direction: -1 | 1) => {
+      if (mainViewModeRef.current === 'dashboard') {
+        const anchors = dynamicAnchorsRef.current;
+        if (anchors.length === 0) return;
+        const currentIdx = anchors.findIndex(
+          (a) => a.id === dashboardActiveAnchorId
+        );
+        const nextIdx = clamp(
+          (currentIdx < 0 ? 0 : currentIdx) + direction,
+          0,
+          anchors.length - 1
+        );
+        glideToAnchor(anchors[nextIdx].id);
+        return;
+      }
       const { minScroll, maxScroll } = getBounds(frontWidthRef.current);
       setAutoFlow(false);
       autoFlowRef.current = false;
@@ -1317,20 +1527,283 @@ export default function App() {
       );
       wakeScrollLoopRef.current();
     },
-    [getBounds]
+    [getBounds, dashboardActiveAnchorId, glideToAnchor]
   );
+
+  // Focus the configured start widget on login or mode switch (without changing widget order)
+  const prevLoginForStartRef = useRef(isLoggedIn);
+  const prevModeForStartRef = useRef<MainViewMode>(mainViewMode);
+  useEffect(() => {
+    const justLoggedIn = !prevLoginForStartRef.current && isLoggedIn;
+    const modeChanged = prevModeForStartRef.current !== mainViewMode;
+    prevLoginForStartRef.current = isLoggedIn;
+    prevModeForStartRef.current = mainViewMode;
+
+    if (!isLoggedIn || (!justLoggedIn && !modeChanged)) return;
+    const targetStartId = appliedLayoutPrefs[mainViewMode].startWidgetId;
+    const raf = window.requestAnimationFrame(() => {
+      glideToAnchor(targetStartId);
+    });
+    return () => window.cancelAnimationFrame(raf);
+  }, [isLoggedIn, mainViewMode, appliedLayoutPrefs, glideToAnchor]);
+
+  // Instant apply: switch main view mode immediately and persist per user
+  const handleSelectViewModeImmediate = useCallback(
+    (nextMode: MainViewMode) => {
+      if (nextMode === mainViewMode) return;
+      if (nextMode === 'dashboard') {
+        setAutoFlow(false);
+        autoFlowRef.current = false;
+      }
+      setIsDashboardEditing(false);
+      setDashboardEditDraft(null);
+      setMainViewMode(nextMode);
+      mainViewModeRef.current = nextMode;
+
+      const saveRes = saveUserLayoutPreferences(
+        currentUserRecord.id,
+        nextMode,
+        appliedLayoutPrefs
+      );
+      if (!saveRes.ok && saveRes.errorMessage) {
+        setLayoutStorageNotice(saveRes.errorMessage);
+      }
+    },
+    [mainViewMode, appliedLayoutPrefs, currentUserRecord.id]
+  );
+
+  // Instant apply: update active mode's widget order / visibility / start widget immediately
+  const handleUpdateActiveModeLayoutImmediate = useCallback(
+    (nextModeConfig: ViewModeLayoutConfig) => {
+      const mode = mainViewMode;
+      const startChanged =
+        appliedLayoutPrefs[mode].startWidgetId !== nextModeConfig.startWidgetId;
+
+      const nextPrefs: MainLayoutPreferences = {
+        ...appliedLayoutPrefs,
+        [mode]: {
+          widgets: nextModeConfig.widgets.map((w) => ({ ...w })),
+          startWidgetId: nextModeConfig.startWidgetId,
+        },
+      };
+
+      setAppliedLayoutPrefs(nextPrefs);
+      const saveRes = saveUserLayoutPreferences(
+        currentUserRecord.id,
+        mode,
+        nextPrefs
+      );
+      if (!saveRes.ok && saveRes.errorMessage) {
+        setLayoutStorageNotice(saveRes.errorMessage);
+      }
+
+      window.requestAnimationFrame(() => {
+        window.requestAnimationFrame(() => {
+          if (startChanged) {
+            glideToAnchor(nextModeConfig.startWidgetId);
+          } else if (mode === 'spatial') {
+            wakeScrollLoopRef.current();
+          }
+        });
+      });
+    },
+    [mainViewMode, appliedLayoutPrefs, currentUserRecord.id, glideToAnchor]
+  );
+
+  // Reload per-user layout preferences whenever active user ID changes (isolated per account)
+  const loadedLayoutUserIdRef = useRef<string>('current-user');
+  useEffect(() => {
+    if (loadedLayoutUserIdRef.current === currentUserRecord.id) return;
+    loadedLayoutUserIdRef.current = currentUserRecord.id;
+    const loaded = loadUserLayoutPreferences(
+      currentUserRecord.id,
+      accessibleWidgetIds
+    );
+    setAppliedLayoutPrefs(loaded.preferences);
+    setMainViewMode(loaded.viewMode);
+    mainViewModeRef.current = loaded.viewMode;
+    setIsDashboardEditing(false);
+    setDashboardEditDraft(null);
+  }, [currentUserRecord.id, accessibleWidgetIds]);
+
+  // Auto-dismiss layout storage notice after 5s
+  useEffect(() => {
+    if (!layoutStorageNotice) return;
+    const t = window.setTimeout(() => setLayoutStorageNotice(null), 5000);
+    return () => window.clearTimeout(t);
+  }, [layoutStorageNotice]);
+
+  // Phase 3: Dashboard direct widget edit mode handlers
+  const handleEnterDashboardEdit = useCallback(() => {
+    setOpenPopover(null);
+    setDashboardEditDraft({
+      widgets: appliedLayoutPrefs.dashboard.widgets.map((w) => ({ ...w })),
+      startWidgetId: appliedLayoutPrefs.dashboard.startWidgetId,
+    });
+    setIsDashboardEditing(true);
+  }, [appliedLayoutPrefs.dashboard]);
+
+  const handleCancelDashboardEdit = useCallback(() => {
+    setDashboardEditDraft(null);
+    setIsDashboardEditing(false);
+    setResetConfirmContext(null);
+  }, []);
+
+  const handleCompleteDashboardEdit = useCallback(() => {
+    if (!dashboardEditDraft) {
+      setIsDashboardEditing(false);
+      return;
+    }
+    const nextPrefs: MainLayoutPreferences = {
+      spatial: {
+        widgets: appliedLayoutPrefs.spatial.widgets.map((w) => ({ ...w })),
+        startWidgetId: appliedLayoutPrefs.spatial.startWidgetId,
+      },
+      dashboard: {
+        widgets: dashboardEditDraft.widgets.map((w) => ({ ...w })),
+        startWidgetId: dashboardEditDraft.startWidgetId,
+      },
+    };
+    setAppliedLayoutPrefs(nextPrefs);
+    setDashboardEditDraft(null);
+    setIsDashboardEditing(false);
+
+    const saveRes = saveUserLayoutPreferences(
+      currentUserRecord.id,
+      mainViewMode,
+      nextPrefs
+    );
+    if (!saveRes.ok && saveRes.errorMessage) {
+      setLayoutStorageNotice(saveRes.errorMessage);
+    }
+  }, [
+    dashboardEditDraft,
+    appliedLayoutPrefs.spatial,
+    currentUserRecord.id,
+    mainViewMode,
+  ]);
+
+  const handleReorderDashboardWidgets = useCallback(
+    (fromId: ScreenAnchorId, toId: ScreenAnchorId) => {
+      if (fromId === toId) return;
+      setDashboardEditDraft((prev) => {
+        if (!prev) return prev;
+        const list = [...prev.widgets];
+        const fromIdx = list.findIndex((w) => w.id === fromId);
+        const toIdx = list.findIndex((w) => w.id === toId);
+        if (fromIdx < 0 || toIdx < 0) return prev;
+        const [moved] = list.splice(fromIdx, 1);
+        list.splice(toIdx, 0, moved);
+        return { ...prev, widgets: list };
+      });
+    },
+    []
+  );
+
+  const handleMoveDashboardWidget = useCallback(
+    (id: ScreenAnchorId, direction: -1 | 1) => {
+      setDashboardEditDraft((prev) => {
+        if (!prev) return prev;
+        const accessibleSet = new Set(accessibleWidgetIds);
+        const visibleIndices = prev.widgets
+          .map((w, idx) => (w.visible && accessibleSet.has(w.id) ? idx : -1))
+          .filter((idx) => idx >= 0);
+        const currentPos = visibleIndices.findIndex(
+          (idx) => prev.widgets[idx].id === id
+        );
+        const targetPos = currentPos + direction;
+        if (
+          currentPos < 0 ||
+          targetPos < 0 ||
+          targetPos >= visibleIndices.length
+        ) {
+          return prev;
+        }
+        const fromIdx = visibleIndices[currentPos];
+        const toIdx = visibleIndices[targetPos];
+        const list = [...prev.widgets];
+        const [moved] = list.splice(fromIdx, 1);
+        list.splice(toIdx, 0, moved);
+        return { ...prev, widgets: list };
+      });
+    },
+    [accessibleWidgetIds]
+  );
+
+  const handleResizeDashboardWidget = useCallback(
+    (id: ScreenAnchorId, size: DashboardWidgetSize) => {
+      const meta = MAIN_WIDGET_REGISTRY.find((w) => w.id === id);
+      if (meta && !meta.allowedDashboardSizes.includes(size)) return;
+      setDashboardEditDraft((prev) => {
+        if (!prev) return prev;
+        return {
+          ...prev,
+          widgets: prev.widgets.map((w) =>
+            w.id === id ? { ...w, size } : w
+          ),
+        };
+      });
+    },
+    []
+  );
+
+  const handleConfirmResetLayout = useCallback(() => {
+    if (!resetConfirmContext) return;
+    const { source, mode } = resetConfirmContext;
+    const defaultModeConfig = createDefaultViewModeLayoutConfig(mode);
+    if (source === 'settings') {
+      const nextPrefs: MainLayoutPreferences = {
+        ...appliedLayoutPrefs,
+        [mode]: defaultModeConfig,
+      };
+      setAppliedLayoutPrefs(nextPrefs);
+      const saveRes = saveUserLayoutPreferences(
+        currentUserRecord.id,
+        mainViewMode,
+        nextPrefs
+      );
+      if (!saveRes.ok && saveRes.errorMessage) {
+        setLayoutStorageNotice(saveRes.errorMessage);
+      }
+      window.requestAnimationFrame(() => {
+        window.requestAnimationFrame(() => {
+          glideToAnchor(defaultModeConfig.startWidgetId);
+        });
+      });
+    } else if (source === 'dashboard-edit') {
+      // Only resets edit draft so clicking '취소' before '편집 완료' still restores pre-edit layout
+      setDashboardEditDraft(defaultModeConfig);
+    }
+    setResetConfirmContext(null);
+  }, [
+    resetConfirmContext,
+    appliedLayoutPrefs,
+    currentUserRecord.id,
+    mainViewMode,
+    glideToAnchor,
+  ]);
 
   const resetHeroCornerView = useCallback(() => {
     setAutoFlow(false);
     autoFlowRef.current = false;
     setOrbPos(null);
+    if (mainViewModeRef.current === 'dashboard') {
+      glideToAnchor('search');
+      return;
+    }
     targetScrollXRef.current = INITIAL_SCROLL_X;
     wakeScrollLoopRef.current();
-  }, [INITIAL_SCROLL_X]);
+  }, [INITIAL_SCROLL_X, glideToAnchor]);
 
   useEffect(() => {
     const onWheel = (e: WheelEvent) => {
-      if (isChatOpenRef.current || isDocOpenRef.current) return;
+      if (
+        mainViewModeRef.current === 'dashboard' ||
+        isChatOpenRef.current ||
+        isDocOpenRef.current
+      ) {
+        return;
+      }
       const target = e.target as HTMLElement | null;
       if (target?.closest('[data-chat-mini], [data-ui-chrome]')) {
         return;
@@ -1388,7 +1861,11 @@ export default function App() {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.metaKey || e.ctrlKey || e.altKey || e.isComposing) return;
       if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
-      if (isChatOpenRef.current || isDocOpenRef.current) {
+      if (
+        mainViewModeRef.current === 'dashboard' ||
+        isChatOpenRef.current ||
+        isDocOpenRef.current
+      ) {
         keyScrollDirRef.current = 0;
         return;
       }
@@ -1430,7 +1907,13 @@ export default function App() {
   }, [stepScreen]);
 
   const handleStagePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (isChatOpenRef.current || isDocOpenRef.current) return;
+    if (
+      mainViewModeRef.current === 'dashboard' ||
+      isChatOpenRef.current ||
+      isDocOpenRef.current
+    ) {
+      return;
+    }
     if (e.pointerType !== 'touch' && e.button !== 0) return;
     const targetEl = e.target as HTMLElement;
     if (
@@ -1456,6 +1939,7 @@ export default function App() {
   };
 
   const handleStagePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (mainViewModeRef.current === 'dashboard') return;
     if (
       !reducedMotion &&
       !isDocOpenRef.current &&
@@ -2018,9 +2502,9 @@ export default function App() {
   }, []);
 
   const frontCenterInRibbon = frontWidth / 2 - scrollX;
-  let activeAnchorId: ScreenAnchorId = 'search';
+  let activeAnchorId: ScreenAnchorId = dynamicAnchors[0]?.id ?? 'search';
   let minDist = Infinity;
-  for (const anchor of SCREEN_ANCHORS) {
+  for (const anchor of dynamicAnchors) {
     const d = Math.abs(anchor.centerX - frontCenterInRibbon);
     if (d < minDist) {
       minDist = d;
@@ -2772,13 +3256,15 @@ export default function App() {
 
   const hasUnreadOrbAlert = pendingOrbAlerts.length > 0;
   const hasAnyDetailModalOpen = Boolean(
-    hasOtherModalOpen || isDocHistoryOpen || isGuideOpen
+    hasOtherModalOpen || isDocHistoryOpen || isGuideOpen || isProfileEditOpen
   );
   // Keep the orb persistently docked in the top-right corner while using any detail modal
   const isOrbDockedTopRight = !isChatOpen && hasAnyDetailModalOpen;
 
   const defaultChatOrbPos = {
-    x: Math.max(8, viewport.w - (isMobileViewport ? 98 : 118)),
+    x: isProfileEditOpen
+      ? Math.max(12, viewport.w - 440 - 122)
+      : Math.max(8, viewport.w - (isMobileViewport ? 98 : 118)),
     y: selectedDocument
       ? isMobileViewport
         ? 62
@@ -3171,6 +3657,20 @@ export default function App() {
         onOpenDocAutoGen={handleStageOpenDocAutoGen}
         reports={reports}
         onOpenReportWriter={handleStageOpenReportWriter}
+        viewMode={mainViewMode}
+        visibleWidgetIds={visibleWidgetIds}
+        dashboardWidgetSizes={dashboardWidgetSizes}
+        isDashboardEditing={isDashboardEditing}
+        onEnterDashboardEdit={handleEnterDashboardEdit}
+        onCancelDashboardEdit={handleCancelDashboardEdit}
+        onCompleteDashboardEdit={handleCompleteDashboardEdit}
+        onRequestResetDashboard={() =>
+          setResetConfirmContext({ source: 'dashboard-edit', mode: 'dashboard' })
+        }
+        onReorderDashboardWidgets={handleReorderDashboardWidgets}
+        onMoveDashboardWidget={handleMoveDashboardWidget}
+        onResizeDashboardWidget={handleResizeDashboardWidget}
+        onDashboardActiveAnchorChange={setDashboardActiveAnchorId}
       />
 
       {/* ==================== MOBILE MODAL TOP PULL-DOWN GRABBER LINE ==================== */}
@@ -3586,6 +4086,7 @@ export default function App() {
             managedProjectCount={managedProjectCount}
             activeThemeName={activeDesignTheme.name}
             onOpenThemeStudio={() => setOpenPopover('color')}
+            onOpenProfileEdit={() => setIsProfileEditOpen(true)}
             onChangeSystemRole={handleChangeSystemRole}
             onOpenGuide={() => setIsGuideOpen(true)}
             onLogout={handleLogout}
@@ -3618,6 +4119,229 @@ export default function App() {
                 <X className="w-4 h-4" />
               </button>
             </div>
+
+            {/* Section 0: 화면 보기 방식 (공간형 모드 vs 대시보드 모드) */}
+            <div className="flex flex-col gap-2 pb-3 border-b border-ds-ink/10">
+              <div className="flex items-center justify-between text-[11px]">
+                <span className="font-semibold text-ds-ink/80">
+                  화면 보기 방식
+                </span>
+                <span className="ds-accent-text font-medium">
+                  {mainViewMode === 'spatial' ? '공간형 모드' : '대시보드 모드'}
+                </span>
+              </div>
+
+              <div
+                role="group"
+                aria-label="화면 보기 방식 선택"
+                className="grid grid-cols-2 gap-2"
+              >
+                {/* Option 1: 공간형 모드 */}
+                <button
+                  type="button"
+                  aria-pressed={mainViewMode === 'spatial'}
+                  onClick={() => handleSelectViewModeImmediate('spatial')}
+                  className={`group relative rounded-xl p-2.5 text-left transition-all cursor-pointer flex flex-col gap-2 ${
+                    mainViewMode === 'spatial'
+                      ? 'ds-surface-card-active ring-1 ring-inset ring-ds-accent/55'
+                      : 'ds-surface-card hover:border-ds-ink/25'
+                  }`}
+                >
+                  {/* Mini 3-Wall Spatial Perspective Thumbnail */}
+                  <div className="w-full h-[54px] rounded-lg bg-ds-ink/[0.06] border border-ds-ink/10 flex items-center justify-center overflow-hidden px-2">
+                    <svg
+                      viewBox="0 0 120 44"
+                      className="w-full h-full"
+                      aria-hidden="true"
+                    >
+                      {/* Left angled wall card */}
+                      <polygon
+                        points="6,6 28,11 28,35 6,40"
+                        className={
+                          mainViewMode === 'spatial'
+                            ? 'fill-[var(--fd-accent)]/28 stroke-[var(--fd-accent)]'
+                            : 'fill-current opacity-20 stroke-current'
+                        }
+                        strokeWidth="1.2"
+                      />
+                      {/* Center front wall card */}
+                      <rect
+                        x="33"
+                        y="10"
+                        width="54"
+                        height="26"
+                        rx="4"
+                        className={
+                          mainViewMode === 'spatial'
+                            ? 'fill-[var(--fd-accent)]/42 stroke-[var(--fd-accent)]'
+                            : 'fill-current opacity-30 stroke-current'
+                        }
+                        strokeWidth="1.4"
+                      />
+                      {/* Right angled wall card */}
+                      <polygon
+                        points="92,11 114,6 114,40 92,35"
+                        className={
+                          mainViewMode === 'spatial'
+                            ? 'fill-[var(--fd-accent)]/28 stroke-[var(--fd-accent)]'
+                            : 'fill-current opacity-20 stroke-current'
+                        }
+                        strokeWidth="1.2"
+                      />
+                    </svg>
+                  </div>
+
+                  <div className="flex items-center justify-between gap-1">
+                    <div className="min-w-0">
+                      <div className="text-xs font-bold text-ds-ink truncate">
+                        공간형 모드
+                      </div>
+                      <div className="text-[10px] text-ds-ink/55 truncate">
+                        3D 공간 · 가로 슬라이딩
+                      </div>
+                    </div>
+                    {mainViewMode === 'spatial' && (
+                      <span className="w-4 h-4 rounded-full ds-btn-accent flex items-center justify-center shrink-0">
+                        <Check className="w-2.5 h-2.5 stroke-[3]" />
+                      </span>
+                    )}
+                  </div>
+                </button>
+
+                {/* Option 2: 대시보드 모드 */}
+                <button
+                  type="button"
+                  aria-pressed={mainViewMode === 'dashboard'}
+                  onClick={() => handleSelectViewModeImmediate('dashboard')}
+                  className={`group relative rounded-xl p-2.5 text-left transition-all cursor-pointer flex flex-col gap-2 ${
+                    mainViewMode === 'dashboard'
+                      ? 'ds-surface-card-active ring-1 ring-inset ring-ds-accent/55'
+                      : 'ds-surface-card hover:border-ds-ink/25'
+                  }`}
+                >
+                  {/* Mini 12-Col Flat Dashboard Grid Thumbnail */}
+                  <div className="w-full h-[54px] rounded-lg bg-ds-ink/[0.06] border border-ds-ink/10 flex items-center justify-center overflow-hidden px-2">
+                    <svg
+                      viewBox="0 0 120 44"
+                      className="w-full h-full"
+                      aria-hidden="true"
+                    >
+                      {/* Top wide search widget */}
+                      <rect
+                        x="8"
+                        y="5"
+                        width="104"
+                        height="10"
+                        rx="2.5"
+                        className={
+                          mainViewMode === 'dashboard'
+                            ? 'fill-[var(--fd-accent)]/42 stroke-[var(--fd-accent)]'
+                            : 'fill-current opacity-30 stroke-current'
+                        }
+                        strokeWidth="1.3"
+                      />
+                      {/* Row 2: 2 balanced cards */}
+                      <rect
+                        x="8"
+                        y="18"
+                        width="50"
+                        height="10"
+                        rx="2.5"
+                        className={
+                          mainViewMode === 'dashboard'
+                            ? 'fill-[var(--fd-accent)]/30 stroke-[var(--fd-accent)]'
+                            : 'fill-current opacity-22 stroke-current'
+                        }
+                        strokeWidth="1.2"
+                      />
+                      <rect
+                        x="62"
+                        y="18"
+                        width="50"
+                        height="10"
+                        rx="2.5"
+                        className={
+                          mainViewMode === 'dashboard'
+                            ? 'fill-[var(--fd-accent)]/30 stroke-[var(--fd-accent)]'
+                            : 'fill-current opacity-22 stroke-current'
+                        }
+                        strokeWidth="1.2"
+                      />
+                      {/* Row 3: 3 balanced cards */}
+                      <rect
+                        x="8"
+                        y="31"
+                        width="32"
+                        height="9"
+                        rx="2"
+                        className={
+                          mainViewMode === 'dashboard'
+                            ? 'fill-[var(--fd-accent)]/24 stroke-[var(--fd-accent)]'
+                            : 'fill-current opacity-18 stroke-current'
+                        }
+                        strokeWidth="1.1"
+                      />
+                      <rect
+                        x="44"
+                        y="31"
+                        width="32"
+                        height="9"
+                        rx="2"
+                        className={
+                          mainViewMode === 'dashboard'
+                            ? 'fill-[var(--fd-accent)]/24 stroke-[var(--fd-accent)]'
+                            : 'fill-current opacity-18 stroke-current'
+                        }
+                        strokeWidth="1.1"
+                      />
+                      <rect
+                        x="80"
+                        y="31"
+                        width="32"
+                        height="9"
+                        rx="2"
+                        className={
+                          mainViewMode === 'dashboard'
+                            ? 'fill-[var(--fd-accent)]/24 stroke-[var(--fd-accent)]'
+                            : 'fill-current opacity-18 stroke-current'
+                        }
+                        strokeWidth="1.1"
+                      />
+                    </svg>
+                  </div>
+
+                  <div className="flex items-center justify-between gap-1">
+                    <div className="min-w-0">
+                      <div className="text-xs font-bold text-ds-ink truncate">
+                        대시보드 모드
+                      </div>
+                      <div className="text-[10px] text-ds-ink/55 truncate">
+                        정면 정렬 · 반응형 그리드
+                      </div>
+                    </div>
+                    {mainViewMode === 'dashboard' && (
+                      <span className="w-4 h-4 rounded-full ds-btn-accent flex items-center justify-center shrink-0">
+                        <Check className="w-2.5 h-2.5 stroke-[3]" />
+                      </span>
+                    )}
+                  </div>
+                </button>
+              </div>
+            </div>
+
+            {/* Section 0.5: 위젯 관리 (순서 변경, 시작 위젯 선택, 표시/숨김 — 즉시 반영) */}
+            <WidgetManagementSection
+              mode={mainViewMode}
+              config={appliedLayoutPrefs[mainViewMode]}
+              accessibleWidgetIds={accessibleWidgetIds}
+              onChangeConfig={handleUpdateActiveModeLayoutImmediate}
+              onRequestReset={() =>
+                setResetConfirmContext({
+                  source: 'settings',
+                  mode: mainViewMode,
+                })
+              }
+            />
 
             {/* Section 1: 5 Curated Spatial Style Themes */}
             <div className="flex flex-col gap-2">
@@ -4013,8 +4737,13 @@ export default function App() {
             role="group"
             aria-label="Left wall panels"
           >
-            {SCREEN_ANCHORS.slice(0, 4).map((anchor) => {
-              const active = activeAnchorId === anchor.id;
+            {dynamicAnchors
+              .slice(0, Math.ceil(dynamicAnchors.length / 2))
+              .map((anchor) => {
+              const active =
+                (mainViewMode === 'dashboard'
+                  ? dashboardActiveAnchorId
+                  : activeAnchorId) === anchor.id;
               return (
                 <button
                   key={anchor.id}
@@ -4050,8 +4779,13 @@ export default function App() {
             role="group"
             aria-label="Right wall panels"
           >
-            {SCREEN_ANCHORS.slice(4).map((anchor) => {
-              const active = activeAnchorId === anchor.id;
+            {dynamicAnchors
+              .slice(Math.ceil(dynamicAnchors.length / 2))
+              .map((anchor) => {
+              const active =
+                (mainViewMode === 'dashboard'
+                  ? dashboardActiveAnchorId
+                  : activeAnchorId) === anchor.id;
               return (
                 <button
                   key={anchor.id}
@@ -4417,6 +5151,34 @@ export default function App() {
         isOpen={isGuideOpen}
         onClose={() => setIsGuideOpen(false)}
       />
+      <MyProfileEditDrawer
+        isOpen={isProfileEditOpen}
+        user={currentUserRecord}
+        currentSystemRole={currentSystemRole}
+        avatarUrl={USER_AVATAR_URLS[0]}
+        onSaveProfile={handleUpdateOwnProfile}
+        onClose={() => setIsProfileEditOpen(false)}
+        onSuccessToast={(msg) => setProfileSuccessToast(msg)}
+      />
+
+      {/* Profile Save Success Toast */}
+      <AnimatePresence>
+        {profileSuccessToast && (
+          <motion.div
+            key="profile-save-toast"
+            role="status"
+            aria-live="polite"
+            data-ui-chrome
+            initial={{ opacity: 0, y: 12 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: 10 }}
+            className="fixed bottom-24 left-1/2 -translate-x-1/2 z-[450] max-w-[92vw] px-4 py-2.5 rounded-2xl ds-modal-shell border border-ds-border shadow-xl text-xs font-semibold text-ds-ink flex items-center gap-2"
+          >
+            <Check className="w-4 h-4 ds-accent-icon shrink-0" />
+            <span>{profileSuccessToast}</span>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       {/* ==================== FLOATING ROLLING AI ORB + HIGHEST Z-INDEX ALERT TOAST ==================== */}
       {(() => {
@@ -4425,9 +5187,10 @@ export default function App() {
         )
           ? 'urgent'
           : 'normal';
-        const isOrbVisible = isLoggedIn;
+        const isOrbVisible =
+          isLoggedIn && !(isProfileEditOpen && isMobileViewport && !isChatOpen);
         const showOrbToast = Boolean(
-          isLoggedIn && visibleToastAlert && !isChatOpen
+          isOrbVisible && visibleToastAlert && !isChatOpen
         );
         const isToastUrgent = visibleToastAlert?.urgency === 'urgent';
         const placeToastBeside = isOrbDockedTopRight || activeOrbPos.y < 140;
@@ -4678,6 +5441,88 @@ export default function App() {
           </motion.div>
         );
       })()}
+
+      {/* ==================== LAYOUT RESET CONFIRMATION MODAL & STORAGE NOTICE ==================== */}
+      <AnimatePresence>
+        {resetConfirmContext && (
+          <motion.div
+            key="layout-reset-confirm"
+            data-ui-chrome
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            onClick={() => setResetConfirmContext(null)}
+            className="fixed inset-0 z-[460] ds-modal-scrim flex items-center justify-center p-4"
+          >
+            <motion.div
+              role="dialog"
+              aria-modal="true"
+              aria-label="기본 배치로 초기화"
+              initial={{ opacity: 0, scale: 0.95, y: 10 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.95, y: 10 }}
+              onClick={(e) => e.stopPropagation()}
+              className="w-full max-w-[390px] rounded-2xl ds-modal-shell border border-ds-border shadow-2xl p-5 text-ds-ink space-y-4"
+            >
+              <div className="flex items-start gap-2.5">
+                <span className="w-9 h-9 rounded-xl ds-badge-warning flex items-center justify-center shrink-0">
+                  <RotateCcw className="w-4 h-4" />
+                </span>
+                <div>
+                  <h3 className="text-sm font-semibold text-ds-ink">
+                    기본 배치로 초기화
+                  </h3>
+                  <p className="text-xs text-ds-ink/72 mt-1 leading-relaxed">
+                    현재 모드의 위젯 순서, 크기 및 표시 설정을 기본 상태로 되돌리시겠습니까?
+                  </p>
+                </div>
+              </div>
+              <div className="flex items-center justify-end gap-2 pt-1">
+                <button
+                  type="button"
+                  onClick={() => setResetConfirmContext(null)}
+                  className="px-3.5 py-2 rounded-xl bg-ds-ink/10 hover:bg-ds-ink/18 text-xs font-semibold text-ds-ink transition-colors cursor-pointer"
+                >
+                  취소
+                </button>
+                <button
+                  type="button"
+                  onClick={handleConfirmResetLayout}
+                  className="px-4 py-2 rounded-xl ds-btn-accent text-xs font-bold cursor-pointer"
+                >
+                  초기화
+                </button>
+              </div>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      <AnimatePresence>
+        {layoutStorageNotice && (
+          <motion.div
+            key="layout-storage-notice"
+            role="status"
+            aria-live="polite"
+            data-ui-chrome
+            initial={{ opacity: 0, y: 12 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: 10 }}
+            className="fixed bottom-24 left-1/2 -translate-x-1/2 z-[450] max-w-[92vw] px-4 py-2.5 rounded-2xl ds-modal-shell border border-status-warning-border shadow-xl text-xs text-ds-ink flex items-center gap-2.5"
+          >
+            <AlertTriangle className="w-4 h-4 text-status-warning-text shrink-0" />
+            <span>{layoutStorageNotice}</span>
+            <button
+              type="button"
+              onClick={() => setLayoutStorageNotice(null)}
+              aria-label="안내 닫기"
+              className="p-0.5 rounded hover:bg-ds-ink/12 text-ds-ink/60 hover:text-ds-ink cursor-pointer"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       {/* ==================== D-SEEKER SPATIAL LOGIN SCREEN (ON LOGOUT) ==================== */}
       <AnimatePresence>
