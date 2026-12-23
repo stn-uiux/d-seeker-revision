@@ -1941,88 +1941,121 @@ export const SpatialCardRibbon: React.FC<SpatialCardRibbonProps> = React.memo(({
 
         return (
           <div className="w-[300px] h-full shrink-0 flex flex-col gap-5">
-            {/* TOP CARD: 문서 폴더 (Balanced 218px Body + Seamless Unified Folder Tab & Peeking Sheets) */}
+            {/* TOP CARD: 문서 폴더 (Spatial: Unified Folder Tab & Peeking Sheets / Dashboard: Clean Flat Card Header) */}
             <section
               onPointerDown={stopDrag}
-              className="group/docfolder relative h-[218px] shrink-0 flex flex-col text-ds-ink"
+              className={`group/docfolder relative shrink-0 flex flex-col text-ds-ink ${
+                isDashboard ? 'min-h-[218px]' : 'h-[218px]'
+              }`}
             >
-              {/* UPWARD-PROTRUDING FOLDER TAB & PEEKING DOCUMENT SHEETS (Strictly clipped above card lip — zero bleed into glass) */}
-              <div className="pointer-events-none absolute inset-x-0 bottom-full h-[36px] z-10 overflow-hidden">
-                {/* Unified Single-SVG Die-Cut Folder Ear / Index Tab (zero overlap seam) */}
-                <button
-                  type="button"
-                  onClick={() => onOpenFolder('all')}
-                  title="문서 폴더 전체 열기"
-                  className="pointer-events-auto absolute left-0 bottom-0 w-[132px] h-[30px] pl-4 pr-7 flex items-center gap-2 cursor-pointer transition-all hover:brightness-110 z-20"
-                >
-                  <svg
-                    aria-hidden="true"
-                    viewBox="0 0 132 30"
-                    className="absolute inset-0 w-full h-full pointer-events-none"
-                    fill="none"
+              {/* UPWARD-PROTRUDING FOLDER TAB & PEEKING DOCUMENT SHEETS (Spatial Mode only — zero overlap in Dashboard grid) */}
+              {!isDashboard && (
+                <div className="pointer-events-none absolute inset-x-0 bottom-full h-[36px] z-10 overflow-hidden">
+                  {/* Unified Single-SVG Die-Cut Folder Ear / Index Tab (zero overlap seam) */}
+                  <button
+                    type="button"
+                    onClick={() => onOpenFolder('all')}
+                    title="문서 폴더 전체 열기"
+                    className="pointer-events-auto absolute left-0 bottom-0 w-[132px] h-[30px] pl-4 pr-7 flex items-center gap-2 cursor-pointer transition-all hover:brightness-110 z-20"
                   >
-                    <path
-                      d="M0.5 30 L0.5 16 A15.5 15.5 0 0 1 16 0.5 L104 0.5 C113 0.5, 118 29.5, 132 29.5 L132 30 Z"
-                      fill="var(--ds-surface-deep)"
+                    <svg
+                      aria-hidden="true"
+                      viewBox="0 0 132 30"
+                      className="absolute inset-0 w-full h-full pointer-events-none"
+                      fill="none"
+                    >
+                      <path
+                        d="M0.5 30 L0.5 16 A15.5 15.5 0 0 1 16 0.5 L104 0.5 C113 0.5, 118 29.5, 132 29.5 L132 30 Z"
+                        fill="var(--ds-surface-deep)"
+                      />
+                      <path
+                        d="M16 1.5 L103 1.5"
+                        stroke="var(--cmp-glass-card-inset-top)"
+                        strokeWidth="1"
+                      />
+                      <path
+                        d="M0.5 30 L0.5 16 A15.5 15.5 0 0 1 16 0.5 L104 0.5 C113 0.5, 118 29.5, 132 29.5"
+                        stroke="var(--cmp-glass-card-border)"
+                        strokeWidth="1"
+                      />
+                    </svg>
+                    <Folder
+                      className="relative z-10 w-3.5 h-3.5 shrink-0"
+                      style={{
+                        color: theme.accentSlider,
+                        fill: `${theme.accentSlider}38`,
+                      }}
                     />
-                    <path
-                      d="M16 1.5 L103 1.5"
-                      stroke="var(--cmp-glass-card-inset-top)"
-                      strokeWidth="1"
-                    />
-                    <path
-                      d="M0.5 30 L0.5 16 A15.5 15.5 0 0 1 16 0.5 L104 0.5 C113 0.5, 118 29.5, 132 29.5"
-                      stroke="var(--cmp-glass-card-border)"
-                      strokeWidth="1"
-                    />
-                  </svg>
-                  <Folder
-                    className="relative z-10 w-3.5 h-3.5 shrink-0"
+                    <h2 className="relative z-10 font-display text-[13px] font-semibold tracking-tight text-ds-ink whitespace-nowrap">
+                      문서 폴더
+                    </h2>
+                  </button>
+
+                  {/* Subtle Back Paper Sheet peeking cleanly on the right */}
+                  <div
+                    aria-hidden="true"
+                    className="absolute right-[54px] -bottom-[6px] w-[92px] h-[24px] rounded-t-md bg-paper-soft/75 border border-slate-900/16 shadow-sm -rotate-[2deg] transition-transform duration-200 ease-out group-hover/docfolder:-translate-y-1.5 group-hover/docfolder:-rotate-[3deg] px-2 pt-1.5 flex flex-col gap-1"
+                  >
+                    <span className="block w-8 h-[2px] rounded-full bg-slate-400/45" />
+                    <span className="block w-12 h-[2px] rounded-full bg-slate-300/60" />
+                  </div>
+
+                  {/* Primary Dog-Eared Document Sheet peeking cleanly on the right */}
+                  <div
+                    aria-hidden="true"
+                    className="absolute right-[18px] -bottom-[6px] w-[114px] h-[28px] rounded-tl-md bg-paper-soft border border-slate-900/20 shadow-[0_-2px_8px_rgba(15,23,42,0.16)] rotate-[1.2deg] transition-transform duration-200 ease-out group-hover/docfolder:-translate-y-2 group-hover/docfolder:rotate-[0.3deg] px-2.5 pt-1.5 flex flex-col gap-1"
                     style={{
-                      color: theme.accentSlider,
-                      fill: `${theme.accentSlider}38`,
+                      clipPath:
+                        'polygon(0 0, calc(100% - 9px) 0, 100% 9px, 100% 100%, 0 100%)',
                     }}
-                  />
-                  <h2 className="relative z-10 font-display text-[13px] font-semibold tracking-tight text-ds-ink whitespace-nowrap">
-                    문서 폴더
-                  </h2>
-                </button>
-
-                {/* Subtle Back Paper Sheet peeking cleanly on the right */}
-                <div
-                  aria-hidden="true"
-                  className="absolute right-[54px] -bottom-[6px] w-[92px] h-[24px] rounded-t-md bg-paper-soft/75 border border-slate-900/16 shadow-sm -rotate-[2deg] transition-transform duration-200 ease-out group-hover/docfolder:-translate-y-1.5 group-hover/docfolder:-rotate-[3deg] px-2 pt-1.5 flex flex-col gap-1"
-                >
-                  <span className="block w-8 h-[2px] rounded-full bg-slate-400/45" />
-                  <span className="block w-12 h-[2px] rounded-full bg-slate-300/60" />
+                  >
+                    {/* Real folded dog-ear flap over transparent clipped corner */}
+                    <span className="absolute top-0 right-0 w-[9px] h-[9px] bg-slate-200/95 border-b border-l border-slate-400/55 rounded-bl-[2px]" />
+                    <span
+                      className="block w-7 h-[2px] rounded-full"
+                      style={{ backgroundColor: theme.accentSlider }}
+                    />
+                    <span className="block w-14 h-[2px] rounded-full bg-slate-400/50" />
+                    <span className="block w-10 h-[2px] rounded-full bg-slate-300/65" />
+                  </div>
                 </div>
-
-                {/* Primary Dog-Eared Document Sheet peeking cleanly on the right */}
-                <div
-                  aria-hidden="true"
-                  className="absolute right-[18px] -bottom-[6px] w-[114px] h-[28px] rounded-tl-md bg-paper-soft border border-slate-900/20 shadow-[0_-2px_8px_rgba(15,23,42,0.16)] rotate-[1.2deg] transition-transform duration-200 ease-out group-hover/docfolder:-translate-y-2 group-hover/docfolder:rotate-[0.3deg] px-2.5 pt-1.5 flex flex-col gap-1"
-                  style={{
-                    clipPath:
-                      'polygon(0 0, calc(100% - 9px) 0, 100% 9px, 100% 100%, 0 100%)',
-                  }}
-                >
-                  {/* Real folded dog-ear flap over transparent clipped corner */}
-                  <span className="absolute top-0 right-0 w-[9px] h-[9px] bg-slate-200/95 border-b border-l border-slate-400/55 rounded-bl-[2px]" />
-                  <span
-                    className="block w-7 h-[2px] rounded-full"
-                    style={{ backgroundColor: theme.accentSlider }}
-                  />
-                  <span className="block w-14 h-[2px] rounded-full bg-slate-400/50" />
-                  <span className="block w-10 h-[2px] rounded-full bg-slate-300/65" />
-                </div>
-              </div>
+              )}
 
               {/* FRONT FOLDER BODY (Balanced top/bottom breathing room) */}
-              <div className="mr-glass-card relative z-20 flex-1 min-h-0 rounded-b-3xl rounded-tr-3xl rounded-tl-[4px] px-5 pt-4 pb-5 flex flex-col justify-between">
-                <div className="flex items-center justify-between gap-1.5 shrink-0">
-                  <span className="text-[11px] font-medium text-ds-ink/60 tabular-nums truncate min-w-0">
-                    열람 가능 {allCount}건
-                  </span>
+              <div
+                className={`mr-glass-card relative z-20 flex-1 min-h-0 px-5 pt-4 pb-5 flex flex-col justify-between gap-3 ${
+                  isDashboard
+                    ? 'rounded-3xl'
+                    : 'rounded-b-3xl rounded-tr-3xl rounded-tl-[4px]'
+                }`}
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2 shrink-0">
+                  {isDashboard ? (
+                    <button
+                      type="button"
+                      onClick={() => onOpenFolder('all')}
+                      title="문서 폴더 전체 열기"
+                      className="flex items-center gap-2 min-w-0 cursor-pointer group/title"
+                    >
+                      <Folder
+                        className="w-4 h-4 shrink-0"
+                        style={{
+                          color: theme.accentSlider,
+                          fill: `${theme.accentSlider}38`,
+                        }}
+                      />
+                      <h2 className="font-display text-[15px] font-semibold tracking-tight text-ds-ink whitespace-nowrap group-hover/title:opacity-85 transition-opacity">
+                        문서 폴더
+                      </h2>
+                      <span className="text-[11px] font-medium text-ds-ink/55 tabular-nums whitespace-nowrap">
+                        열람 가능 {allCount}건
+                      </span>
+                    </button>
+                  ) : (
+                    <span className="text-[11px] font-medium text-ds-ink/60 tabular-nums truncate min-w-0">
+                      열람 가능 {allCount}건
+                    </span>
+                  )}
                   <div className="flex items-center gap-1.5 shrink-0">
                     <button
                       type="button"
