@@ -7,14 +7,20 @@ import {
   ChevronRight,
   Eye,
   MessageSquare,
+  Pencil,
   PenLine,
   Search,
   Send,
+  Trash2,
+  User,
   X,
 } from 'lucide-react';
 import {
   BoardCategory,
   BoardWidgetState,
+  canBoardCategoryBeAnonymous,
+  getBoardPostDisplayAuthor,
+  matchesBoardPostQuery,
   RoomColorTheme,
 } from '../types/bedroom';
 
@@ -26,12 +32,22 @@ interface BoardExplorerModalProps {
   onClose: () => void;
   boardState: BoardWidgetState;
   theme: RoomColorTheme;
+  currentUserId?: string;
   onUpdateBoard: (patch: Partial<BoardWidgetState>) => void;
   onAddBoardPost: (
     category: BoardCategory,
     title: string,
-    content: string
+    content: string,
+    isAnonymous?: boolean
   ) => void;
+  onUpdateBoardPost: (
+    postId: string,
+    category: BoardCategory,
+    title: string,
+    content: string,
+    isAnonymous?: boolean
+  ) => void;
+  onDeleteBoardPost: (postId: string) => void;
   onToggleBoardBookmark: (postId: string) => void;
   onOpenBoardPost: (postId: string) => void;
   onAddBoardComment: (postId: string, text: string) => void;
@@ -59,22 +75,34 @@ export const BoardExplorerModal: React.FC<BoardExplorerModalProps> = ({
   onClose,
   boardState,
   theme,
+  currentUserId = 'current-user',
   onUpdateBoard,
   onAddBoardPost,
+  onUpdateBoardPost,
+  onDeleteBoardPost,
   onToggleBoardBookmark,
   onOpenBoardPost,
   onAddBoardComment,
 }) => {
   const [modalPage, setModalPage] = useState<number>(1);
+  const [deleteConfirmPostId, setDeleteConfirmPostId] = useState<string | null>(
+    null
+  );
 
   useEffect(() => {
     if (!isOpen) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
+      if (e.key === 'Escape') {
+        if (deleteConfirmPostId) {
+          setDeleteConfirmPostId(null);
+          return;
+        }
+        onClose();
+      }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [isOpen, onClose]);
+  }, [isOpen, onClose, deleteConfirmPostId]);
 
   const bookmarkedCount = useMemo(
     () => boardState.posts.filter((p) => p.bookmarked).length,
@@ -82,7 +110,6 @@ export const BoardExplorerModal: React.FC<BoardExplorerModalProps> = ({
   );
 
   const filteredPosts = useMemo(() => {
-    const q = boardState.query.trim().toLowerCase();
     return boardState.posts
       .filter((p) => {
         if (boardState.bookmarkOnly && !p.bookmarked) return false;
@@ -92,13 +119,7 @@ export const BoardExplorerModal: React.FC<BoardExplorerModalProps> = ({
         ) {
           return false;
         }
-        if (!q) return true;
-        return (
-          p.title.toLowerCase().includes(q) ||
-          p.author.toLowerCase().includes(q) ||
-          p.category.toLowerCase().includes(q) ||
-          p.content.toLowerCase().includes(q)
-        );
+        return matchesBoardPostQuery(p, boardState.query, true);
       })
       .sort((a, b) => {
         if (a.pinned && !b.pinned) return -1;
@@ -154,6 +175,8 @@ export const BoardExplorerModal: React.FC<BoardExplorerModalProps> = ({
                       onUpdateBoard({
                         selectedPostId: null,
                         isComposing: false,
+                        editingPostId: null,
+                        draftAnonymous: false,
                       })
                     }
                     aria-label="게시판 목록으로 돌아가기"
@@ -164,7 +187,9 @@ export const BoardExplorerModal: React.FC<BoardExplorerModalProps> = ({
                 )}
                 <h2 className="font-display text-base sm:text-lg font-bold tracking-tight text-ds-ink truncate">
                   {boardState.isComposing
-                    ? '새 글 작성'
+                    ? boardState.editingPostId
+                      ? '게시글 수정'
+                      : '새 글 작성'
                     : activePost
                       ? '게시글 상세'
                       : '사내 게시판'}
@@ -183,7 +208,11 @@ export const BoardExplorerModal: React.FC<BoardExplorerModalProps> = ({
                     onClick={() =>
                       onUpdateBoard({
                         isComposing: true,
+                        editingPostId: null,
                         selectedPostId: null,
+                        draftTitle: '',
+                        draftContent: '',
+                        draftAnonymous: false,
                       })
                     }
                     className="ds-btn-solid px-3.5 py-2 rounded-full text-xs font-semibold flex items-center gap-1.5 cursor-pointer shadow-sm"
@@ -236,13 +265,30 @@ export const BoardExplorerModal: React.FC<BoardExplorerModalProps> = ({
                   e.preventDefault();
                   const title = boardState.draftTitle.trim();
                   if (!title) return;
-                  onAddBoardPost(
-                    boardState.draftCategory,
-                    title,
-                    boardState.draftContent.trim() ||
-                      '상세 내용이 등록되었습니다.'
+                  const allowAnon = canBoardCategoryBeAnonymous(
+                    boardState.draftCategory
                   );
-                  setModalPage(1);
+                  const isAnon = allowAnon && Boolean(boardState.draftAnonymous);
+                  const content =
+                    boardState.draftContent.trim() ||
+                    '상세 내용이 등록되었습니다.';
+                  if (boardState.editingPostId) {
+                    onUpdateBoardPost(
+                      boardState.editingPostId,
+                      boardState.draftCategory,
+                      title,
+                      content,
+                      isAnon
+                    );
+                  } else {
+                    onAddBoardPost(
+                      boardState.draftCategory,
+                      title,
+                      content,
+                      isAnon
+                    );
+                    setModalPage(1);
+                  }
                 }}
                 className="flex-1 min-h-0 p-5 sm:p-6 flex flex-col gap-3.5"
               >
@@ -253,7 +299,14 @@ export const BoardExplorerModal: React.FC<BoardExplorerModalProps> = ({
                       <button
                         key={cat}
                         type="button"
-                        onClick={() => onUpdateBoard({ draftCategory: cat })}
+                        onClick={() =>
+                          onUpdateBoard({
+                            draftCategory: cat,
+                            ...(canBoardCategoryBeAnonymous(cat)
+                              ? {}
+                              : { draftAnonymous: false }),
+                          })
+                        }
                         className={`px-3 py-1.5 rounded-full text-xs font-medium transition-colors cursor-pointer ${
                           selected
                             ? 'ds-btn-solid'
@@ -280,33 +333,74 @@ export const BoardExplorerModal: React.FC<BoardExplorerModalProps> = ({
                   placeholder="공유할 내용을 작성해 주세요..."
                   className="flex-1 min-h-0 resize-none rounded-xl bg-ds-ink/10 border border-ds-ink/18 px-4 py-3 text-sm text-ds-ink placeholder:text-ds-ink/45 focus:outline-none focus:border-ds-ink/55 mr-scroll"
                 />
-                <div className="flex items-center justify-end gap-2 pt-1">
-                  <button
-                    type="button"
-                    onClick={() =>
-                      onUpdateBoard({
-                        isComposing: false,
-                        draftTitle: '',
-                        draftContent: '',
-                      })
-                    }
-                    className="px-4 py-2 rounded-full bg-ds-ink/10 hover:bg-ds-ink/18 text-xs font-semibold text-ds-ink/80 cursor-pointer"
-                  >
-                    취소
-                  </button>
-                  <button
-                    type="submit"
-                    disabled={!boardState.draftTitle.trim()}
-                    className="px-5 py-2 rounded-full ds-btn-solid disabled:opacity-40 text-xs font-bold cursor-pointer"
-                  >
-                    등록하기
-                  </button>
+                <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+                  {/* Left: Anonymous Option Checkbox (disabled for 공지) */}
+                  <div className="flex flex-col gap-1 min-w-0">
+                    <label
+                      className={`inline-flex items-center gap-2 text-xs font-medium select-none ${
+                        canBoardCategoryBeAnonymous(boardState.draftCategory)
+                          ? 'text-ds-ink/85 cursor-pointer'
+                          : 'text-ds-ink/40 cursor-not-allowed'
+                      }`}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={
+                          canBoardCategoryBeAnonymous(boardState.draftCategory) &&
+                          Boolean(boardState.draftAnonymous)
+                        }
+                        disabled={
+                          !canBoardCategoryBeAnonymous(boardState.draftCategory)
+                        }
+                        onChange={(e) =>
+                          onUpdateBoard({ draftAnonymous: e.target.checked })
+                        }
+                        className="w-3.5 h-3.5 accent-[var(--fd-accent)] cursor-pointer disabled:cursor-not-allowed"
+                      />
+                      <span>익명으로 작성</span>
+                    </label>
+                    {!canBoardCategoryBeAnonymous(boardState.draftCategory) ? (
+                      <p className="text-[11px] text-ds-ink/45 pl-5">
+                        공지사항은 익명으로 작성할 수 없습니다.
+                      </p>
+                    ) : boardState.draftAnonymous ? (
+                      <p className="text-[11px] text-ds-ink/60 pl-5">
+                        작성자 정보가 다른 사용자에게 표시되지 않습니다.
+                      </p>
+                    ) : null}
+                  </div>
+
+                  {/* Right: Existing Cancel & Submit Buttons */}
+                  <div className="flex items-center justify-end gap-2 ml-auto shrink-0">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        onUpdateBoard({
+                          isComposing: false,
+                          editingPostId: null,
+                          draftTitle: '',
+                          draftContent: '',
+                          draftAnonymous: false,
+                        })
+                      }
+                      className="px-4 py-2 rounded-full bg-ds-ink/10 hover:bg-ds-ink/18 text-xs font-semibold text-ds-ink/80 cursor-pointer"
+                    >
+                      취소
+                    </button>
+                    <button
+                      type="submit"
+                      disabled={!boardState.draftTitle.trim()}
+                      className="px-5 py-2 rounded-full ds-btn-solid disabled:opacity-40 text-xs font-bold cursor-pointer"
+                    >
+                      {boardState.editingPostId ? '수정 저장' : '등록하기'}
+                    </button>
+                  </div>
                 </div>
               </form>
             ) : activePost ? (
               <div className="flex-1 min-h-0 flex flex-col p-5 sm:p-6 gap-4 overflow-hidden">
                 <div className="flex flex-col gap-2 shrink-0">
-                  <div className="flex items-center gap-2">
+                  <div className="flex items-center gap-2 flex-wrap">
                     <span
                       className={`px-2 py-0.5 rounded-md text-[11px] font-semibold border ${
                         activePost.category === '공지'
@@ -316,13 +410,55 @@ export const BoardExplorerModal: React.FC<BoardExplorerModalProps> = ({
                     >
                       {activePost.category}
                     </span>
-                    <span className="text-xs text-ds-ink/55">
-                      {activePost.author} · {activePost.date}
+                    <span className="inline-flex items-center gap-1.5 text-xs text-ds-ink/60">
+                      {activePost.isAnonymous && (
+                        <span
+                          aria-hidden="true"
+                          className="w-4.5 h-4.5 rounded-full bg-ds-ink/12 border border-ds-ink/16 inline-flex items-center justify-center text-ds-ink/65 shrink-0"
+                        >
+                          <User className="w-2.5 h-2.5" />
+                        </span>
+                      )}
+                      <span>{getBoardPostDisplayAuthor(activePost)}</span>
+                      <span>·</span>
+                      <span>{activePost.date}</span>
                     </span>
-                    <span className="inline-flex items-center gap-1 text-xs text-ds-ink/50 ml-auto tabular-nums">
-                      <Eye className="w-3.5 h-3.5" />
-                      {activePost.views}
-                    </span>
+                    <div className="ml-auto flex items-center gap-2">
+                      {(activePost.authorId === currentUserId ||
+                        (!activePost.authorId && activePost.author === '나')) && (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              onUpdateBoard({
+                                isComposing: true,
+                                editingPostId: activePost.id,
+                                draftCategory: activePost.category,
+                                draftTitle: activePost.title,
+                                draftContent: activePost.content,
+                                draftAnonymous: Boolean(activePost.isAnonymous),
+                              })
+                            }
+                            className="px-2.5 py-1 rounded-lg bg-ds-ink/10 hover:bg-ds-ink/18 border border-ds-ink/14 text-[11px] font-semibold text-ds-ink/85 inline-flex items-center gap-1 cursor-pointer transition-colors"
+                          >
+                            <Pencil className="w-3 h-3" />
+                            <span>수정</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setDeleteConfirmPostId(activePost.id)}
+                            className="px-2.5 py-1 rounded-lg ds-badge-danger hover:opacity-90 text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer transition-opacity"
+                          >
+                            <Trash2 className="w-3 h-3" />
+                            <span>삭제</span>
+                          </button>
+                        </>
+                      )}
+                      <span className="inline-flex items-center gap-1 text-xs text-ds-ink/50 tabular-nums">
+                        <Eye className="w-3.5 h-3.5" />
+                        {activePost.views}
+                      </span>
+                    </div>
                   </div>
                   <h3 className="text-base sm:text-lg font-bold text-ds-ink leading-snug">
                     {activePost.title}
@@ -535,8 +671,16 @@ export const BoardExplorerModal: React.FC<BoardExplorerModalProps> = ({
                           </button>
 
                           <div className="flex items-center gap-3 shrink-0">
-                            <span className="text-xs text-ds-ink/55 whitespace-nowrap">
-                              {post.author}
+                            <span className="inline-flex items-center gap-1.5 text-xs text-ds-ink/55 whitespace-nowrap">
+                              {post.isAnonymous && (
+                                <span
+                                  aria-hidden="true"
+                                  className="w-4 h-4 rounded-full bg-ds-ink/12 border border-ds-ink/16 inline-flex items-center justify-center text-ds-ink/60 shrink-0"
+                                >
+                                  <User className="w-2.5 h-2.5" />
+                                </span>
+                              )}
+                              <span>{getBoardPostDisplayAuthor(post)}</span>
                             </span>
                             <span className="text-xs text-ds-ink/45 whitespace-nowrap tabular-nums w-11 text-right">
                               {post.date}
@@ -642,6 +786,64 @@ export const BoardExplorerModal: React.FC<BoardExplorerModalProps> = ({
                 </div>
               </div>
             )}
+
+            {/* Post Delete Confirmation Overlay */}
+            <AnimatePresence>
+              {deleteConfirmPostId && (
+                <motion.div
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: 1 }}
+                  exit={{ opacity: 0 }}
+                  onClick={() => setDeleteConfirmPostId(null)}
+                  className="fixed inset-0 z-[150] ds-modal-scrim flex items-center justify-center p-4"
+                >
+                  <motion.div
+                    role="dialog"
+                    aria-modal="true"
+                    aria-label="게시글 삭제 확인"
+                    initial={{ opacity: 0, scale: 0.95, y: 8 }}
+                    animate={{ opacity: 1, scale: 1, y: 0 }}
+                    exit={{ opacity: 0, scale: 0.95, y: 8 }}
+                    onClick={(e) => e.stopPropagation()}
+                    className="w-full max-w-[360px] rounded-2xl ds-modal-shell border border-ds-border shadow-2xl p-5 text-ds-ink space-y-4"
+                  >
+                    <div className="flex items-start gap-2.5">
+                      <span className="w-9 h-9 rounded-xl ds-badge-danger flex items-center justify-center shrink-0">
+                        <Trash2 className="w-4 h-4" />
+                      </span>
+                      <div>
+                        <h3 className="text-sm font-semibold text-ds-ink">
+                          이 게시글을 삭제하시겠습니까?
+                        </h3>
+                        <p className="text-[11.5px] text-ds-ink/60 mt-0.5">
+                          삭제된 게시글은 목록에서 즉시 제거됩니다.
+                        </p>
+                      </div>
+                    </div>
+                    <div className="flex items-center justify-end gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setDeleteConfirmPostId(null)}
+                        className="px-3.5 py-2 rounded-xl bg-ds-ink/10 hover:bg-ds-ink/18 text-xs font-semibold text-ds-ink cursor-pointer"
+                      >
+                        취소
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onDeleteBoardPost(deleteConfirmPostId);
+                          setDeleteConfirmPostId(null);
+                        }}
+                        className="px-3.5 py-2 rounded-xl ds-btn-danger-solid text-xs font-semibold inline-flex items-center gap-1 cursor-pointer"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                        <span>삭제</span>
+                      </button>
+                    </div>
+                  </motion.div>
+                </motion.div>
+              )}
+            </AnimatePresence>
           </motion.div>
         </motion.div>
       )}

@@ -33,6 +33,7 @@ import {
   BoardCategory,
   BoardPost,
   BoardWidgetState,
+  canBoardCategoryBeAnonymous,
   CustomFolderNode,
   DocumentFileFormat,
   DocumentDeleteRequest,
@@ -155,6 +156,8 @@ const DELETE_REQUESTS_STORAGE_KEY = 'dseeker_delete_requests_v1';
 const USERS_OVERRIDES_STORAGE_KEY = 'dseeker_users_overrides_v1';
 const CUSTOM_USERS_STORAGE_KEY = 'dseeker_custom_users_v1';
 const PROJECT_ADMINS_STORAGE_KEY = 'dseeker_project_admins_v1';
+const DELETE_REQUESTS_STORAGE_KEY = 'dseeker_delete_requests_v1';
+const BOARD_POSTS_STORAGE_KEY = 'dseeker_board_posts_v1';
 const DOCS_OVERRIDES_STORAGE_KEY = 'dseeker_docs_overrides_v1';
 
 type UserOverridePatch = Partial<
@@ -452,8 +455,6 @@ export default function App() {
       DELETE_REQUESTS_STORAGE_KEY,
       null
     );
-  });
-  const [customFolders, setCustomFolders] = useState<CustomFolderNode[]>(
     const activeRequests = Array.isArray(savedRequests)
       ? savedRequests
       : INITIAL_DELETE_REQUESTS;
@@ -502,8 +503,16 @@ export default function App() {
   );
   const [recentUploadName, setRecentUploadName] = useState<string | null>(null);
   const [favoriteDocIds, setFavoriteDocIds] = useState<string[]>(['doc-1']);
-  const [boardState, setBoardState] =
-    useState<BoardWidgetState>(INITIAL_BOARD_STATE);
+  const [boardState, setBoardState] = useState<BoardWidgetState>(() => {
+    const savedPosts = readJsonStorage<BoardPost[] | null>(
+      BOARD_POSTS_STORAGE_KEY,
+      null
+    );
+    if (Array.isArray(savedPosts) && savedPosts.length > 0) {
+      return { ...INITIAL_BOARD_STATE, posts: savedPosts };
+    }
+    return INITIAL_BOARD_STATE;
+  });
   const [isBoardExplorerOpen, setIsBoardExplorerOpen] = useState<boolean>(false);
   const [quickUploadFiles, setQuickUploadFiles] = useState<File[] | null>(null);
   const isQuickUploadModalOpen = quickUploadFiles !== null;
@@ -1840,33 +1849,123 @@ export default function App() {
   }, []);
 
   const handleAddBoardPost = useCallback(
-    (category: BoardCategory, title: string, content: string) => {
+    (
+      category: BoardCategory,
+      title: string,
+      content: string,
+      isAnonymous?: boolean
+    ) => {
       const now = new Date();
       const mm = String(now.getMonth() + 1).padStart(2, '0');
       const dd = String(now.getDate()).padStart(2, '0');
       const newPost: BoardPost = {
+      const effectiveAnonymous =
+        canBoardCategoryBeAnonymous(category) && Boolean(isAnonymous);
         id: `post-${Date.now()}`,
         category,
         title,
         content,
-        author: '나',
+        // Anonymous posts never store real author name in the display field
+        author: effectiveAnonymous ? '익명' : currentUserRecord.name,
+        authorId: currentUserRecord.id,
+        isAnonymous: effectiveAnonymous,
         date: `${mm}-${dd}`,
         views: 1,
         pinned: category === '공지',
         bookmarked: false,
         comments: [],
       };
-      setBoardState((prev) => ({
-        ...prev,
-        posts: [newPost, ...prev.posts],
-        currentPage: 1,
-        isComposing: false,
-        draftTitle: '',
-        draftContent: '',
-        selectedPostId: null,
-      }));
+      setBoardState((prev) => {
+        const nextPosts = [newPost, ...prev.posts];
+        writeJsonStorage(BOARD_POSTS_STORAGE_KEY, nextPosts);
+        return {
+          ...prev,
+          posts: nextPosts,
+          currentPage: 1,
+          isComposing: false,
+          editingPostId: null,
+          draftTitle: '',
+          draftContent: '',
+          draftAnonymous: false,
+          selectedPostId: null,
+        };
+      });
     },
-    []
+    [currentUserRecord.id, currentUserRecord.name]
+  );
+
+  const handleUpdateBoardPost = useCallback(
+    (
+      postId: string,
+      category: BoardCategory,
+      title: string,
+      content: string,
+      isAnonymous?: boolean
+    ) => {
+      const effectiveAnonymous =
+        canBoardCategoryBeAnonymous(category) && Boolean(isAnonymous);
+      setBoardState((prev) => {
+        const target = prev.posts.find((p) => p.id === postId);
+        if (!target) return prev;
+        const isOwner =
+          target.authorId === currentUserRecord.id ||
+          (!target.authorId && target.author === '나');
+        if (!isOwner) return prev;
+
+        const nextPosts = prev.posts.map((p) =>
+          p.id === postId
+            ? {
+                ...p,
+                category,
+                title,
+                content,
+                pinned: category === '공지',
+                isAnonymous: effectiveAnonymous,
+                author: effectiveAnonymous ? '익명' : currentUserRecord.name,
+              }
+            : p
+        );
+        writeJsonStorage(BOARD_POSTS_STORAGE_KEY, nextPosts);
+        return {
+          ...prev,
+          posts: nextPosts,
+          isComposing: false,
+          editingPostId: null,
+          draftTitle: '',
+          draftContent: '',
+          draftAnonymous: false,
+          selectedPostId: postId,
+        };
+      });
+    },
+    [currentUserRecord.id, currentUserRecord.name]
+  );
+
+  const handleDeleteBoardPost = useCallback(
+    (postId: string) => {
+      setBoardState((prev) => {
+        const target = prev.posts.find((p) => p.id === postId);
+        if (!target) return prev;
+        const isOwner =
+          target.authorId === currentUserRecord.id ||
+          (!target.authorId && target.author === '나');
+        if (!isOwner) return prev;
+
+        const nextPosts = prev.posts.filter((p) => p.id !== postId);
+        writeJsonStorage(BOARD_POSTS_STORAGE_KEY, nextPosts);
+        return {
+          ...prev,
+          posts: nextPosts,
+          selectedPostId:
+            prev.selectedPostId === postId ? null : prev.selectedPostId,
+          isComposing:
+            prev.editingPostId === postId ? false : prev.isComposing,
+          editingPostId:
+            prev.editingPostId === postId ? null : prev.editingPostId,
+        };
+      });
+    },
+    [currentUserRecord.id]
   );
 
   const handleToggleBoardBookmark = useCallback((postId: string) => {
@@ -3053,6 +3152,8 @@ export default function App() {
         favoriteProjectIds={favoriteProjectIds}
         onOpenProjectShuffle={handleStageOpenProjectShuffle}
         users={users}
+        onUpdateBoardPost={handleUpdateBoardPost}
+        onDeleteBoardPost={handleDeleteBoardPost}
         onOpenUserHierarchy={handleStageOpenUserHierarchy}
         slides={slides}
         selectedSlideIds={selectedSlideIds}
@@ -4025,6 +4126,10 @@ export default function App() {
         viewerContext={viewerContext}
         onSelectDocumentById={(docId) => {
           const target = documents.find(
+        deleteRequests={deleteRequests}
+        onCancelDeleteRequest={handleCancelDeleteRequest}
+        onApproveDeleteRequest={handleApproveDeleteRequest}
+        onRejectDeleteRequest={handleRejectDeleteRequest}
             (doc) =>
               doc.id === docId && canUserAccessDocument(doc, viewerContext)
           );
@@ -4126,10 +4231,6 @@ export default function App() {
           if (!wasAdmin && isNowAdmin) {
             const coAdmin = (updatedProject.projectAdmins ?? []).find(
               (m) => m.id !== CURRENT_USER_PROJECT_ADMIN.id
-        deleteRequests={deleteRequests}
-        onCancelDeleteRequest={handleCancelDeleteRequest}
-        onApproveDeleteRequest={handleApproveDeleteRequest}
-        onRejectDeleteRequest={handleRejectDeleteRequest}
             );
             triggerProjectAdminOrbAlert(
               updatedProject,
@@ -4182,8 +4283,11 @@ export default function App() {
       <QuickUploadRegisterModal
         isOpen={isQuickUploadModalOpen}
         initialFiles={quickUploadFiles ?? []}
+        currentUserId={currentUserRecord.id}
         users={users}
         projects={projects}
+        onUpdateBoardPost={handleUpdateBoardPost}
+        onDeleteBoardPost={handleDeleteBoardPost}
         defaultPermissionLevel={state.permissionLevel}
         onClose={() => setQuickUploadFiles(null)}
         onConfirmRegister={handleConfirmQuickUploadRegister}

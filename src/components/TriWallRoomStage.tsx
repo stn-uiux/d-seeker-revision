@@ -51,8 +51,17 @@ interface TriWallRoomStageProps {
   onAddBoardPost: (
     category: BoardCategory,
     title: string,
-    content: string
+    content: string,
+    isAnonymous?: boolean
   ) => void;
+  onUpdateBoardPost: (
+    postId: string,
+    category: BoardCategory,
+    title: string,
+    content: string,
+    isAnonymous?: boolean
+  ) => void;
+  onDeleteBoardPost: (postId: string) => void;
   onToggleBoardBookmark: (postId: string) => void;
   onOpenBoardPost: (postId: string) => void;
   onAddBoardComment: (postId: string, text: string) => void;
@@ -104,6 +113,8 @@ export const TriWallRoomStage: React.FC<TriWallRoomStageProps> = React.memo(({
   boardState,
   onUpdateBoard,
   onAddBoardPost,
+  onUpdateBoardPost,
+  onDeleteBoardPost,
   onToggleBoardBookmark,
   onOpenBoardPost,
   onAddBoardComment,
@@ -521,6 +532,8 @@ export const TriWallRoomStage: React.FC<TriWallRoomStageProps> = React.memo(({
     boardState,
     onUpdateBoard,
     onAddBoardPost,
+    onUpdateBoardPost,
+    onDeleteBoardPost,
     onToggleBoardBookmark,
     onOpenBoardPost,
     onAddBoardComment,

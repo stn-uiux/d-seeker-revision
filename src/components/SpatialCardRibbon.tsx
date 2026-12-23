@@ -13,12 +13,15 @@ import {
   Layers,
   ListFilter,
   Maximize2,
+  Pencil,
   PenLine,
   Search,
   Send,
   Sparkles,
   Star,
+  Trash2,
   Upload,
+  User,
 } from 'lucide-react';
 import {
   ArchiveDocument,
@@ -26,10 +29,13 @@ import {
   BedroomState,
   BoardCategory,
   BoardWidgetState,
+  canBoardCategoryBeAnonymous,
   DOCUMENT_TYPES,
   DatePresetId,
   DocumentFolderKey,
+  getBoardPostDisplayAuthor,
   getDocumentTypes,
+  matchesBoardPostQuery,
   PERMISSION_LEVELS,
   ROOM_COLOR_THEMES,
   RoomColorTheme,
@@ -1052,8 +1058,17 @@ interface SpatialCardRibbonProps {
   onAddBoardPost: (
     category: BoardCategory,
     title: string,
-    content: string
+    content: string,
+    isAnonymous?: boolean
   ) => void;
+  onUpdateBoardPost: (
+    postId: string,
+    category: BoardCategory,
+    title: string,
+    content: string,
+    isAnonymous?: boolean
+  ) => void;
+  onDeleteBoardPost: (postId: string) => void;
   onToggleBoardBookmark: (postId: string) => void;
   onOpenBoardPost: (postId: string) => void;
   onAddBoardComment: (postId: string, text: string) => void;
@@ -1124,6 +1139,8 @@ export const SpatialCardRibbon: React.FC<SpatialCardRibbonProps> = React.memo(({
   boardState,
   onUpdateBoard,
   onAddBoardPost,
+  onUpdateBoardPost,
+  onDeleteBoardPost,
   onToggleBoardBookmark,
   onOpenBoardPost,
   onAddBoardComment,
@@ -1920,7 +1937,6 @@ export const SpatialCardRibbon: React.FC<SpatialCardRibbonProps> = React.memo(({
             null
           : null;
 
-        const q = boardState.query.trim().toLowerCase();
         const visiblePosts = boardState.posts
           .filter((p) => {
             if (boardState.bookmarkOnly && !p.bookmarked) return false;
@@ -1930,12 +1946,7 @@ export const SpatialCardRibbon: React.FC<SpatialCardRibbonProps> = React.memo(({
             ) {
               return false;
             }
-            if (!q) return true;
-            return (
-              p.title.toLowerCase().includes(q) ||
-              p.author.toLowerCase().includes(q) ||
-              p.category.toLowerCase().includes(q)
-            );
+            return matchesBoardPostQuery(p, boardState.query, false);
           })
           .sort((a, b) => {
             if (a.pinned && !b.pinned) return -1;
@@ -2061,12 +2072,29 @@ export const SpatialCardRibbon: React.FC<SpatialCardRibbonProps> = React.memo(({
                   e.preventDefault();
                   const title = boardState.draftTitle.trim();
                   if (!title) return;
-                  onAddBoardPost(
-                    boardState.draftCategory,
-                    title,
-                    boardState.draftContent.trim() ||
-                      '상세 내용이 등록되었습니다.'
+                  const allowAnon = canBoardCategoryBeAnonymous(
+                    boardState.draftCategory
                   );
+                  const isAnon = allowAnon && Boolean(boardState.draftAnonymous);
+                  const content =
+                    boardState.draftContent.trim() ||
+                    '상세 내용이 등록되었습니다.';
+                  if (boardState.editingPostId) {
+                    onUpdateBoardPost(
+                      boardState.editingPostId,
+                      boardState.draftCategory,
+                      title,
+                      content,
+                      isAnon
+                    );
+                  } else {
+                    onAddBoardPost(
+                      boardState.draftCategory,
+                      title,
+                      content,
+                      isAnon
+                    );
+                  }
                 }}
                 className="flex flex-col flex-1 min-h-0 gap-2.5 pt-1"
               >
@@ -2077,7 +2105,14 @@ export const SpatialCardRibbon: React.FC<SpatialCardRibbonProps> = React.memo(({
                       <button
                         key={cat}
                         type="button"
-                        onClick={() => onUpdateBoard({ draftCategory: cat })}
+                        onClick={() =>
+                          onUpdateBoard({
+                            draftCategory: cat,
+                            ...(canBoardCategoryBeAnonymous(cat)
+                              ? {}
+                              : { draftAnonymous: false }),
+                          })
+                        }
                         className={`px-2.5 py-1 rounded-full text-[11px] font-medium transition-colors cursor-pointer ${
                           selected
                             ? 'ds-btn-solid'
@@ -2113,27 +2148,67 @@ export const SpatialCardRibbon: React.FC<SpatialCardRibbonProps> = React.memo(({
                   className="flex-1 min-h-0 resize-none rounded-md bg-ds-ink/10 border border-ds-ink/18 px-3 py-2.5 text-xs text-ds-ink placeholder:text-ds-ink/45 focus:outline-none focus:border-ds-ink/55 mr-scroll"
                 />
 
-                <div className="flex items-center justify-end gap-2 pt-1">
-                  <button
-                    type="button"
-                    onClick={() =>
-                      onUpdateBoard({
-                        isComposing: false,
-                        draftTitle: '',
-                        draftContent: '',
-                      })
-                    }
-                    className="px-3.5 py-1.5 rounded-full bg-ds-ink/10 hover:bg-ds-ink/18 text-xs font-medium text-ds-ink/80 transition-colors cursor-pointer"
-                  >
-                    취소
-                  </button>
-                  <button
-                    type="submit"
-                    disabled={!boardState.draftTitle.trim()}
-                    className="ds-btn-solid px-4 py-1.5 rounded-full disabled:opacity-40 text-xs font-semibold transition-all cursor-pointer"
-                  >
-                    등록하기
-                  </button>
+                <div className="flex flex-col gap-1.5 pt-1">
+                  <div className="flex items-center justify-between gap-2">
+                    <label
+                      className={`inline-flex items-center gap-1.5 text-[11.5px] font-medium select-none ${
+                        canBoardCategoryBeAnonymous(boardState.draftCategory)
+                          ? 'text-ds-ink/85 cursor-pointer'
+                          : 'text-ds-ink/40 cursor-not-allowed'
+                      }`}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={
+                          canBoardCategoryBeAnonymous(
+                            boardState.draftCategory
+                          ) && Boolean(boardState.draftAnonymous)
+                        }
+                        disabled={
+                          !canBoardCategoryBeAnonymous(boardState.draftCategory)
+                        }
+                        onChange={(e) =>
+                          onUpdateBoard({ draftAnonymous: e.target.checked })
+                        }
+                        className="w-3.5 h-3.5 accent-[var(--fd-accent)] cursor-pointer disabled:cursor-not-allowed"
+                      />
+                      <span>익명으로 작성</span>
+                    </label>
+
+                    <div className="flex items-center justify-end gap-2 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          onUpdateBoard({
+                            isComposing: false,
+                            editingPostId: null,
+                            draftTitle: '',
+                            draftContent: '',
+                            draftAnonymous: false,
+                          })
+                        }
+                        className="px-3.5 py-1.5 rounded-full bg-ds-ink/10 hover:bg-ds-ink/18 text-xs font-medium text-ds-ink/80 transition-colors cursor-pointer"
+                      >
+                        취소
+                      </button>
+                      <button
+                        type="submit"
+                        disabled={!boardState.draftTitle.trim()}
+                        className="ds-btn-solid px-4 py-1.5 rounded-full disabled:opacity-40 text-xs font-semibold transition-all cursor-pointer"
+                      >
+                        {boardState.editingPostId ? '수정 저장' : '등록하기'}
+                      </button>
+                    </div>
+                  </div>
+                  {!canBoardCategoryBeAnonymous(boardState.draftCategory) ? (
+                    <p className="text-[10.5px] text-ds-ink/45">
+                      공지사항은 익명으로 작성할 수 없습니다.
+                    </p>
+                  ) : boardState.draftAnonymous ? (
+                    <p className="text-[10.5px] text-ds-ink/60">
+                      작성자 정보가 다른 사용자에게 표시되지 않습니다.
+                    </p>
+                  ) : null}
                 </div>
               </form>
             ) : activePost ? (
@@ -2148,7 +2223,7 @@ export const SpatialCardRibbon: React.FC<SpatialCardRibbonProps> = React.memo(({
                   className="flex-1 min-h-0 overflow-y-auto mr-scroll pr-1.5 flex flex-col gap-3"
                 >
                   <div className="flex flex-col gap-1.5">
-                    <div className="flex items-center gap-2">
+                    <div className="flex items-center gap-2 flex-wrap">
                       <span
                         className={`px-2 py-0.5 rounded-xs text-[10px] font-semibold border ${
                           activePost.category === '공지'
@@ -2158,13 +2233,67 @@ export const SpatialCardRibbon: React.FC<SpatialCardRibbonProps> = React.memo(({
                       >
                         {activePost.category}
                       </span>
-                      <span className="text-[11px] text-ds-ink/55">
-                        {activePost.author} · {activePost.date}
+                      <span className="inline-flex items-center gap-1 text-[11px] text-ds-ink/60">
+                        {activePost.isAnonymous && (
+                          <span
+                            aria-hidden="true"
+                            className="w-4 h-4 rounded-full bg-ds-ink/12 border border-ds-ink/16 inline-flex items-center justify-center text-ds-ink/65 shrink-0"
+                          >
+                            <User className="w-2.5 h-2.5" />
+                          </span>
+                        )}
+                        <span>{getBoardPostDisplayAuthor(activePost)}</span>
+                        <span>·</span>
+                        <span>{activePost.date}</span>
                       </span>
-                      <span className="ml-auto inline-flex items-center gap-1 text-[11px] text-ds-ink/50 tabular-nums">
-                        <Eye className="w-3 h-3" />
-                        {activePost.views}
-                      </span>
+                      <div className="ml-auto flex items-center gap-1.5">
+                        {(activePost.authorId ===
+                          (viewerContext?.userId ?? 'current-user') ||
+                          (!activePost.authorId &&
+                            activePost.author === '나')) && (
+                          <>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                onUpdateBoard({
+                                  isComposing: true,
+                                  editingPostId: activePost.id,
+                                  draftCategory: activePost.category,
+                                  draftTitle: activePost.title,
+                                  draftContent: activePost.content,
+                                  draftAnonymous: Boolean(
+                                    activePost.isAnonymous
+                                  ),
+                                })
+                              }
+                              title="게시글 수정"
+                              className="p-1 rounded-md bg-ds-ink/8 hover:bg-ds-ink/16 text-ds-ink/75 hover:text-ds-ink cursor-pointer transition-colors"
+                            >
+                              <Pencil className="w-3 h-3" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                if (
+                                  window.confirm(
+                                    '이 게시글을 삭제하시겠습니까?'
+                                  )
+                                ) {
+                                  onDeleteBoardPost(activePost.id);
+                                }
+                              }}
+                              title="게시글 삭제"
+                              className="p-1 rounded-md ds-badge-danger hover:opacity-90 cursor-pointer transition-opacity"
+                            >
+                              <Trash2 className="w-3 h-3" />
+                            </button>
+                          </>
+                        )}
+                        <span className="inline-flex items-center gap-1 text-[11px] text-ds-ink/50 tabular-nums">
+                          <Eye className="w-3 h-3" />
+                          {activePost.views}
+                        </span>
+                      </div>
                     </div>
                     <h3 className="font-display text-sm font-semibold text-ds-ink leading-snug">
                       {activePost.title}
@@ -2491,8 +2620,18 @@ export const SpatialCardRibbon: React.FC<SpatialCardRibbonProps> = React.memo(({
                           </button>
 
                           <div className="flex items-center gap-2 shrink-0">
-                            <span className="text-[10.5px] text-ds-ink/50 whitespace-nowrap tabular-nums">
-                              {post.author} · {post.date}
+                            <span className="inline-flex items-center gap-1 text-[10.5px] text-ds-ink/50 whitespace-nowrap tabular-nums">
+                              {post.isAnonymous && (
+                                <span
+                                  aria-hidden="true"
+                                  className="w-3.5 h-3.5 rounded-full bg-ds-ink/12 border border-ds-ink/16 inline-flex items-center justify-center text-ds-ink/60 shrink-0"
+                                >
+                                  <User className="w-2 h-2" />
+                                </span>
+                              )}
+                              <span>
+                                {getBoardPostDisplayAuthor(post)} · {post.date}
+                              </span>
                             </span>
                             <span className="inline-flex items-center justify-end gap-0.5 text-[10.5px] text-ds-ink/45 tabular-nums w-9">
                               <Eye className="w-3 h-3 shrink-0" />

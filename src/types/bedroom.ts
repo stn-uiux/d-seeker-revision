@@ -1033,11 +1033,41 @@ export interface BoardPost {
   title: string;
   content: string;
   author: string;
+  /** 작성자 소유 식별자 (본인 글 수정·삭제 권한 확인용; 실서비스에서는 서버 내부 관리) */
+  authorId?: string;
+  /** 익명 작성 여부 (공지사항에는 적용 불가) */
+  isAnonymous?: boolean;
   date: string;
   views: number;
   pinned?: boolean;
   bookmarked?: boolean;
   comments: BoardComment[];
+}
+
+export function canBoardCategoryBeAnonymous(category: BoardCategory): boolean {
+  return category !== '공지';
+}
+
+export function getBoardPostDisplayAuthor(post: BoardPost): string {
+  return post.isAnonymous ? '익명' : post.author;
+}
+
+/**
+ * Board search matcher that excludes author matching for anonymous posts
+ * so searching by real author name or author keywords never leaks anonymous posts.
+ */
+export function matchesBoardPostQuery(
+  post: BoardPost,
+  rawQuery: string,
+  includeContent = false
+): boolean {
+  const q = rawQuery.trim().toLowerCase();
+  if (!q) return true;
+  if (post.title.toLowerCase().includes(q)) return true;
+  if (post.category.toLowerCase().includes(q)) return true;
+  if (includeContent && post.content.toLowerCase().includes(q)) return true;
+  if (!post.isAnonymous && post.author.toLowerCase().includes(q)) return true;
+  return false;
 }
 
 export interface BoardNoticeSlide {
@@ -1057,9 +1087,11 @@ export interface BoardWidgetState {
   noticeIndex: number;
   selectedPostId: string | null;
   isComposing: boolean;
+  editingPostId?: string | null;
   draftCategory: BoardCategory;
   draftTitle: string;
   draftContent: string;
+  draftAnonymous?: boolean;
   draftComment: string;
   myCommentCount: number;
 }
@@ -1264,9 +1296,11 @@ export const INITIAL_BOARD_STATE: BoardWidgetState = {
   noticeIndex: 0,
   selectedPostId: null,
   isComposing: false,
+  editingPostId: null,
   draftCategory: '업무',
   draftTitle: '',
   draftContent: '',
+  draftAnonymous: false,
   draftComment: '',
   myCommentCount: 3,
 };
