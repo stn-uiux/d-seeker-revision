@@ -115,6 +115,7 @@ import {
   canManageUsersRole,
   INITIAL_USERS,
   isSystemRole,
+  ORG_SCOPE_OPTIONS,
   RANK_CONFIG_MAP,
   SYSTEM_ROLE_CONFIG_MAP,
   SystemRole,
@@ -197,7 +198,9 @@ type DocumentOverridePatch = Partial<
     | 'visibilityScope'
     | 'minPermission'
     | 'viewOrgScopes'
+    | 'allowedOrgScopes'
     | 'allowedUserIds'
+    | 'blockedOrgScopes'
     | 'blockedUserIds'
     | 'linkedCustomFolderIds'
     | 'deleteRequest'
@@ -545,6 +548,25 @@ export default function App() {
   const simulatedAlertIndexRef = useRef<number>(0);
   const isChatOpenLiveRef = useRef<boolean>(false);
   const [orbPos, setOrbPos] = useState<{ x: number; y: number } | null>(null);
+  const [dockedOrbPos, setDockedOrbPos] = useState<{
+    x: number;
+    y: number;
+  } | null>(() => {
+    const saved = readJsonStorage<{ x: number; y: number } | null>(
+      'dseeker_docked_orb_pos_v1',
+      null
+    );
+    if (
+      saved &&
+      typeof saved.x === 'number' &&
+      Number.isFinite(saved.x) &&
+      typeof saved.y === 'number' &&
+      Number.isFinite(saved.y)
+    ) {
+      return saved;
+    }
+    return null;
+  });
   const [isDraggingOrb, setIsDraggingOrb] = useState<boolean>(false);
   const orbSuppressClickRef = useRef<boolean>(false);
   const orbDragSessionRef = useRef<{
@@ -889,7 +911,9 @@ export default function App() {
           | 'visibilityScope'
           | 'minPermission'
           | 'viewOrgScopes'
+          | 'allowedOrgScopes'
           | 'allowedUserIds'
+          | 'blockedOrgScopes'
           | 'blockedUserIds'
         >
       >
@@ -906,7 +930,9 @@ export default function App() {
         'visibilityScope' in patch ||
         'minPermission' in patch ||
         'viewOrgScopes' in patch ||
+        'allowedOrgScopes' in patch ||
         'allowedUserIds' in patch ||
+        'blockedOrgScopes' in patch ||
         'blockedUserIds' in patch;
       if (isInfoEdit && !caps.canEditInfo) return;
       if (isScopeEdit && !caps.canManageScope) return;
@@ -1540,7 +1566,8 @@ export default function App() {
     prevModeForStartRef.current = mainViewMode;
 
     if (!isLoggedIn || (!justLoggedIn && !modeChanged)) return;
-    const targetStartId = appliedLayoutPrefs[mainViewMode].startWidgetId;
+    if (mainViewMode !== 'spatial') return;
+    const targetStartId = appliedLayoutPrefs.spatial.startWidgetId;
     const raf = window.requestAnimationFrame(() => {
       glideToAnchor(targetStartId);
     });
@@ -1746,6 +1773,41 @@ export default function App() {
     },
     []
   );
+
+  const handleToggleDashboardWidgetVisibility = useCallback(
+    (id: ScreenAnchorId) => {
+      const accessibleSet = new Set(accessibleWidgetIds);
+      setDashboardEditDraft((prev) => {
+        if (!prev) return prev;
+        const target = prev.widgets.find((w) => w.id === id);
+        if (!target) return prev;
+        if (target.visible) {
+          const visibleAccessibleCount = prev.widgets.filter(
+            (w) => w.visible && accessibleSet.has(w.id)
+          ).length;
+          if (visibleAccessibleCount <= 1) {
+            setLayoutStorageNotice('최소 1개 이상의 위젯은 표시되어야 합니다.');
+            return prev;
+          }
+        }
+        return {
+          ...prev,
+          widgets: prev.widgets.map((w) =>
+            w.id === id ? { ...w, visible: !w.visible } : w
+          ),
+        };
+      });
+    },
+    [accessibleWidgetIds]
+  );
+
+  const hiddenDashboardWidgetIds = useMemo<ScreenAnchorId[]>(() => {
+    if (!isDashboardEditing || !dashboardEditDraft) return [];
+    const accessibleSet = new Set(accessibleWidgetIds);
+    return dashboardEditDraft.widgets
+      .filter((w) => !w.visible && accessibleSet.has(w.id))
+      .map((w) => w.id);
+  }, [isDashboardEditing, dashboardEditDraft, accessibleWidgetIds]);
 
   const handleConfirmResetLayout = useCallback(() => {
     if (!resetConfirmContext) return;
@@ -2170,23 +2232,58 @@ export default function App() {
       const classLabel =
         payload.classificationMode === 'auto' ? 'AI 자동 분류' : '수동 분류';
 
+      // Align registration reference orgs/users with post-registration DocumentScopeDrawer policy
+      const resolvedAllowedOrgScopes = Array.from(
+        new Set(
+          payload.ccTeams
+            .map((orgName) => {
+              const trimmed = orgName.trim();
+              const matched = ORG_SCOPE_OPTIONS.find(
+                (opt) =>
+                  opt.label === trimmed ||
+                  opt.team === trimmed ||
+                  (opt.type === '본부/실' && opt.department === trimmed)
+              );
+              return matched?.id ?? null;
+            })
+            .filter((id): id is string => Boolean(id))
+        )
+      );
+      const resolvedAllowedUserIds = Array.from(
+        new Set(
+          payload.ccUsers
+            .map((userName) => {
+              const trimmed = userName.trim();
+              const matched = users.find((u) => u.name === trimmed);
+              return matched?.id ?? null;
+            })
+            .filter((id): id is string => Boolean(id))
+        )
+      );
+
       const created: ArchiveDocument[] = payload.items.map((item, idx) => ({
         id: `doc-up-${Date.now()}-${idx}`,
         title: item.displayTitle,
-        author: '안현정',
+        author: currentUserRecord.name,
         content: `[${payload.accessScopeLabel} · ${classLabel}] ${item.docTypes.join(', ')} (${item.sizeLabel})`,
         docType: item.docType,
         docTypes: item.docTypes,
         date: dateStr,
         visibilityScope: payload.accessScope,
         minPermission: payload.minPermission,
+        allowedOrgScopes:
+          payload.accessScope === 'company' ? [] : resolvedAllowedOrgScopes,
+        allowedUserIds:
+          payload.accessScope === 'company' ? [] : resolvedAllowedUserIds,
+        blockedOrgScopes: [],
+        blockedUserIds: [],
         fileFormat: item.format,
         fileSize: item.sizeLabel,
         fileName: item.fileName,
         summary: `빠른 업로드를 통해 등록된 ${item.format} 문서「${item.displayTitle}」입니다. 접근 범위는 ${payload.accessScopeLabel}(${payload.accessScopeDetail}), 분류 방식은 ${classLabel}로 지정되었습니다.`,
         project: item.project,
-        department: 'AX 연구소',
-        division: 'AX 연구소',
+        department: currentUserRecord.team || currentUserRecord.department,
+        division: currentUserRecord.department,
         docCode: `DOC-USR-${today.getFullYear()}-${String(
           Math.floor(100 + Math.random() * 899)
         )}`,
@@ -2233,7 +2330,7 @@ export default function App() {
         setRecentUploadName((curr) => (curr === label ? null : curr));
       }, 3600);
     },
-    []
+    [users, currentUserRecord]
   );
 
   const handleRegisterProposalDoc = useCallback(
@@ -3274,7 +3371,7 @@ export default function App() {
         : -12,
   };
 
-  const defaultDockedOrbPos = {
+  const fallbackDockedOrbPos = {
     x: defaultChatOrbPos.x,
     y: selectedDocument
       ? isMobileViewport
@@ -3284,6 +3381,10 @@ export default function App() {
         ? 4
         : 10,
   };
+
+  const defaultDockedOrbPos = dockedOrbPos
+    ? clampOrbPos(dockedOrbPos.x, dockedOrbPos.y, viewport.w, viewport.h)
+    : fallbackDockedOrbPos;
 
   const defaultIdleOrbPos = {
     x: viewport.w / 2 - 66,
@@ -3401,9 +3502,17 @@ export default function App() {
         }
         if (session.moved) {
           const { w, h } = viewportRef.current;
-          setOrbPos(
-            clampOrbPos(session.startOrbX + dx, session.startOrbY + dy, w, h)
+          const nextPos = clampOrbPos(
+            session.startOrbX + dx,
+            session.startOrbY + dy,
+            w,
+            h
           );
+          setOrbPos(nextPos);
+          if (hasAnyDetailModalOpen) {
+            setDockedOrbPos(nextPos);
+            writeJsonStorage('dseeker_docked_orb_pos_v1', nextPos);
+          }
         }
       };
 
@@ -3427,7 +3536,7 @@ export default function App() {
       window.addEventListener('pointerup', endDrag);
       window.addEventListener('pointercancel', endDrag);
     },
-    [activeOrbPos.x, activeOrbPos.y, clampOrbPos]
+    [activeOrbPos.x, activeOrbPos.y, clampOrbPos, hasAnyDetailModalOpen]
   );
 
   const handleStageUpdateSearchFilter = useCallback(
@@ -3670,6 +3779,8 @@ export default function App() {
         onReorderDashboardWidgets={handleReorderDashboardWidgets}
         onMoveDashboardWidget={handleMoveDashboardWidget}
         onResizeDashboardWidget={handleResizeDashboardWidget}
+        hiddenDashboardWidgetIds={hiddenDashboardWidgetIds}
+        onToggleDashboardWidgetVisibility={handleToggleDashboardWidgetVisibility}
         onDashboardActiveAnchorChange={setDashboardActiveAnchorId}
       />
 
@@ -4329,19 +4440,21 @@ export default function App() {
               </div>
             </div>
 
-            {/* Section 0.5: 위젯 관리 (순서 변경, 시작 위젯 선택, 표시/숨김 — 즉시 반영) */}
-            <WidgetManagementSection
-              mode={mainViewMode}
-              config={appliedLayoutPrefs[mainViewMode]}
-              accessibleWidgetIds={accessibleWidgetIds}
-              onChangeConfig={handleUpdateActiveModeLayoutImmediate}
-              onRequestReset={() =>
-                setResetConfirmContext({
-                  source: 'settings',
-                  mode: mainViewMode,
-                })
-              }
-            />
+            {/* Section 0.5: 위젯 관리 (공간형 모드 전용 — 대시보드 모드는 '위젯 편집'에서 직접 추가·제거·이동·크기 조절) */}
+            {mainViewMode === 'spatial' && (
+              <WidgetManagementSection
+                mode="spatial"
+                config={appliedLayoutPrefs.spatial}
+                accessibleWidgetIds={accessibleWidgetIds}
+                onChangeConfig={handleUpdateActiveModeLayoutImmediate}
+                onRequestReset={() =>
+                  setResetConfirmContext({
+                    source: 'settings',
+                    mode: 'spatial',
+                  })
+                }
+              />
+            )}
 
             {/* Section 1: 5 Curated Spatial Style Themes */}
             <div className="flex flex-col gap-2">
