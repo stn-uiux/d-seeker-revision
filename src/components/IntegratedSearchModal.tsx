@@ -21,11 +21,16 @@ import {
   DatePresetId,
   DOCUMENT_TYPES,
   DocumentFileFormat,
+  getDocumentTypes,
   PERMISSION_LEVELS,
   PermissionLevelId,
   SearchFilterState,
   SearchScope,
 } from '../types/bedroom';
+import {
+  canUserAccessDocument,
+  DocumentViewerContext,
+} from '../utils/documentAccess';
 
 const SEARCH_SCOPES: Array<{ id: SearchScope; label: string }> = [
   { id: 'title', label: '제목' },
@@ -47,6 +52,7 @@ interface IntegratedSearchModalProps {
   documents: ArchiveDocument[];
   favoriteDocIds: string[];
   permissionLevel: PermissionLevelId;
+  viewerContext?: DocumentViewerContext;
   searchFilter: SearchFilterState;
   onUpdateSearchFilter: (patch: Partial<SearchFilterState>) => void;
   onResetSearchFilter: () => void;
@@ -101,6 +107,7 @@ export const IntegratedSearchModal: React.FC<IntegratedSearchModalProps> = ({
   documents,
   favoriteDocIds,
   permissionLevel,
+  viewerContext,
   searchFilter,
   onUpdateSearchFilter,
   onResetSearchFilter,
@@ -144,8 +151,13 @@ export const IntegratedSearchModal: React.FC<IntegratedSearchModalProps> = ({
   }, [isOpen, searchFilter.appliedCount]);
 
   const accessibleDocs = useMemo(
-    () => documents.filter((doc) => doc.minPermission <= permissionLevel),
-    [documents, permissionLevel]
+    () =>
+      documents.filter((doc) =>
+        viewerContext
+          ? canUserAccessDocument(doc, viewerContext)
+          : doc.minPermission <= permissionLevel
+      ),
+    [documents, permissionLevel, viewerContext]
   );
 
   const filteredDocs = useMemo(() => {
@@ -157,7 +169,9 @@ export const IntegratedSearchModal: React.FC<IntegratedSearchModalProps> = ({
       }
       if (
         searchFilter.selectedDocTypes.length > 0 &&
-        !searchFilter.selectedDocTypes.includes(doc.docType)
+        !getDocumentTypes(doc).some((t) =>
+          searchFilter.selectedDocTypes.includes(t)
+        )
       ) {
         return false;
       }
@@ -899,7 +913,7 @@ export const IntegratedSearchModal: React.FC<IntegratedSearchModalProps> = ({
                         <FolderKanban className="w-3 h-3" /> 프로젝트
                       </span>
                       <span className="font-medium text-ds-ink">
-                        {previewDoc.project}
+                        {previewDoc.project?.trim() ? previewDoc.project : '-'}
                       </span>
                     </div>
                   </div>

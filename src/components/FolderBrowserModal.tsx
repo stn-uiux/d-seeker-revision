@@ -1,15 +1,25 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import {
+  ArrowDown,
   ArrowLeft,
+  ArrowUp,
+  ArrowUpDown,
+  CheckCircle2,
   ChevronLeft,
   ChevronRight,
+  File,
+  FileSpreadsheet,
   FileText,
   FolderOpen,
   FolderPlus,
+  LayoutGrid,
+  List,
   Maximize,
   Minimize,
   Plus,
+  Presentation,
+  Search,
   Shield,
   Star,
   Upload,
@@ -19,7 +29,9 @@ import {
   ArchiveDocument,
   CustomFolderNode,
   DOCUMENT_TYPES,
+  DocumentFileFormat,
   DocumentFolderKey,
+  DocumentVisibilityScope,
   getDocumentTypes,
   PERMISSION_LEVELS,
   PermissionLevelId,
@@ -35,6 +47,64 @@ import {
   RadialCategorySidebar,
 } from './RadialCategorySidebar';
 import { MobileTypeFilterBar } from './MobileTypeFilterBar';
+import { ProjectItem } from '../data/projects';
+import { UserItem } from '../data/users';
+import {
+  canUserAccessDocument,
+  DocumentViewerContext,
+  formatDocumentScopeSummary,
+  formatDocumentTypesSummary,
+} from '../utils/documentAccess';
+import {
+  AddToUserFolderModal,
+  DeleteRequestModal,
+  DocumentActionMenu,
+  DocumentInfoEditDrawer,
+  DocumentScopeDrawer,
+} from './DocumentManagementDrawers';
+
+const DOCS_VIEW_MODE_STORAGE_KEY = 'dseeker_docs_view_mode_v1';
+
+type DocsViewMode = 'card' | 'list';
+type DocsSortKey =
+  | 'date'
+  | 'title'
+  | 'docType'
+  | 'project'
+  | 'author'
+  | 'department'
+  | 'scope';
+type DocsSortDir = 'asc' | 'desc';
+
+function renderFileFormatIcon(format: DocumentFileFormat, className = 'w-4 h-4') {
+  switch (format) {
+    case 'XLSX':
+      return <FileSpreadsheet className={className} />;
+    case 'PPTX':
+      return <Presentation className={className} />;
+    case 'PDF':
+    case 'HWP':
+    case 'DOCX':
+      return <FileText className={className} />;
+    default:
+      return <File className={className} />;
+  }
+}
+
+function getFileFormatBadgeClass(format: DocumentFileFormat): string {
+  switch (format) {
+    case 'PDF':
+      return 'ds-badge-danger';
+    case 'XLSX':
+      return 'ds-badge-success';
+    case 'HWP':
+      return 'ds-badge-info';
+    case 'PPTX':
+      return 'ds-badge-warning';
+    default:
+      return 'ds-accent-badge';
+  }
+}
 
 interface FolderBrowserModalProps {
   activeFolder: DocumentFolderKey | null;
@@ -43,10 +113,36 @@ interface FolderBrowserModalProps {
   customFolders: CustomFolderNode[];
   favoriteDocIds: string[];
   permissionLevel: PermissionLevelId;
+  viewerContext: DocumentViewerContext;
+  users: UserItem[];
+  projects: ProjectItem[];
   onToggleFavorite: (docId: string) => void;
   onSelectDocument: (doc: ArchiveDocument) => void;
   onUploadFiles: (files: FileList, targetFolderId?: string) => void;
-  onCreateFolder: (parentId: string, name: string, colorIndex: number) => CustomFolderNode;
+  onCreateFolder: (
+    parentId: string,
+    name: string,
+    colorIndex: number
+  ) => CustomFolderNode;
+  onUpdateDocument: (
+    docId: string,
+    patch: Partial<
+      Pick<
+        ArchiveDocument,
+        | 'title'
+        | 'docType'
+        | 'docTypes'
+        | 'project'
+        | 'visibilityScope'
+        | 'minPermission'
+        | 'viewOrgScopes'
+        | 'allowedUserIds'
+        | 'blockedUserIds'
+      >
+    >
+  ) => void;
+  onLinkDocumentToFolder: (docId: string, targetFolderId: string) => void;
+  onRequestDeleteDocument: (docId: string, reason: string) => void;
   hasDocumentDetailOpen?: boolean;
 }
 
@@ -71,10 +167,16 @@ export const FolderBrowserModal: React.FC<FolderBrowserModalProps> = ({
   customFolders,
   favoriteDocIds,
   permissionLevel,
+  viewerContext,
+  users,
+  projects,
   onToggleFavorite,
   onSelectDocument,
   onUploadFiles,
   onCreateFolder,
+  onUpdateDocument,
+  onLinkDocumentToFolder,
+  onRequestDeleteDocument,
   hasDocumentDetailOpen = false,
 }) => {
   // Stack of entered parent folder IDs (empty [] = at root level)
@@ -85,6 +187,36 @@ export const FolderBrowserModal: React.FC<FolderBrowserModalProps> = ({
 
   // Fullscreen expansion toggle
   const [isFullscreen, setIsFullscreen] = useState(false);
+
+  // Card View / List View mode (default: 'card', persisted in localStorage)
+  const [viewMode, setViewMode] = useState<DocsViewMode>(() => {
+    try {
+      const saved = localStorage.getItem(DOCS_VIEW_MODE_STORAGE_KEY);
+      if (saved === 'list' || saved === 'card') return saved;
+    } catch {
+      // ignore storage errors
+    }
+    return 'card';
+  });
+
+  // Preserved search query & column sort across view switches
+  const [folderSearchQuery, setFolderSearchQuery] = useState('');
+  const [sortKey, setSortKey] = useState<DocsSortKey>('date');
+  const [sortDir, setSortDir] = useState<DocsSortDir>('desc');
+
+  // Per-document management drawer / modal target document IDs
+  const [editingInfoDocId, setEditingInfoDocId] = useState<string | null>(null);
+  const [managingScopeDocId, setManagingScopeDocId] = useState<string | null>(
+    null
+  );
+  const [addingFolderDocId, setAddingFolderDocId] = useState<string | null>(
+    null
+  );
+  const [deleteRequestDocId, setDeleteRequestDocId] = useState<string | null>(
+    null
+  );
+  const [actionToast, setActionToast] = useState<string | null>(null);
+  const actionToastTimerRef = useRef<number | null>(null);
 
   // Add-folder popover state
   const [addingFolder, setAddingFolder] = useState(false);
@@ -105,6 +237,43 @@ export const FolderBrowserModal: React.FC<FolderBrowserModalProps> = ({
   const deckScrollRef = useRef<HTMLDivElement | null>(null);
   const addInputRef = useRef<HTMLInputElement | null>(null);
 
+  const showActionFeedback = (message: string) => {
+    setActionToast(message);
+    if (actionToastTimerRef.current !== null) {
+      window.clearTimeout(actionToastTimerRef.current);
+    }
+    actionToastTimerRef.current = window.setTimeout(() => {
+      setActionToast(null);
+      actionToastTimerRef.current = null;
+    }, 2400);
+  };
+
+  useEffect(() => {
+    return () => {
+      if (actionToastTimerRef.current !== null) {
+        window.clearTimeout(actionToastTimerRef.current);
+      }
+    };
+  }, []);
+
+  const handleChangeViewMode = (nextMode: DocsViewMode) => {
+    setViewMode(nextMode);
+    try {
+      localStorage.setItem(DOCS_VIEW_MODE_STORAGE_KEY, nextMode);
+    } catch {
+      // ignore storage errors
+    }
+  };
+
+  const handleToggleSort = (key: DocsSortKey) => {
+    if (sortKey === key) {
+      setSortDir((prev) => (prev === 'asc' ? 'desc' : 'asc'));
+    } else {
+      setSortKey(key);
+      setSortDir(key === 'date' ? 'desc' : 'asc');
+    }
+  };
+
   // Sync initial path whenever user opens the folder explorer from the main widget
   useEffect(() => {
     if (!activeFolder) return;
@@ -114,6 +283,11 @@ export const FolderBrowserModal: React.FC<FolderBrowserModalProps> = ({
     setHoveredId(null);
     setTypeSelectionMode('all');
     setSelectedCategoryTypes([]);
+    setFolderSearchQuery('');
+    setEditingInfoDocId(null);
+    setManagingScopeDocId(null);
+    setAddingFolderDocId(null);
+    setDeleteRequestDocId(null);
 
     if (activeFolder === 'favorites') {
       // Stay at root with 즐겨찾기 locked elevated
@@ -130,9 +304,16 @@ export const FolderBrowserModal: React.FC<FolderBrowserModalProps> = ({
     }
   }, [activeFolder]);
 
-  // Escape key closes add-popover first, otherwise exits folder explorer (unless document detail modal is on top)
+  const hasSubOverlayOpen = Boolean(
+    editingInfoDocId ||
+      managingScopeDocId ||
+      addingFolderDocId ||
+      deleteRequestDocId
+  );
+
+  // Escape key closes add-popover first, otherwise exits folder explorer (unless document detail or management drawer is on top)
   useEffect(() => {
-    if (!activeFolder || hasDocumentDetailOpen) return;
+    if (!activeFolder || hasDocumentDetailOpen || hasSubOverlayOpen) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         if (addingFolder) {
@@ -144,7 +325,13 @@ export const FolderBrowserModal: React.FC<FolderBrowserModalProps> = ({
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [activeFolder, hasDocumentDetailOpen, addingFolder, onClose]);
+  }, [
+    activeFolder,
+    hasDocumentDetailOpen,
+    hasSubOverlayOpen,
+    addingFolder,
+    onClose,
+  ]);
 
   useEffect(() => {
     if (addingFolder) {
@@ -152,14 +339,20 @@ export const FolderBrowserModal: React.FC<FolderBrowserModalProps> = ({
     }
   }, [addingFolder]);
 
+  const userNameById = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const u of users) map.set(u.id, u.name);
+    return map;
+  }, [users]);
+
   const accessibleDocs = useMemo(
-    () => documents.filter((d) => d.minPermission <= permissionLevel),
-    [documents, permissionLevel]
+    () => documents.filter((d) => canUserAccessDocument(d, viewerContext)),
+    [documents, viewerContext]
   );
 
   const activePerm =
     PERMISSION_LEVELS.find((p) => p.level === permissionLevel) ??
-    PERMISSION_LEVELS[4];
+    PERMISSION_LEVELS[0];
 
   const customFolderById = useMemo(() => {
     const map = new Map<string, CustomFolderNode>();
@@ -190,7 +383,11 @@ export const FolderBrowserModal: React.FC<FolderBrowserModalProps> = ({
       return accessibleDocs.filter((d) => favoriteDocIds.includes(d.id));
     }
     if (folderId === 'user') {
-      return accessibleDocs.filter((d) => d.isUserUpload);
+      return accessibleDocs.filter(
+        (d) =>
+          d.isUserUpload ||
+          (d.linkedCustomFolderIds && d.linkedCustomFolderIds.length > 0)
+      );
     }
     if (
       folderId === 'all-type' ||
@@ -219,7 +416,10 @@ export const FolderBrowserModal: React.FC<FolderBrowserModalProps> = ({
     if (customFolderById.has(folderId)) {
       const ids = getDescendantCustomFolderIds(folderId);
       return accessibleDocs.filter(
-        (d) => d.customFolderId && ids.has(d.customFolderId)
+        (d) =>
+          (d.customFolderId && ids.has(d.customFolderId)) ||
+          (d.linkedCustomFolderIds &&
+            d.linkedCustomFolderIds.some((lid) => ids.has(lid)))
       );
     }
     return [];
@@ -481,23 +681,117 @@ export const FolderBrowserModal: React.FC<FolderBrowserModalProps> = ({
     });
   };
 
-  // Deduplicated multi-select filtering layered seamlessly over the active folder's documents
+  // Deduplicated multi-select filtering + search + column sorting shared across Card & List views
   const viewingDocs = useMemo(() => {
-    if (typeSelectionMode === 'all') return baseFolderDocs;
-    if (typeSelectionMode === 'none') return [];
-    if (selectedCategoryTypes.length === 0) return baseFolderDocs;
-    const selectedSet = new Set(selectedCategoryTypes);
-    const seenIds = new Set<string>();
-    const matched: ArchiveDocument[] = [];
-    for (const doc of baseFolderDocs) {
-      if (seenIds.has(doc.id)) continue;
-      if (getDocumentTypes(doc).some((t) => selectedSet.has(t))) {
-        seenIds.add(doc.id);
-        matched.push(doc);
+    let list: ArchiveDocument[];
+    if (typeSelectionMode === 'none') {
+      list = [];
+    } else if (
+      typeSelectionMode === 'custom' &&
+      selectedCategoryTypes.length > 0
+    ) {
+      const selectedSet = new Set(selectedCategoryTypes);
+      const seenIds = new Set<string>();
+      list = [];
+      for (const doc of baseFolderDocs) {
+        if (seenIds.has(doc.id)) continue;
+        if (getDocumentTypes(doc).some((t) => selectedSet.has(t))) {
+          seenIds.add(doc.id);
+          list.push(doc);
+        }
       }
+    } else {
+      list = baseFolderDocs;
     }
-    return matched;
-  }, [baseFolderDocs, typeSelectionMode, selectedCategoryTypes]);
+
+    const q = folderSearchQuery.trim().toLowerCase();
+    if (q) {
+      list = list.filter((doc) => {
+        const types = getDocumentTypes(doc).join(' ').toLowerCase();
+        const scopeText = formatDocumentScopeSummary(doc, userNameById)
+          .allLabels.join(' ')
+          .toLowerCase();
+        return (
+          doc.title.toLowerCase().includes(q) ||
+          doc.author.toLowerCase().includes(q) ||
+          doc.department.toLowerCase().includes(q) ||
+          (doc.project || '').toLowerCase().includes(q) ||
+          types.includes(q) ||
+          scopeText.includes(q)
+        );
+      });
+    }
+
+    const sorted = [...list];
+    const dir = sortDir === 'asc' ? 1 : -1;
+    sorted.sort((a, b) => {
+      switch (sortKey) {
+        case 'title':
+          return a.title.localeCompare(b.title, 'ko') * dir;
+        case 'docType':
+          return (
+            formatDocumentTypesSummary(a).primaryLabel.localeCompare(
+              formatDocumentTypesSummary(b).primaryLabel,
+              'ko'
+            ) * dir
+          );
+        case 'project':
+          return (a.project || '-').localeCompare(b.project || '-', 'ko') * dir;
+        case 'author':
+          return a.author.localeCompare(b.author, 'ko') * dir;
+        case 'department':
+          return a.department.localeCompare(b.department, 'ko') * dir;
+        case 'scope':
+          return (
+            formatDocumentScopeSummary(a, userNameById).primaryLabel.localeCompare(
+              formatDocumentScopeSummary(b, userNameById).primaryLabel,
+              'ko'
+            ) * dir
+          );
+        case 'date':
+        default:
+          return a.date.localeCompare(b.date) * dir;
+      }
+    });
+    return sorted;
+  }, [
+    baseFolderDocs,
+    typeSelectionMode,
+    selectedCategoryTypes,
+    folderSearchQuery,
+    sortKey,
+    sortDir,
+    userNameById,
+  ]);
+
+  const editingInfoDoc = useMemo(
+    () =>
+      editingInfoDocId
+        ? documents.find((d) => d.id === editingInfoDocId) ?? null
+        : null,
+    [editingInfoDocId, documents]
+  );
+  const managingScopeDoc = useMemo(
+    () =>
+      managingScopeDocId
+        ? documents.find((d) => d.id === managingScopeDocId) ?? null
+        : null,
+    [managingScopeDocId, documents]
+  );
+  const addingFolderDoc = useMemo(
+    () =>
+      addingFolderDocId
+        ? documents.find((d) => d.id === addingFolderDocId) ?? null
+        : null,
+    [addingFolderDocId, documents]
+  );
+  const deleteRequestDoc = useMemo(
+    () =>
+      deleteRequestDocId
+        ? documents.find((d) => d.id === deleteRequestDocId) ?? null
+        : null,
+    [deleteRequestDocId, documents]
+  );
 
   const viewingTitle = getFolderLabel(viewingFolderId);
 
@@ -720,6 +1014,65 @@ export const FolderBrowserModal: React.FC<FolderBrowserModalProps> = ({
               </div>
 
               <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+                {/* Inline Folder Search Input (preserved across Card/List switches) */}
+                <div className="hidden lg:flex items-center gap-1.5 px-2.5 h-8 sm:h-9 w-[200px] xl:w-[230px] rounded-xl ds-input">
+                  <Search className="w-3.5 h-3.5 text-ds-ink/45 shrink-0" />
+                  <input
+                    type="text"
+                    value={folderSearchQuery}
+                    onChange={(e) => setFolderSearchQuery(e.target.value)}
+                    placeholder="문서명, 프로젝트, 게시자 검색"
+                    aria-label="현재 폴더 문서 검색"
+                    className="flex-1 min-w-0 bg-transparent text-xs text-ds-ink placeholder:text-ds-ink/45 focus:outline-none"
+                  />
+                  {folderSearchQuery && (
+                    <button
+                      type="button"
+                      onClick={() => setFolderSearchQuery('')}
+                      aria-label="검색어 지우기"
+                      className="text-ds-ink/45 hover:text-ds-ink cursor-pointer"
+                    >
+                      <X className="w-3 h-3" />
+                    </button>
+                  )}
+                </div>
+
+                {/* Card View / List View Segmented Icon Toggle */}
+                <div
+                  role="group"
+                  aria-label="문서 보기 방식 전환"
+                  className="bg-ds-ink/[0.08] border border-ds-ink/14 p-0.5 rounded-xl flex items-center gap-0.5 shrink-0"
+                >
+                  <button
+                    type="button"
+                    onClick={() => handleChangeViewMode('card')}
+                    aria-pressed={viewMode === 'card'}
+                    aria-label="카드 보기"
+                    title="카드 보기"
+                    className={`w-7 h-7 sm:w-8 sm:h-8 rounded-lg flex items-center justify-center transition-all cursor-pointer ${
+                      viewMode === 'card'
+                        ? 'ds-btn-solid shadow-sm'
+                        : 'text-ds-ink/60 hover:text-ds-ink hover:bg-ds-ink/10'
+                    }`}
+                  >
+                    <LayoutGrid className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleChangeViewMode('list')}
+                    aria-pressed={viewMode === 'list'}
+                    aria-label="리스트 보기"
+                    title="리스트 보기"
+                    className={`w-7 h-7 sm:w-8 sm:h-8 rounded-lg flex items-center justify-center transition-all cursor-pointer ${
+                      viewMode === 'list'
+                        ? 'ds-btn-solid shadow-sm'
+                        : 'text-ds-ink/60 hover:text-ds-ink hover:bg-ds-ink/10'
+                    }`}
+                  >
+                    <List className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+                  </button>
+                </div>
+
                 {/* Drill into selected leaf folder to create nested subfolders inside it */}
                 {selectedId &&
                   selectedId !== 'favorites' &&
@@ -807,6 +1160,31 @@ export const FolderBrowserModal: React.FC<FolderBrowserModalProps> = ({
                   onSelectNone={handleSelectNoTypes}
                 />
 
+                {/* Compact Mobile/Tablet Search Input */}
+                <div className="lg:hidden px-3.5 pt-2 shrink-0">
+                  <div className="flex items-center gap-1.5 px-2.5 h-8 rounded-xl ds-input">
+                    <Search className="w-3.5 h-3.5 text-ds-ink/45 shrink-0" />
+                    <input
+                      type="text"
+                      value={folderSearchQuery}
+                      onChange={(e) => setFolderSearchQuery(e.target.value)}
+                      placeholder="문서명, 프로젝트, 게시자 검색"
+                      aria-label="현재 폴더 문서 검색"
+                      className="flex-1 min-w-0 bg-transparent text-xs text-ds-ink placeholder:text-ds-ink/45 focus:outline-none"
+                    />
+                    {folderSearchQuery && (
+                      <button
+                        type="button"
+                        onClick={() => setFolderSearchQuery('')}
+                        aria-label="검색어 지우기"
+                        className="text-ds-ink/45 hover:text-ds-ink cursor-pointer"
+                      >
+                        <X className="w-3 h-3" />
+                      </button>
+                    )}
+                  </div>
+                </div>
+
                 {/* Selected Type Chips Bar (always visible on desktop; on mobile only when custom/none to keep doc list spacious) */}
                 <div
                   className={`${
@@ -871,126 +1249,493 @@ export const FolderBrowserModal: React.FC<FolderBrowserModalProps> = ({
                   ) : (
                     <div className="flex items-center justify-between w-full gap-2 text-[11.5px] text-ds-ink/52">
                       <span>
-                        전체 유형이 선택되어 있습니다. 왼쪽에서 특정 유형을
-                        누르면 해당 유형만 모아볼 수 있습니다.
+                        {actionToast ? (
+                          <span className="inline-flex items-center gap-1.5 font-semibold ds-accent-text">
+                            <CheckCircle2 className="w-3.5 h-3.5" />
+                            <span>{actionToast}</span>
+                          </span>
+                        ) : (
+                          '전체 유형이 선택되어 있습니다. 왼쪽에서 특정 유형을 누르면 해당 유형만 모아볼 수 있습니다.'
+                        )}
                       </span>
                       <span className="tabular-nums shrink-0 font-semibold ds-accent-text">
-                        전체 선택 중
+                        {viewMode === 'list' ? '리스트 보기' : '카드 보기'} · 전체 선택 중
                       </span>
                     </div>
                   )}
                 </div>
 
-                {/* Document Cards Grid */}
+                {/* Action Toast on Mobile/Custom Filter states */}
+                {actionToast && typeSelectionMode !== 'all' && (
+                  <div className="px-4 py-1.5 bg-ds-accent/12 border-b border-ds-accent/25 text-[11.5px] font-semibold ds-accent-text flex items-center gap-1.5 shrink-0">
+                    <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                    <span>{actionToast}</span>
+                  </div>
+                )}
+
+                {/* Document Stage: Card View (default) OR Sortable Sticky-Header Table List View */}
                 <div
                   data-scroll-area
-                  className="flex-1 min-h-0 overflow-y-auto mr-scroll p-3 sm:p-5"
+                  className={`flex-1 min-h-0 overflow-y-auto mr-scroll ${
+                    viewMode === 'list' ? 'p-0' : 'p-3 sm:p-5'
+                  }`}
                 >
                   {viewingDocs.length > 0 ? (
-                    <div
-                      className={`grid grid-cols-1 lg:grid-cols-2 ${
-                        isFullscreen ? 'xl:grid-cols-3' : ''
-                      } gap-2.5`}
-                    >
-                      {viewingDocs.map((doc) => {
-                        const isFav = favoriteDocIds.includes(doc.id);
-                        const docTypeLabels = getDocumentTypes(doc).join(' · ');
-                        return (
-                          <div
-                            key={doc.id}
-                            className="group rounded-2xl bg-ds-ink/6 hover:bg-ds-ink/13 border border-ds-ink/11 hover:border-ds-ink/25 p-3.5 flex flex-col justify-between gap-2.5 transition-all"
-                          >
-                            <div className="flex items-start justify-between gap-2">
+                    viewMode === 'card' ? (
+                      <div
+                        className={`grid grid-cols-1 lg:grid-cols-2 ${
+                          isFullscreen ? 'xl:grid-cols-3' : ''
+                        } gap-2.5`}
+                      >
+                        {viewingDocs.map((doc) => {
+                          const isFav = favoriteDocIds.includes(doc.id);
+                          const typeSummary = formatDocumentTypesSummary(doc);
+                          const scopeSummary = formatDocumentScopeSummary(
+                            doc,
+                            userNameById
+                          );
+                          const isPendingDelete =
+                            doc.deleteRequest?.status === 'pending';
+
+                          return (
+                            <div
+                              key={doc.id}
+                              className="group rounded-2xl bg-ds-ink/6 hover:bg-ds-ink/13 border border-ds-ink/11 hover:border-ds-ink/25 p-3.5 flex flex-col justify-between gap-2.5 transition-all"
+                            >
+                              <div className="flex items-start justify-between gap-2">
+                                <button
+                                  type="button"
+                                  onClick={() => onSelectDocument(doc)}
+                                  className="flex items-start gap-2.5 text-left min-w-0 flex-1 cursor-pointer"
+                                >
+                                  <div
+                                    className={`w-8 h-8 rounded-xl ${getFileFormatBadgeClass(
+                                      doc.fileFormat
+                                    )} flex items-center justify-center shrink-0 mt-0.5`}
+                                  >
+                                    {renderFileFormatIcon(doc.fileFormat)}
+                                  </div>
+                                  <div className="min-w-0">
+                                    <div
+                                      title={doc.title}
+                                      className="text-[13px] font-semibold text-ds-ink group-hover:text-ds-accent-text transition-colors line-clamp-2 leading-snug"
+                                    >
+                                      {doc.title}
+                                    </div>
+                                    <div className="text-[11px] text-ds-ink/55 mt-1 truncate">
+                                      {typeSummary.allLabels.join(' · ')} ·{' '}
+                                      {doc.department} · {doc.author}
+                                    </div>
+                                    <div className="flex items-center gap-1.5 mt-1 flex-wrap text-[10.5px] text-ds-ink/50">
+                                      <span
+                                        className="truncate max-w-[165px]"
+                                        title={doc.project || '-'}
+                                      >
+                                        {doc.project || '프로젝트 미지정'}
+                                      </span>
+                                      <span aria-hidden="true">·</span>
+                                      <span
+                                        className="truncate max-w-[130px]"
+                                        title={scopeSummary.allLabels.join(' / ')}
+                                      >
+                                        {scopeSummary.primaryLabel}
+                                        {scopeSummary.remainingCount > 0
+                                          ? ` +${scopeSummary.remainingCount}`
+                                          : ''}
+                                      </span>
+                                      {isPendingDelete && (
+                                        <span className="px-1.5 py-0.5 rounded bg-status-danger-soft text-status-danger-text text-[9.5px] font-semibold">
+                                          삭제 요청됨
+                                        </span>
+                                      )}
+                                    </div>
+                                  </div>
+                                </button>
+
+                                <div className="flex items-center gap-0.5 shrink-0">
+                                  <button
+                                    type="button"
+                                    onClick={() => onToggleFavorite(doc.id)}
+                                    aria-label={
+                                      isFav ? '즐겨찾기 해제' : '즐겨찾기 추가'
+                                    }
+                                    className={`w-7 h-7 rounded-lg flex items-center justify-center transition-colors cursor-pointer shrink-0 ${
+                                      isFav
+                                        ? 'ds-badge-warning'
+                                        : 'text-ds-ink/40 hover:text-ds-ink hover:bg-ds-ink/10'
+                                    }`}
+                                  >
+                                    <Star
+                                      className={`w-3.5 h-3.5 ${
+                                        isFav
+                                          ? 'text-status-warning fill-status-warning'
+                                          : ''
+                                      }`}
+                                    />
+                                  </button>
+
+                                  <DocumentActionMenu
+                                    doc={doc}
+                                    viewer={viewerContext}
+                                    onEditInfo={(target) =>
+                                      setEditingInfoDocId(target.id)
+                                    }
+                                    onManageScope={(target) =>
+                                      setManagingScopeDocId(target.id)
+                                    }
+                                    onAddToUserFolder={(target) =>
+                                      setAddingFolderDocId(target.id)
+                                    }
+                                    onRequestDelete={(target) =>
+                                      setDeleteRequestDocId(target.id)
+                                    }
+                                  />
+                                </div>
+                              </div>
+
                               <button
                                 type="button"
                                 onClick={() => onSelectDocument(doc)}
-                                className="flex items-start gap-2.5 text-left min-w-0 flex-1 cursor-pointer"
+                                className="pt-2 border-t border-ds-ink/8 flex items-center justify-between text-[11px] text-ds-ink/55 hover:text-ds-ink/90 transition-colors cursor-pointer"
                               >
-                                <div className="w-8 h-8 rounded-xl ds-accent-badge flex items-center justify-center shrink-0 mt-0.5">
-                                  <FileText className="w-4 h-4" />
-                                </div>
-                                <div className="min-w-0">
-                                  <div className="text-[13px] font-semibold text-ds-ink group-hover:text-ds-accent-text transition-colors line-clamp-2 leading-snug">
-                                    {doc.title}
-                                  </div>
-                                  <div className="text-[11px] text-ds-ink/55 mt-1 truncate">
-                                    {docTypeLabels} · {doc.department} ·{' '}
-                                    {doc.author}
-                                  </div>
-                                </div>
-                              </button>
-
-                              <button
-                                type="button"
-                                onClick={() => onToggleFavorite(doc.id)}
-                                aria-label={
-                                  isFav ? '즐겨찾기 해제' : '즐겨찾기 추가'
-                                }
-                                className={`w-7 h-7 rounded-lg flex items-center justify-center transition-colors cursor-pointer shrink-0 ${
-                                  isFav
-                                    ? 'ds-badge-warning'
-                                    : 'text-ds-ink/40 hover:text-ds-ink hover:bg-ds-ink/10'
-                                }`}
-                              >
-                                <Star
-                                  className={`w-3.5 h-3.5 ${isFav ? 'text-status-warning fill-status-warning' : ''}`}
-                                />
+                                <span className="inline-flex items-center gap-1.5">
+                                  <span className="px-1.5 py-0.5 rounded bg-ds-ink/10 text-[10px] font-semibold text-ds-ink/85">
+                                    {doc.fileFormat}
+                                  </span>
+                                  <span className="tabular-nums">
+                                    {doc.fileSize}
+                                  </span>
+                                </span>
+                                <span className="inline-flex items-center gap-1 tabular-nums">
+                                  <span>{doc.date}</span>
+                                  <ChevronRight className="w-3.5 h-3.5 text-ds-ink/45 group-hover:translate-x-0.5 transition-transform" />
+                                </span>
                               </button>
                             </div>
+                          );
+                        })}
+                      </div>
+                    ) : (
+                      /* ==================== LIST VIEW TABLE (STICKY HEADER, SORTABLE, 8 COLUMNS) ==================== */
+                      <div className="w-full h-full overflow-x-auto mr-scroll">
+                        <table className="w-full min-w-[880px] border-collapse text-left text-xs">
+                          <thead className="sticky top-0 z-10 ds-modal-shell border-b border-ds-ink/14 text-[11px] text-ds-ink/65">
+                            <tr>
+                              {(
+                                [
+                                  {
+                                    key: 'title',
+                                    label: '문서명',
+                                    widthClass: 'w-[28%] min-w-[230px]',
+                                  },
+                                  {
+                                    key: 'docType',
+                                    label: '문서 유형',
+                                    widthClass: 'w-[12%] min-w-[108px]',
+                                  },
+                                  {
+                                    key: 'project',
+                                    label: '프로젝트명',
+                                    widthClass: 'w-[17%] min-w-[140px]',
+                                  },
+                                  {
+                                    key: 'author',
+                                    label: '게시자',
+                                    widthClass: 'w-[8%] min-w-[74px]',
+                                  },
+                                  {
+                                    key: 'department',
+                                    label: '부서',
+                                    widthClass: 'w-[11%] min-w-[96px]',
+                                  },
+                                  {
+                                    key: 'date',
+                                    label: '등록일',
+                                    widthClass: 'w-[10%] min-w-[94px]',
+                                  },
+                                  {
+                                    key: 'scope',
+                                    label: '열람 범위',
+                                    widthClass: 'w-[11%] min-w-[106px]',
+                                  },
+                                ] as Array<{
+                                  key: DocsSortKey;
+                                  label: string;
+                                  widthClass: string;
+                                }>
+                              ).map((col) => {
+                                const isSorted = sortKey === col.key;
+                                return (
+                                  <th
+                                    key={col.key}
+                                    scope="col"
+                                    className={`px-3 py-2.5 font-semibold whitespace-nowrap select-none ${col.widthClass}`}
+                                  >
+                                    <button
+                                      type="button"
+                                      onClick={() => handleToggleSort(col.key)}
+                                      className={`inline-flex items-center gap-1 hover:text-ds-ink transition-colors cursor-pointer ${
+                                        isSorted
+                                          ? 'text-ds-ink font-bold'
+                                          : 'text-ds-ink/65'
+                                      }`}
+                                    >
+                                      <span>{col.label}</span>
+                                      {isSorted ? (
+                                        sortDir === 'asc' ? (
+                                          <ArrowUp className="w-3 h-3 ds-accent-icon" />
+                                        ) : (
+                                          <ArrowDown className="w-3 h-3 ds-accent-icon" />
+                                        )
+                                      ) : (
+                                        <ArrowUpDown className="w-3 h-3 opacity-35" />
+                                      )}
+                                    </button>
+                                  </th>
+                                );
+                              })}
+                              <th
+                                scope="col"
+                                className="px-3 py-2.5 font-semibold text-right whitespace-nowrap w-[52px]"
+                              >
+                                관리
+                              </th>
+                            </tr>
+                          </thead>
 
-                            <button
-                              type="button"
-                              onClick={() => onSelectDocument(doc)}
-                              className="pt-2 border-t border-ds-ink/8 flex items-center justify-between text-[11px] text-ds-ink/55 hover:text-ds-ink/90 transition-colors cursor-pointer"
-                            >
-                              <span className="inline-flex items-center gap-1.5">
-                                <span className="px-1.5 py-0.5 rounded bg-ds-ink/10 text-[10px] font-semibold text-ds-ink/85">
-                                  {doc.fileFormat}
-                                </span>
-                                <span className="tabular-nums">
-                                  {doc.fileSize}
-                                </span>
-                              </span>
-                              <span className="inline-flex items-center gap-1 tabular-nums">
-                                <span>{doc.date}</span>
-                                <ChevronRight className="w-3.5 h-3.5 text-ds-ink/45 group-hover:translate-x-0.5 transition-transform" />
-                              </span>
-                            </button>
-                          </div>
-                        );
-                      })}
-                    </div>
+                          <tbody className="divide-y divide-ds-ink/8">
+                            {viewingDocs.map((doc) => {
+                              const isFav = favoriteDocIds.includes(doc.id);
+                              const typeSummary =
+                                formatDocumentTypesSummary(doc);
+                              const scopeSummary = formatDocumentScopeSummary(
+                                doc,
+                                userNameById
+                              );
+                              const isPendingDelete =
+                                doc.deleteRequest?.status === 'pending';
+
+                              return (
+                                <tr
+                                  key={doc.id}
+                                  className="group hover:bg-ds-ink/[0.06] transition-colors"
+                                >
+                                  {/* 1. 문서명 (파일 형식 아이콘 + 말줄임 + 호버 전체 제목 + 클릭 상세 뷰어) */}
+                                  <td className="px-3 py-2.5 max-w-[290px]">
+                                    <div className="flex items-center gap-2 min-w-0">
+                                      <button
+                                        type="button"
+                                        onClick={() => onToggleFavorite(doc.id)}
+                                        aria-label={
+                                          isFav
+                                            ? '즐겨찾기 해제'
+                                            : '즐겨찾기 추가'
+                                        }
+                                        className="w-5 h-5 rounded flex items-center justify-center text-ds-ink/35 hover:text-ds-ink cursor-pointer shrink-0"
+                                      >
+                                        <Star
+                                          className={`w-3.5 h-3.5 ${
+                                            isFav
+                                              ? 'text-status-warning fill-status-warning'
+                                              : ''
+                                          }`}
+                                        />
+                                      </button>
+                                      <span
+                                        title={doc.fileFormat}
+                                        className={`w-7 h-7 rounded-lg ${getFileFormatBadgeClass(
+                                          doc.fileFormat
+                                        )} flex items-center justify-center shrink-0`}
+                                      >
+                                        {renderFileFormatIcon(
+                                          doc.fileFormat,
+                                          'w-3.5 h-3.5'
+                                        )}
+                                      </span>
+                                      <button
+                                        type="button"
+                                        onClick={() => onSelectDocument(doc)}
+                                        title={doc.title}
+                                        className="min-w-0 flex-1 text-left cursor-pointer"
+                                      >
+                                        <div className="flex items-center gap-1.5 min-w-0">
+                                          <span className="font-semibold text-ds-ink group-hover:text-ds-accent-text transition-colors truncate">
+                                            {doc.title}
+                                          </span>
+                                          {isPendingDelete && (
+                                            <span className="px-1.5 py-0.5 rounded bg-status-danger-soft text-status-danger-text text-[9.5px] font-semibold shrink-0">
+                                              삭제 요청됨
+                                            </span>
+                                          )}
+                                        </div>
+                                      </button>
+                                    </div>
+                                  </td>
+
+                                  {/* 2. 문서 유형 (대표 유형 +N, 호버 전체 표시) */}
+                                  <td className="px-3 py-2.5 whitespace-nowrap">
+                                    <span
+                                      title={typeSummary.allLabels.join(', ')}
+                                      className="inline-flex items-center gap-1 max-w-[140px]"
+                                    >
+                                      <span className="px-2 py-0.5 rounded-md bg-ds-ink/[0.07] text-[11px] font-medium text-ds-ink/85 truncate">
+                                        {typeSummary.primaryLabel}
+                                      </span>
+                                      {typeSummary.remainingCount > 0 && (
+                                        <span className="px-1.5 py-0.5 rounded-md bg-ds-accent/14 ds-accent-text text-[10px] font-semibold tabular-nums shrink-0">
+                                          +{typeSummary.remainingCount}
+                                        </span>
+                                      )}
+                                    </span>
+                                  </td>
+
+                                  {/* 3. 프로젝트명 (미지정 시 '-') */}
+                                  <td className="px-3 py-2.5 max-w-[180px]">
+                                    <span
+                                      title={doc.project || '-'}
+                                      className={`block truncate ${
+                                        doc.project
+                                          ? 'text-ds-ink/85'
+                                          : 'text-ds-ink/40'
+                                      }`}
+                                    >
+                                      {doc.project || '-'}
+                                    </span>
+                                  </td>
+
+                                  {/* 4. 게시자 */}
+                                  <td className="px-3 py-2.5 whitespace-nowrap text-ds-ink/80">
+                                    {doc.author}
+                                  </td>
+
+                                  {/* 5. 부서 */}
+                                  <td className="px-3 py-2.5 max-w-[120px]">
+                                    <span
+                                      title={doc.department}
+                                      className="block truncate text-ds-ink/75"
+                                    >
+                                      {doc.department}
+                                    </span>
+                                  </td>
+
+                                  {/* 6. 등록일 */}
+                                  <td className="px-3 py-2.5 whitespace-nowrap tabular-nums text-ds-ink/70">
+                                    {doc.date}
+                                  </td>
+
+                                  {/* 7. 열람 범위 (대표 +N + 호버 전체 범위 툴팁) */}
+                                  <td className="px-3 py-2.5 whitespace-nowrap">
+                                    <span
+                                      title={scopeSummary.allLabels.join(' / ')}
+                                      className="relative group/scope inline-flex items-center gap-1 max-w-[150px]"
+                                    >
+                                      <span className="text-[11.5px] font-medium text-ds-ink/85 truncate">
+                                        {scopeSummary.primaryLabel}
+                                      </span>
+                                      {scopeSummary.remainingCount > 0 && (
+                                        <>
+                                          <span className="px-1.5 py-0.5 rounded-md bg-ds-accent/14 border border-ds-accent/30 ds-accent-text text-[10px] font-semibold tabular-nums shrink-0 cursor-help">
+                                            +{scopeSummary.remainingCount}
+                                          </span>
+                                          <span
+                                            role="tooltip"
+                                            className="pointer-events-none opacity-0 group-hover/scope:opacity-100 transition-opacity absolute right-0 bottom-full mb-1.5 z-30 min-w-[175px] max-w-[260px] rounded-xl ds-modal-shell border border-ds-ink/18 shadow-2xl p-2 text-left whitespace-normal"
+                                          >
+                                            <span className="block text-[10px] font-semibold text-ds-ink/55 mb-1">
+                                              전체 열람 범위
+                                            </span>
+                                            <span className="flex flex-col gap-0.5 text-[11px] text-ds-ink/90">
+                                              {scopeSummary.allLabels.map(
+                                                (label) => (
+                                                  <span
+                                                    key={label}
+                                                    className="block leading-snug"
+                                                  >
+                                                    · {label}
+                                                  </span>
+                                                )
+                                              )}
+                                            </span>
+                                          </span>
+                                        </>
+                                      )}
+                                    </span>
+                                  </td>
+
+                                  {/* 8. 관리 (⋮) */}
+                                  <td className="px-3 py-2.5 text-right whitespace-nowrap">
+                                    <div className="inline-flex justify-end">
+                                      <DocumentActionMenu
+                                        size="sm"
+                                        doc={doc}
+                                        viewer={viewerContext}
+                                        onEditInfo={(target) =>
+                                          setEditingInfoDocId(target.id)
+                                        }
+                                        onManageScope={(target) =>
+                                          setManagingScopeDocId(target.id)
+                                        }
+                                        onAddToUserFolder={(target) =>
+                                          setAddingFolderDocId(target.id)
+                                        }
+                                        onRequestDelete={(target) =>
+                                          setDeleteRequestDocId(target.id)
+                                        }
+                                      />
+                                    </div>
+                                  </td>
+                                </tr>
+                              );
+                            })}
+                          </tbody>
+                        </table>
+                      </div>
+                    )
                   ) : (
                     <div className="h-full min-h-[150px] flex flex-col items-center justify-center text-center px-4">
                       <div className="w-12 h-12 rounded-2xl bg-ds-ink/8 border border-ds-ink/14 flex items-center justify-center text-ds-ink/40 mb-3">
                         <FolderOpen className="w-6 h-6" />
                       </div>
                       <p className="text-[14px] font-medium text-ds-ink/82">
-                        {typeSelectionMode === 'none'
-                          ? '선택된 문서 유형이 없습니다'
-                          : typeSelectionMode === 'custom' &&
-                              selectedCategoryTypes.length > 0
-                            ? '선택한 유형에 해당하는 문서가 없습니다'
-                            : `「${viewingTitle}」 폴더가 비어 있습니다`}
+                        {folderSearchQuery.trim()
+                          ? '검색 조건과 일치하는 문서가 없습니다'
+                          : typeSelectionMode === 'none'
+                            ? '선택된 문서 유형이 없습니다'
+                            : typeSelectionMode === 'custom' &&
+                                selectedCategoryTypes.length > 0
+                              ? '선택한 유형에 해당하는 문서가 없습니다'
+                              : `「${viewingTitle}」 폴더가 비어 있습니다`}
                       </p>
                       <p className="text-[12px] text-ds-ink/52 mt-1">
-                        {typeSelectionMode === 'none'
-                          ? '왼쪽 목록에서 원하는 유형을 선택하거나 전체 선택을 눌러 모든 문서를 확인해 보세요.'
-                          : typeSelectionMode === 'custom' &&
-                              selectedCategoryTypes.length > 0
-                            ? '다른 유형을 추가 선택하거나 전체 선택으로 돌아가 보세요.'
-                            : viewingFolderId === 'favorites'
-                              ? '문서에 별표시(★)를 누르면 즐겨찾기 폴더에 자동으로 모입니다.'
-                              : '우측 하단 + 버튼으로 하위 폴더를 만들거나 상단에서 파일을 추가해 보세요.'}
+                        {folderSearchQuery.trim()
+                          ? '검색어를 지우거나 다른 키워드로 다시 확인해 보세요.'
+                          : typeSelectionMode === 'none'
+                            ? '왼쪽 목록에서 원하는 유형을 선택하거나 전체 선택을 눌러 모든 문서를 확인해 보세요.'
+                            : typeSelectionMode === 'custom' &&
+                                selectedCategoryTypes.length > 0
+                              ? '다른 유형을 추가 선택하거나 전체 선택으로 돌아가 보세요.'
+                              : viewingFolderId === 'favorites'
+                                ? '문서에 별표시(★)를 누르면 즐겨찾기 폴더에 자동으로 모입니다.'
+                                : '우측 하단 + 버튼으로 하위 폴더를 만들거나 상단에서 파일을 추가해 보세요.'}
                       </p>
-                      {typeSelectionMode !== 'all' && (
+                      {folderSearchQuery.trim() ? (
                         <button
                           type="button"
-                          onClick={handleSelectAllTypes}
+                          onClick={() => setFolderSearchQuery('')}
                           className="mt-3 px-3.5 py-1.5 rounded-xl ds-btn-solid text-xs font-semibold cursor-pointer"
                         >
-                          전체 선택
+                          검색어 초기화
                         </button>
+                      ) : (
+                        typeSelectionMode !== 'all' && (
+                          <button
+                            type="button"
+                            onClick={handleSelectAllTypes}
+                            className="mt-3 px-3.5 py-1.5 rounded-xl ds-btn-solid text-xs font-semibold cursor-pointer"
+                          >
+                            전체 선택
+                          </button>
+                        )
                       )}
                     </div>
                   )}
@@ -1581,6 +2326,50 @@ export const FolderBrowserModal: React.FC<FolderBrowserModalProps> = ({
               </button>
             </div>
           </motion.div>
+
+          {/* ==================== PER-DOCUMENT MANAGEMENT DRAWERS & MODALS ==================== */}
+          <DocumentInfoEditDrawer
+            doc={editingInfoDoc}
+            projects={projects}
+            onClose={() => setEditingInfoDocId(null)}
+            onSave={(docId, patch) => {
+              onUpdateDocument(docId, patch);
+              setEditingInfoDocId(null);
+              showActionFeedback('문서 정보가 수정되었습니다.');
+            }}
+          />
+
+          <DocumentScopeDrawer
+            doc={managingScopeDoc}
+            users={users}
+            onClose={() => setManagingScopeDocId(null)}
+            onSave={(docId, patch) => {
+              onUpdateDocument(docId, patch);
+              setManagingScopeDocId(null);
+              showActionFeedback('문서 열람 범위가 저장되었습니다.');
+            }}
+          />
+
+          <AddToUserFolderModal
+            doc={addingFolderDoc}
+            customFolders={customFolders}
+            onClose={() => setAddingFolderDocId(null)}
+            onConfirm={(docId, targetFolderId) => {
+              onLinkDocumentToFolder(docId, targetFolderId);
+              setAddingFolderDocId(null);
+              showActionFeedback('사용자 폴더에 문서를 연결했습니다.');
+            }}
+          />
+
+          <DeleteRequestModal
+            doc={deleteRequestDoc}
+            onClose={() => setDeleteRequestDocId(null)}
+            onSubmit={(docId, reason) => {
+              onRequestDeleteDocument(docId, reason);
+              setDeleteRequestDocId(null);
+              showActionFeedback('문서 삭제 요청이 접수되었습니다.');
+            }}
+          />
         </motion.div>
       )}
     </AnimatePresence>

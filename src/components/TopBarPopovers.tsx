@@ -7,6 +7,7 @@ import {
   FileText,
   FolderKanban,
   HelpCircle,
+  Lock,
   LogOut,
   Pencil,
   Shield,
@@ -16,12 +17,16 @@ import {
   X,
 } from 'lucide-react';
 import {
-  PERMISSION_LEVELS,
-  PermissionConfig,
-  PermissionLevelId,
-} from '../types/bedroom';
-import { UserRank } from '../data/users';
+  SYSTEM_ROLES_ASC,
+  SystemRole,
+  UserRank,
+} from '../data/users';
 import { SpinningUserOrb } from './SpinningUserOrb';
+import {
+  RankBadge,
+  SystemRoleBadge,
+  SystemRoleIcon,
+} from './SystemRoleBadge';
 
 export interface NotificationItem {
   id: string;
@@ -269,13 +274,12 @@ interface AccountPopoverProps {
   userRank: UserRank;
   userAvatarUrl: string;
   userEmail: string;
-  permissionLevel: PermissionLevelId;
-  activePermission: PermissionConfig;
+  currentSystemRole: SystemRole;
   isProjectAdmin: boolean;
-  onToggleProjectAdmin: () => void;
+  managedProjectCount: number;
   activeThemeName?: string;
   onOpenThemeStudio?: () => void;
-  onChangePermission: (level: PermissionLevelId) => void;
+  onChangeSystemRole: (role: SystemRole) => void;
   onOpenGuide: () => void;
   onLogout: () => void;
   onClose: () => void;
@@ -288,13 +292,12 @@ export const AccountPopover: React.FC<AccountPopoverProps> = ({
   userRank,
   userAvatarUrl,
   userEmail,
-  permissionLevel,
-  activePermission,
+  currentSystemRole,
   isProjectAdmin,
-  onToggleProjectAdmin,
+  managedProjectCount,
   activeThemeName,
   onOpenThemeStudio,
-  onChangePermission,
+  onChangeSystemRole,
   onOpenGuide,
   onLogout,
   onClose,
@@ -304,10 +307,11 @@ export const AccountPopover: React.FC<AccountPopoverProps> = ({
   return (
     <div className="mr-glass-card w-[min(344px,92vw)] max-h-[76dvh] overflow-y-auto mr-scroll rounded-2xl p-3.5 text-ds-ink flex flex-col gap-3">
       {/* Mobile-only Profile Header (revealed immediately when tapping circular orb button) */}
-      <div className="flex md:hidden items-center gap-3 px-2 py-2 rounded-xl ds-surface-deep">
-        <div className="shrink-0">
+      <div className="flex md:hidden items-center gap-3 px-2 py-2.5 rounded-xl ds-surface-deep">
+        <div className="shrink-0 overflow-visible pt-1">
           <SpinningUserOrb
             rank={userRank}
+            roleCrest={currentSystemRole}
             size={38}
             avatarUrl={userAvatarUrl}
             userName={userName}
@@ -316,13 +320,12 @@ export const AccountPopover: React.FC<AccountPopoverProps> = ({
           />
         </div>
         <div className="min-w-0 flex-1">
-          <div className="flex items-center gap-1.5">
+          <div className="flex items-center gap-1.5 flex-wrap">
             <span className="text-[14px] font-bold text-ds-ink truncate">
               {userName}
             </span>
-            <span className="text-[11px] font-semibold ds-accent-text shrink-0">
-              {userTitle}
-            </span>
+            <RankBadge rank={userRank} size="xs" />
+            <SystemRoleBadge role={currentSystemRole} size="xs" />
           </div>
           <div className="text-[11px] text-ds-ink/60 truncate mt-0.5 tabular-nums">
             {userTeam} · {userEmail}
@@ -348,9 +351,10 @@ export const AccountPopover: React.FC<AccountPopoverProps> = ({
 
         {showProfileDetail && (
           <div className="mx-1.5 mb-1.5 rounded-xl ds-surface-deep px-3 py-2.5 flex flex-col gap-2 text-[11.5px]">
-            <div className="flex items-center gap-2.5 pb-2 border-b border-ds-ink/10">
+            <div className="flex items-center gap-2.5 pb-2 pt-1 border-b border-ds-ink/10">
               <SpinningUserOrb
                 rank={userRank}
+                roleCrest={currentSystemRole}
                 size={36}
                 avatarUrl={userAvatarUrl}
                 userName={userName}
@@ -358,13 +362,11 @@ export const AccountPopover: React.FC<AccountPopoverProps> = ({
                 spinDurationSec={6.2}
               />
               <div className="min-w-0">
-                <div className="flex items-baseline gap-1.5">
+                <div className="flex items-center gap-1.5 flex-wrap">
                   <span className="font-semibold text-ds-ink">{userName}</span>
-                  <span className="text-[11px] font-semibold ds-accent-text">
-                    {userTitle}
-                  </span>
+                  <RankBadge rank={userRank} size="xs" />
                 </div>
-                <div className="text-[10.5px] text-ds-ink/55 truncate">
+                <div className="text-[10.5px] text-ds-ink/55 truncate mt-0.5">
                   {userTeam}
                 </div>
               </div>
@@ -374,23 +376,23 @@ export const AccountPopover: React.FC<AccountPopoverProps> = ({
               <span className="text-ds-ink/85 tabular-nums">{userEmail}</span>
             </div>
             <div className="flex items-center justify-between">
-              <span className="text-ds-ink/55">현재 권한</span>
-              <span className="inline-flex items-center gap-1.5 font-semibold text-ds-ink">
-                <span
-                  className="w-2 h-2 rounded-full"
-                  style={{ backgroundColor: activePermission.swatch }}
-                />
-                {activePermission.roleLabel}
-              </span>
+              <span className="text-ds-ink/55">인사 직급</span>
+              <RankBadge rank={userRank} size="xs" />
             </div>
             <div className="flex items-center justify-between">
-              <span className="text-ds-ink/55">프로젝트 권한</span>
+              <span className="text-ds-ink/55">시스템 권한</span>
+              <SystemRoleBadge role={currentSystemRole} size="xs" />
+            </div>
+            <div className="flex items-center justify-between">
+              <span className="text-ds-ink/55">프로젝트 관리자</span>
               <span
-                className={`font-semibold ${
+                className={`font-semibold tabular-nums ${
                   isProjectAdmin ? 'ds-accent-text' : 'text-ds-ink/60'
                 }`}
               >
-                {isProjectAdmin ? '프로젝트 관리자 (수정 가능)' : '일반 열람'}
+                {isProjectAdmin
+                  ? `지정됨 (${managedProjectCount}개 과제)`
+                  : '미지정'}
               </span>
             </div>
           </div>
@@ -435,98 +437,78 @@ export const AccountPopover: React.FC<AccountPopoverProps> = ({
 
       <div className="h-px bg-ds-ink/12" />
 
-      {/* Moved from Settings: Compact Permission Level Switcher */}
+      {/* Compact 5-Role System Permission Switcher (Decoupled from HR Rank) */}
       <div className="px-1 flex flex-col gap-2.5">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-1.5">
             <Shield className="w-3.5 h-3.5 ds-accent-icon shrink-0" />
             <span className="font-display text-xs font-semibold text-ds-ink">
-              설정 · 권한 등급
+              권한 전환 (시뮬레이션)
             </span>
           </div>
-          <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-ds-ink/80 tabular-nums">
-            <span
-              aria-hidden="true"
-              className="w-2.5 h-2.5 rounded-full shrink-0"
-              style={{
-                backgroundColor: activePermission.swatch,
-                boxShadow: `0 0 6px ${activePermission.swatch}80`,
-              }}
-            />
-            <span>{activePermission.roleLabel}</span>
-          </span>
+          <SystemRoleBadge role={currentSystemRole} size="xs" />
         </div>
 
-        {/* Permission Level Grid with Color Swatch Dots */}
+        {/* 5 System Roles Grid */}
         <div
           className="grid grid-cols-2 gap-1.5"
           role="radiogroup"
-          aria-label="7가지 권한 등급 선택"
+          aria-label="5가지 시스템 권한 선택"
         >
-          {PERMISSION_LEVELS.map((perm) => {
-            const selected = perm.level === permissionLevel;
+          {SYSTEM_ROLES_ASC.map((roleCfg) => {
+            const selected = roleCfg.role === currentSystemRole;
             return (
               <button
-                key={perm.level}
+                key={roleCfg.role}
                 type="button"
                 role="radio"
                 aria-checked={selected}
-                onClick={() => onChangePermission(perm.level)}
-                className={`px-2.5 py-1.5 rounded-xl text-left text-[11px] font-medium flex items-center justify-between gap-2 transition-colors cursor-pointer ${
+                onClick={() => onChangeSystemRole(roleCfg.role)}
+                className={`px-2.5 py-1.5 rounded-xl text-left text-[11px] font-medium flex items-center justify-between gap-1.5 transition-colors cursor-pointer ${
                   selected
                     ? 'ds-btn-solid'
                     : 'bg-ds-ink/8 text-ds-ink/80 hover:bg-ds-ink/14'
                 }`}
               >
-                <span className="truncate">{perm.roleLabel}</span>
-                <span
-                  aria-hidden="true"
-                  className={`w-3 h-3 rounded-full shrink-0 transition-transform ${
-                    selected ? 'scale-110 ring-1 ring-black/15' : ''
-                  }`}
-                  style={{
-                    backgroundColor: perm.swatch,
-                    boxShadow: selected ? `0 0 8px ${perm.swatch}` : undefined,
-                  }}
-                />
+                <span className="inline-flex items-center gap-1.5 min-w-0">
+                  <SystemRoleIcon
+                    role={roleCfg.role}
+                    className={`w-3 h-3 shrink-0 ${
+                      selected ? 'text-current' : 'text-ds-ink/70'
+                    }`}
+                  />
+                  <span className="truncate">{roleCfg.role}</span>
+                </span>
+                {selected && (
+                  <Check className="w-3 h-3 shrink-0 opacity-85" />
+                )}
               </button>
             );
           })}
         </div>
 
-        {/* Rank-Independent Project Manager Authority Toggle */}
+        {/* Read-Only Project Manager Status (No Self-Grant for General Users) */}
         <div className="mt-1 pt-2.5 border-t border-ds-ink/10">
-          <button
-            type="button"
-            role="switch"
-            aria-checked={isProjectAdmin}
-            onClick={onToggleProjectAdmin}
-            className={`w-full px-3 py-2.5 rounded-xl border transition-all flex items-center justify-between gap-2.5 text-left cursor-pointer ${
-              isProjectAdmin
-                ? 'bg-ds-accent/12 border-ds-accent/45'
-                : 'bg-ds-ink/[0.05] hover:bg-ds-ink/[0.1] border-ds-ink/12'
-            }`}
-          >
+          <div className="w-full px-3 py-2.5 rounded-xl border border-ds-ink/12 bg-ds-ink/[0.04] flex items-center justify-between gap-2.5">
             <div className="min-w-0">
               <div className="flex items-center gap-1.5 text-[11.5px] font-semibold text-ds-ink">
-                <Pencil className="w-3 h-3 ds-accent-icon shrink-0" />
-                <span>프로젝트 관리자 권한</span>
+                <Lock className="w-3 h-3 text-ds-ink/55 shrink-0" />
+                <span>프로젝트 관리자 상태</span>
               </div>
               <p className="text-[10px] text-ds-ink/55 mt-0.5 leading-snug">
-                직급과 무관하게 프로젝트 정보 수정 가능
+                시스템운용자·최고관리자만 사용자 관리에서 프로젝트별 지정 가능
               </p>
             </div>
             <span
-              aria-hidden="true"
-              className={`w-9 h-5 rounded-full p-0.5 flex items-center transition-colors shrink-0 ${
+              className={`px-2 py-0.5 rounded-lg text-[10.5px] font-semibold shrink-0 tabular-nums ${
                 isProjectAdmin
-                  ? 'bg-ds-accent justify-end'
-                  : 'bg-ds-ink/20 justify-start'
+                  ? 'bg-ds-accent/15 ds-accent-text border border-ds-accent/35'
+                  : 'bg-ds-ink/10 text-ds-ink/60'
               }`}
             >
-              <span className="w-4 h-4 rounded-full bg-white shadow-sm" />
+              {isProjectAdmin ? `${managedProjectCount}건` : '미지정'}
             </span>
-          </button>
+          </div>
         </div>
       </div>
 

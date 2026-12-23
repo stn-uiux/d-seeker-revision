@@ -28,6 +28,16 @@ import {
   PERMISSION_LEVELS,
 } from '../types/bedroom';
 import { PermissionOrb } from './PermissionOrb';
+import {
+  RANK_CONFIG_MAP,
+  SystemRole,
+  UserRank,
+} from '../data/users';
+import { SystemRoleIcon } from './SystemRoleBadge';
+import {
+  canUserAccessDocument,
+  DocumentViewerContext,
+} from '../utils/documentAccess';
 
 export type AIChatViewMode = 'mini' | 'popup';
 
@@ -93,6 +103,9 @@ interface AIChatModalProps {
   onClose: () => void;
   state: BedroomState;
   documents: ArchiveDocument[];
+  viewerContext?: DocumentViewerContext;
+  /** Logged-in user's HR rank (drives AI orb & header hairline 7-tier color) */
+  userRank?: UserRank;
   onOpenSettings: () => void;
   hasOtherModalOpen?: boolean;
   /** Visual center coordinates of the floating AI agent orb */
@@ -274,6 +287,8 @@ export const AIChatModal: React.FC<AIChatModalProps> = ({
   onClose,
   state,
   documents,
+  viewerContext,
+  userRank,
   onOpenSettings,
   hasOtherModalOpen = false,
   anchorCenter,
@@ -304,11 +319,21 @@ export const AIChatModal: React.FC<AIChatModalProps> = ({
   const activePermission =
     PERMISSION_LEVELS.find((p) => p.level === state.permissionLevel) ??
     PERMISSION_LEVELS[0];
+  const activeSystemRole: SystemRole = viewerContext?.systemRole ?? '팀원';
+  const activeRankCfg = userRank ? RANK_CONFIG_MAP[userRank] : undefined;
+  const activeOrbHex = activeRankCfg?.colorHex ?? activePermission.swatch;
+  const activeOrbColorNameKo =
+    activeRankCfg?.colorNameKo ?? activePermission.colorNameKo;
+  const activeRankLabel = activeRankCfg?.rank ?? activePermission.roleLabel;
 
   const accessibleDocs = useMemo(
     () =>
-      documents.filter((doc) => doc.minPermission <= state.permissionLevel),
-    [documents, state.permissionLevel]
+      documents.filter((doc) =>
+        viewerContext
+          ? canUserAccessDocument(doc, viewerContext)
+          : doc.minPermission <= state.permissionLevel
+      ),
+    [documents, state.permissionLevel, viewerContext]
   );
 
   const lockedDocCount = documents.length - accessibleDocs.length;
@@ -621,8 +646,8 @@ export const AIChatModal: React.FC<AIChatModalProps> = ({
             content: m.content,
           })),
           permissionLevel: state.permissionLevel,
-          permissionRole: activePermission.roleLabel,
-          permissionColor: activePermission.colorNameKo,
+          permissionRole: activeSystemRole,
+          permissionColor: activeOrbColorNameKo,
           accessibleDocs,
           lockedDocCount,
           attachedDocId: docIdForRequest,
@@ -871,7 +896,9 @@ export const AIChatModal: React.FC<AIChatModalProps> = ({
                     {msg.citations.map((cit, idx) => {
                       const doc = docsById.get(cit.docId);
                       if (!doc) return null;
-                      const locked = doc.minPermission > state.permissionLevel;
+                      const locked = viewerContext
+                        ? !canUserAccessDocument(doc, viewerContext)
+                        : doc.minPermission > state.permissionLevel;
                       return (
                         <div
                           key={`${msg.id}-${cit.docId}-${idx}`}
@@ -946,7 +973,7 @@ export const AIChatModal: React.FC<AIChatModalProps> = ({
         >
           <div className="flex items-center justify-between px-2 pb-2 mb-1 border-b border-ds-ink/10">
             <span className="text-[11px] font-semibold text-ds-ink/85">
-              참고 문서 첨부 ({activePermission.roleLabel} 범위)
+              참고 문서 첨부 ({activeSystemRole} 범위)
             </span>
             <button
               type="button"
@@ -1219,12 +1246,12 @@ export const AIChatModal: React.FC<AIChatModalProps> = ({
               : 'left 180ms cubic-bezier(0.22,1,0.36,1), top 180ms cubic-bezier(0.22,1,0.36,1), height 180ms ease',
           }}
         >
-          {/* Subtle top luminous accent hairline matching active permission rank */}
+          {/* Subtle top luminous accent hairline matching active HR rank orb color */}
           <div
             aria-hidden="true"
             className="h-[1.5px] w-full shrink-0"
             style={{
-              background: `linear-gradient(90deg, transparent 0%, ${activePermission.swatch}55 45%, ${activePermission.swatch}cc 82%, transparent 100%)`,
+              background: `linear-gradient(90deg, transparent 0%, ${activeOrbHex}55 45%, ${activeOrbHex}cc 82%, transparent 100%)`,
             }}
           />
 
@@ -1245,9 +1272,13 @@ export const AIChatModal: React.FC<AIChatModalProps> = ({
               <span
                 className="w-2.5 h-2.5 rounded-full shrink-0"
                 style={{
-                  backgroundColor: activePermission.swatch,
-                  boxShadow: `0 0 10px ${activePermission.swatch}`,
+                  backgroundColor: activeOrbHex,
+                  boxShadow: `0 0 10px ${activeOrbHex}`,
                 }}
+              />
+              <SystemRoleIcon
+                role={activeSystemRole}
+                className="w-3.5 h-3.5 shrink-0 text-ds-ink/75"
               />
               <div className="flex items-center gap-1.5 min-w-0">
                 <h2 className="font-display text-[14px] font-semibold tracking-tight text-ds-ink truncate">
@@ -1316,12 +1347,22 @@ export const AIChatModal: React.FC<AIChatModalProps> = ({
                     <button
                       type="button"
                       onClick={onOpenSettings}
-                      title="계정 메뉴에서 열람 권한 변경"
-                      className="inline-flex items-center gap-1 text-[10.5px] text-ds-ink/60 hover:text-ds-ink transition-colors cursor-pointer"
+                      title="계정 메뉴에서 시스템 권한 변경"
+                      className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-lg bg-ds-ink/[0.07] hover:bg-ds-ink/[0.12] border border-ds-ink/14 text-[10.5px] font-medium text-ds-ink/85 hover:text-ds-ink transition-colors cursor-pointer"
                     >
-                      <Shield className="w-3 h-3" />
+                      <span
+                        aria-hidden="true"
+                        className="w-1.5 h-1.5 rounded-full shrink-0"
+                        style={{ backgroundColor: activeOrbHex }}
+                      />
+                      <span>{activeRankLabel}</span>
+                      <span aria-hidden="true" className="opacity-40">·</span>
+                      <SystemRoleIcon
+                        role={activeSystemRole}
+                        className="w-3 h-3 shrink-0 text-ds-ink/75"
+                      />
                       <span>
-                        {activePermission.roleLabel} ({accessibleDocs.length}/
+                        {activeSystemRole} ({accessibleDocs.length}/
                         {documents.length})
                       </span>
                     </button>
@@ -1423,20 +1464,24 @@ export const AIChatModal: React.FC<AIChatModalProps> = ({
                   <button
                     type="button"
                     onClick={onOpenSettings}
-                    title="설정에서 열람 권한 등급 변경"
-                    className="hidden sm:inline-flex items-center gap-1.5 text-[11px] text-ds-ink/68 hover:text-ds-ink transition-colors cursor-pointer whitespace-nowrap ml-1"
+                    title="계정 메뉴에서 시스템 권한 변경"
+                    className="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-ds-ink/[0.07] hover:bg-ds-ink/[0.12] border border-ds-ink/14 text-[11px] font-medium text-ds-ink/88 hover:text-ds-ink transition-colors cursor-pointer whitespace-nowrap ml-1"
                   >
                     <span
                       className="w-2 h-2 rounded-full shrink-0"
                       style={{
-                        backgroundColor: activePermission.swatch,
-                        boxShadow: `0 0 8px ${activePermission.swatch}`,
+                        backgroundColor: activeOrbHex,
+                        boxShadow: `0 0 8px ${activeOrbHex}`,
                       }}
                     />
-                    <Shield className="w-3 h-3 text-ds-ink/60" />
+                    <span>{activeRankLabel}</span>
+                    <span aria-hidden="true" className="opacity-40">·</span>
+                    <SystemRoleIcon
+                      role={activeSystemRole}
+                      className="w-3 h-3 shrink-0 text-ds-ink/75"
+                    />
                     <span>
-                      {activePermission.roleLabel} ·{' '}
-                      {activePermission.colorNameKo} ({accessibleDocs.length}/
+                      {activeSystemRole} ({accessibleDocs.length}/
                       {documents.length}건 열람)
                     </span>
                   </button>
@@ -1510,6 +1555,8 @@ export const AIChatModal: React.FC<AIChatModalProps> = ({
                     <div className="-mt-2 mb-1">
                       <PermissionOrb
                         permissionLevel={state.permissionLevel}
+                        userRank={userRank}
+                        systemRole={activeSystemRole}
                         variant="hero"
                         showSmile
                       />

@@ -1,10 +1,16 @@
 import React, { useEffect, useRef } from 'react';
 import { AlertTriangle, MessageCircle, Sparkles } from 'lucide-react';
 import { PERMISSION_LEVELS, PermissionLevelId } from '../types/bedroom';
+import { RANK_CONFIG_MAP, SystemRole, UserRank } from '../data/users';
+import { RoleOrbCrest, SystemRoleIcon } from './SystemRoleBadge';
 import { alpha, FOUNDATION_COLORS, rgbAlpha } from '../styles/designSystem';
 
 interface PermissionOrbProps {
   permissionLevel: PermissionLevelId;
+  /** Logged-in user's HR rank — drives the 7-tier crystal orb color (Option A) */
+  userRank?: UserRank;
+  /** Logged-in user's system role — drives the top-center crest icon only (팀원: none) */
+  systemRole?: SystemRole;
   onClick?: () => void;
   /** 'dock' for the floating interactive rolling orb, 'hero' for the centered AI welcome orb */
   variant?: 'dock' | 'hero';
@@ -55,6 +61,8 @@ function tintRgb(rgb: Rgb, opacity: number): string {
  */
 export const PermissionOrb: React.FC<PermissionOrbProps> = React.memo(({
   permissionLevel,
+  userRank,
+  systemRole,
   onClick,
   variant = 'dock',
   tooltipText = '대화 신청',
@@ -69,10 +77,33 @@ export const PermissionOrb: React.FC<PermissionOrbProps> = React.memo(({
   hideTooltip = false,
 }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const crestRef = useRef<HTMLSpanElement | null>(null);
 
-  const activeConfig =
+  const legacyConfig =
     PERMISSION_LEVELS.find((p) => p.level === permissionLevel) ??
     PERMISSION_LEVELS[0];
+  const rankCfg = userRank ? RANK_CONFIG_MAP[userRank] : undefined;
+
+  // Option A: Orb color follows the 7-tier HR rank palette exclusively
+  const activeConfig = rankCfg
+    ? {
+        coreRgb: rankCfg.coreRgb,
+        ribbonRgb: rankCfg.ribbonRgb,
+        accentRgb: rankCfg.accentRgb,
+        haloRgb: rankCfg.haloRgb,
+        swatch: rankCfg.colorHex,
+        rankLabel: rankCfg.rank,
+        colorNameKo: rankCfg.colorNameKo,
+      }
+    : {
+        coreRgb: legacyConfig.coreRgb,
+        ribbonRgb: legacyConfig.ribbonRgb,
+        accentRgb: legacyConfig.accentRgb,
+        haloRgb: legacyConfig.haloRgb,
+        swatch: legacyConfig.swatch,
+        rankLabel: legacyConfig.roleLabel,
+        colorNameKo: legacyConfig.colorNameKo,
+      };
 
   const targetRef = useRef(activeConfig);
   useEffect(() => {
@@ -222,15 +253,20 @@ export const PermissionOrb: React.FC<PermissionOrbProps> = React.memo(({
       ctx.globalAlpha = reveal;
       ctx.translate(cx, cy + bobY);
 
-      // 1. Soft internal ambient occlusion / studio drop shadow cast behind glyph inside crystal
+      // 1. Soft internal ambient occlusion shadow cast behind glyph inside crystal (no ctx.filter blur)
       ctx.save();
-      ctx.translate(2.6 * s, 3.2 * s);
-      ctx.filter = `blur(${Math.max(1.5, 3.4 * s)}px)`;
-      ctx.fillStyle = 'rgba(7, 11, 24, 0.44)';
+      ctx.translate(2.4 * s, 3.0 * s);
+      ctx.fillStyle = 'rgba(7, 11, 24, 0.16)';
+      traceOpticalStem(0, 0, stemTopW * 1.32, stemBotW * 1.32, stemTopY - 0.8 * s, stemBotY + 0.8 * s);
+      ctx.fill();
+      ctx.beginPath();
+      ctx.arc(0, dotY, dotR * 1.38, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = 'rgba(7, 11, 24, 0.28)';
       traceOpticalStem(0, 0, stemTopW * 1.12, stemBotW * 1.12, stemTopY, stemBotY);
       ctx.fill();
       ctx.beginPath();
-      ctx.arc(0, dotY, dotR * 1.15, 0, Math.PI * 2);
+      ctx.arc(0, dotY, dotR * 1.14, 0, Math.PI * 2);
       ctx.fill();
       ctx.restore();
 
@@ -403,11 +439,13 @@ export const PermissionOrb: React.FC<PermissionOrbProps> = React.memo(({
       ctx.globalAlpha = reveal;
       ctx.translate(cx, cy + bobY);
 
-      // 1. Tight, clean internal shadow for subtle floating depth
+      // 1. Tight, clean internal shadow for subtle floating depth (layered fill, zero ctx.filter blur)
       ctx.save();
       ctx.translate(1.4 * s, 2.2 * s);
-      ctx.filter = `blur(${Math.max(1.2, 2.0 * s)}px)`;
-      ctx.fillStyle = alpha(FOUNDATION_COLORS.slate[950], 0.34);
+      ctx.fillStyle = alpha(FOUNDATION_COLORS.slate[950], 0.14);
+      traceRoundedTriangle(0, triCenterY, triR * 1.07, cornerR * 1.08);
+      ctx.fill();
+      ctx.fillStyle = alpha(FOUNDATION_COLORS.slate[950], 0.24);
       traceRoundedTriangle(0, triCenterY, triR * 1.01, cornerR);
       ctx.fill();
       ctx.restore();
@@ -652,6 +690,17 @@ export const PermissionOrb: React.FC<PermissionOrbProps> = React.memo(({
 
       const floatY = isHero && !reducedMotion ? Math.sin(t * 1.9) * 3.5 : 0;
       const orbCy = CY + floatY;
+
+      // Sync upper-right glass role medallion smoothly with orb vertical float (zero React re-renders)
+      if (crestRef.current) {
+        const cssScale = isHero ? 210 / 240 : 144 / 160;
+        const crestBobY = reducedMotion
+          ? 0
+          : isHero
+            ? floatY * cssScale
+            : Math.sin(t * 1.8) * 0.9;
+        crestRef.current.style.transform = `translate3d(0, ${crestBobY.toFixed(2)}px, 0)`;
+      }
 
       // Ground reflection ring beneath hero orb (like reference screenshot)
       if (isHero) {
@@ -1067,7 +1116,11 @@ export const PermissionOrb: React.FC<PermissionOrbProps> = React.memo(({
     };
   }, [variant, paused]);
 
+  const showCrest = Boolean(systemRole && systemRole !== '팀원');
+
   if (variant === 'hero') {
+    // Upper-right rim placement on 105px rendered hero orb centered in 210x210 container
+    const heroBadgeSize = 34;
     return (
       <div
         className="relative flex items-center justify-center select-none pointer-events-none"
@@ -1075,13 +1128,35 @@ export const PermissionOrb: React.FC<PermissionOrbProps> = React.memo(({
         aria-hidden="true"
       >
         <canvas ref={canvasRef} className="w-[210px] h-[210px]" />
+        {showCrest && systemRole && (
+          <span
+            ref={crestRef}
+            aria-hidden="true"
+            className="absolute z-20 pointer-events-none flex items-center justify-center will-change-transform"
+            style={{
+              left: '124px',
+              top: '50px',
+            }}
+          >
+            <RoleOrbCrest
+              role={systemRole}
+              size={heroBadgeSize}
+            />
+          </span>
+        )}
       </div>
     );
   }
 
+  // Upper-right rim placement on 72px rendered dock orb centered at (66, 58) inside 132x116 button
+  const dockBadgeSize = 24;
+  const identitySummary = systemRole
+    ? `${activeConfig.rankLabel} · ${systemRole}`
+    : activeConfig.rankLabel;
+
   return (
     <div className="group relative flex flex-col items-center justify-center">
-      {/* Hover Action Tooltip: "대화 신청" or "새 알림 확인" (suppressed when dragging or toast is open) */}
+      {/* Hover Action Tooltip: Action + "직급 · 권한" (suppressed when dragging or toast is open) */}
       {!isDragging && !hideTooltip && (
         <div
           className={`absolute ${
@@ -1134,12 +1209,27 @@ export const PermissionOrb: React.FC<PermissionOrbProps> = React.memo(({
                 : tooltipText}
             </span>
             {!(hasAlert && alertUrgency === 'urgent') && (
-              <span
-                className="w-2 h-2 rounded-full shrink-0"
-                style={{
-                  backgroundColor: activeConfig.swatch,
-                }}
-              />
+              <span className="inline-flex items-center gap-1 pl-1.5 ml-0.5 border-l border-ds-ink/15 text-[11px] font-medium text-ds-ink/82">
+                <span
+                  aria-hidden="true"
+                  className="w-2 h-2 rounded-full shrink-0"
+                  style={{
+                    backgroundColor: activeConfig.swatch,
+                    boxShadow: `0 0 6px ${activeConfig.swatch}99`,
+                  }}
+                />
+                <span>{activeConfig.rankLabel}</span>
+                {systemRole && (
+                  <>
+                    <span aria-hidden="true" className="opacity-45">·</span>
+                    <SystemRoleIcon
+                      role={systemRole}
+                      className="w-3 h-3 shrink-0 text-ds-ink/75"
+                    />
+                    <span>{systemRole}</span>
+                  </>
+                )}
+              </span>
             )}
           </button>
           {isTopRight ? (
@@ -1150,21 +1240,19 @@ export const PermissionOrb: React.FC<PermissionOrbProps> = React.memo(({
         </div>
       )}
 
-      {/* Continuously Rolling Iridescent Orb Trigger */}
+      {/* Continuously Rolling Iridescent Orb Trigger + Top-Center Role Crest */}
       <button
         type="button"
         onClick={onClick}
         aria-label={
           hasAlert
             ? `새 알림 ${Math.max(1, alertCount)}건 — AI 에이전트에서 확인`
-            : `AI 도우미 ${tooltipText} — 현재 권한 ${activeConfig.roleLabel} (${activeConfig.colorNameKo})`
+            : `AI 도우미 ${tooltipText} — ${identitySummary} (${activeConfig.colorNameKo})`
         }
         className={`relative flex items-center justify-center focus-visible:outline-2 focus-visible:outline-white rounded-full transition-transform duration-200 ${
           isDragging
             ? 'cursor-grabbing scale-105'
-            : isTopRight
-              ? 'cursor-grab hover:scale-105 active:scale-95'
-              : 'cursor-pointer hover:scale-105 active:scale-95'
+            : 'cursor-grab hover:scale-105 active:scale-95'
         }`}
         style={{ width: '132px', height: '116px' }}
       >
@@ -1172,10 +1260,26 @@ export const PermissionOrb: React.FC<PermissionOrbProps> = React.memo(({
           ref={canvasRef}
           className="w-[144px] h-[144px] pointer-events-none"
         />
+        {showCrest && systemRole && (
+          <span
+            ref={crestRef}
+            aria-hidden="true"
+            className="absolute z-20 pointer-events-none flex items-center justify-center will-change-transform"
+            style={{
+              left: '79px',
+              top: '20px',
+            }}
+          >
+            <RoleOrbCrest
+              role={systemRole}
+              size={dockBadgeSize}
+            />
+          </span>
+        )}
         {hasAlert && alertCount > 1 && (
           <span
             aria-hidden="true"
-            className="absolute top-3.5 right-6 min-w-[20px] h-5 px-1.5 rounded-full bg-slate-900/85 text-white text-[10.5px] font-semibold tabular-nums flex items-center justify-center shadow-[0_4px_12px_rgba(0,0,0,0.45)] ring-1 ring-white/45 backdrop-blur-md pointer-events-none"
+            className="absolute bottom-4 right-6 min-w-[20px] h-5 px-1.5 rounded-full bg-slate-900/85 text-white text-[10.5px] font-semibold tabular-nums flex items-center justify-center shadow-[0_4px_12px_rgba(0,0,0,0.45)] ring-1 ring-white/45 backdrop-blur-md pointer-events-none z-20"
           >
             {alertCount}
           </span>

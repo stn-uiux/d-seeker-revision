@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   ArrowUpRight,
@@ -40,7 +40,6 @@ import {
   INITIAL_BOARD_STATE,
   INITIAL_CUSTOM_FOLDERS,
   INITIAL_SEARCH_FILTER,
-  PERMISSION_LEVELS,
   ROOM_COLOR_THEMES,
   SAMPLE_ARCHIVE_DOCS,
   ScreenAnchorId,
@@ -56,6 +55,7 @@ import {
   AIChatViewMode,
 } from './components/AIChatModal';
 import { DocumentDetailModal } from './components/DocumentDetailModal';
+import { RecentDocumentsModal } from './components/RecentDocumentsModal';
 import { FolderBrowserModal } from './components/FolderBrowserModal';
 import { PartnerGalleryModal } from './components/PartnerGalleryModal';
 import { ProjectShuffleModal } from './components/ProjectShuffleModal';
@@ -89,16 +89,26 @@ import {
   CURRENT_USER_PROJECT_ADMIN,
   INITIAL_PROJECTS,
   PROJECT_ADMIN_CANDIDATES,
+  ProjectAdminMember,
   ProjectItem,
 } from './data/projects';
 import {
+  canManageUsersRole,
   INITIAL_USERS,
+  isSystemRole,
+  RANK_CONFIG_MAP,
+  SYSTEM_ROLE_CONFIG_MAP,
+  SystemRole,
   USER_AVATAR_URLS,
-  USER_RANKS,
   UserItem,
-  UserRank,
 } from './data/users';
+import {
+  canUserAccessDocument,
+  DocumentViewerContext,
+  getDocumentManagementCapabilities,
+} from './utils/documentAccess';
 import { SpinningUserOrb } from './components/SpinningUserOrb';
+import { SystemRoleIcon } from './components/SystemRoleBadge';
 import {
   buildSlideArchiveDocuments,
   INITIAL_SLIDES,
@@ -136,6 +146,74 @@ function clamp(v: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, v));
 }
 
+const SYSTEM_ROLE_STORAGE_KEY = 'dseeker_current_system_role_v1';
+const USERS_OVERRIDES_STORAGE_KEY = 'dseeker_users_overrides_v1';
+const CUSTOM_USERS_STORAGE_KEY = 'dseeker_custom_users_v1';
+const PROJECT_ADMINS_STORAGE_KEY = 'dseeker_project_admins_v1';
+const DOCS_OVERRIDES_STORAGE_KEY = 'dseeker_docs_overrides_v1';
+
+type UserOverridePatch = Partial<
+  Pick<
+    UserItem,
+    'rank' | 'systemRole' | 'viewScopes' | 'isProjectAdmin' | 'managedProjectIds'
+  >
+>;
+
+type DocumentOverridePatch = Partial<
+  Pick<
+    ArchiveDocument,
+    | 'title'
+    | 'docType'
+    | 'docTypes'
+    | 'project'
+    | 'visibilityScope'
+    | 'minPermission'
+    | 'viewOrgScopes'
+    | 'allowedUserIds'
+    | 'blockedUserIds'
+    | 'linkedCustomFolderIds'
+    | 'deleteRequest'
+  >
+>;
+
+function readJsonStorage<T>(key: string, fallback: T): T {
+  try {
+    const raw = localStorage.getItem(key);
+    if (!raw) return fallback;
+    return JSON.parse(raw) as T;
+  } catch {
+    return fallback;
+  }
+}
+
+function writeJsonStorage(key: string, value: unknown): void {
+  try {
+    localStorage.setItem(key, JSON.stringify(value));
+  } catch {
+    // ignore storage quota errors
+  }
+}
+
+function loadInitialSystemRole(): SystemRole {
+  try {
+    const saved = localStorage.getItem(SYSTEM_ROLE_STORAGE_KEY);
+    if (isSystemRole(saved)) return saved;
+  } catch {
+    // ignore storage errors
+  }
+  return '팀원';
+}
+
+function formatCurrentTimestamp(): string {
+  const now = new Date();
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(
+    2,
+    '0'
+  )}-${String(now.getDate()).padStart(2, '0')} ${String(
+    now.getHours()
+  ).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+}
+
 const SessionTimerPill: React.FC<{ isLoggedIn: boolean; hidden: boolean }> =
   React.memo(({ isLoggedIn, hidden }) => {
     const [sessionSeconds, setSessionSeconds] = useState<number>(38 * 60 + 1);
@@ -163,7 +241,7 @@ const SessionTimerPill: React.FC<{ isLoggedIn: boolean; hidden: boolean }> =
         onClick={handleExtendSession}
         aria-label="세션 남은 시간 (클릭 시 60분 연장)"
         title="클릭하여 세션 시간 60분 연장"
-        className={`mr-glass-pill h-10 md:h-11 px-3 md:px-3.5 rounded-2xl items-center gap-1.5 text-xs md:text-[13px] font-semibold tabular-nums transition-all shrink-0 cursor-pointer hover:scale-[1.03] active:scale-95 ${
+        className={`mr-glass-pill h-10 md:h-11 w-[86px] md:w-[94px] justify-center rounded-2xl items-center gap-1.5 text-xs md:text-[13px] font-semibold tabular-nums transition-all shrink-0 cursor-pointer hover:scale-[1.03] active:scale-95 ${
           hidden ? 'hidden' : 'flex'
         } ${
           sessionExtended
@@ -172,7 +250,7 @@ const SessionTimerPill: React.FC<{ isLoggedIn: boolean; hidden: boolean }> =
         }`}
       >
         <Clock className="w-4 h-4 opacity-75 shrink-0" />
-        <span>
+        <span className="inline-block w-[42px] md:w-[46px] text-center font-mono tabular-nums">
           {String(Math.floor(sessionSeconds / 60)).padStart(2, '0')}:
           {String(sessionSeconds % 60).padStart(2, '0')}
         </span>
@@ -181,16 +259,30 @@ const SessionTimerPill: React.FC<{ isLoggedIn: boolean; hidden: boolean }> =
   });
 
 export default function App() {
+  const [currentSystemRole, setCurrentSystemRole] = useState<SystemRole>(() =>
+    loadInitialSystemRole()
+  );
+
   const [state, setState] = useState<BedroomState>(() => {
+    const initialRole = loadInitialSystemRole();
+    const initialPermLevel =
+      SYSTEM_ROLE_CONFIG_MAP[initialRole].documentClearanceLevel;
     try {
       const savedTheme = localStorage.getItem(DESIGN_THEME_STORAGE_KEY);
       if (savedTheme && SPATIAL_DESIGN_THEMES.some((t) => t.id === savedTheme)) {
-        return { ...INITIAL_BEDROOM_STATE, themeId: savedTheme };
+        return {
+          ...INITIAL_BEDROOM_STATE,
+          themeId: savedTheme,
+          permissionLevel: initialPermLevel,
+        };
       }
     } catch {
       // ignore storage errors
     }
-    return INITIAL_BEDROOM_STATE;
+    return {
+      ...INITIAL_BEDROOM_STATE,
+      permissionLevel: initialPermLevel,
+    };
   });
 
   const [bgSelection, setBgSelection] = useState<BackgroundSelection>(() => {
@@ -295,6 +387,7 @@ export default function App() {
     INITIAL_NOTIFICATIONS
   );
   const [isDocHistoryOpen, setIsDocHistoryOpen] = useState<boolean>(false);
+  const [isRecentDocsOpen, setIsRecentDocsOpen] = useState<boolean>(false);
   const [isGuideOpen, setIsGuideOpen] = useState<boolean>(false);
   const [isIntegratedSearchOpen, setIsIntegratedSearchOpen] =
     useState<boolean>(false);
@@ -330,10 +423,19 @@ export default function App() {
     startOrbY: number;
     moved: boolean;
   } | null>(null);
-  const [documents, setDocuments] = useState<ArchiveDocument[]>(() => [
-    ...SAMPLE_ARCHIVE_DOCS,
-    ...buildSlideArchiveDocuments(INITIAL_SLIDES),
-  ]);
+  const [documents, setDocuments] = useState<ArchiveDocument[]>(() => {
+    const baseDocs = [
+      ...SAMPLE_ARCHIVE_DOCS,
+      ...buildSlideArchiveDocuments(INITIAL_SLIDES),
+    ];
+    const overrides = readJsonStorage<Record<string, DocumentOverridePatch>>(
+      DOCS_OVERRIDES_STORAGE_KEY,
+      {}
+    );
+    return baseDocs.map((doc) =>
+      overrides[doc.id] ? { ...doc, ...overrides[doc.id] } : doc
+    );
+  });
   const [customFolders, setCustomFolders] = useState<CustomFolderNode[]>(
     INITIAL_CUSTOM_FOLDERS
   );
@@ -365,7 +467,17 @@ export default function App() {
   const [isPartnerGalleryOpen, setIsPartnerGalleryOpen] =
     useState<boolean>(false);
   const [focusedPartnerId, setFocusedPartnerId] = useState<string | null>(null);
-  const [projects, setProjects] = useState<ProjectItem[]>(INITIAL_PROJECTS);
+  const [projects, setProjects] = useState<ProjectItem[]>(() => {
+    const savedAdmins = readJsonStorage<Record<string, ProjectAdminMember[]>>(
+      PROJECT_ADMINS_STORAGE_KEY,
+      {}
+    );
+    return INITIAL_PROJECTS.map((project) =>
+      Array.isArray(savedAdmins[project.id])
+        ? { ...project, projectAdmins: savedAdmins[project.id] }
+        : project
+    );
+  });
   const [favoriteProjectIds, setFavoriteProjectIds] = useState<string[]>(() => {
     try {
       const saved = localStorage.getItem('dseeker_favorite_projects_v1');
@@ -381,18 +493,256 @@ export default function App() {
   const [isProjectShuffleOpen, setIsProjectShuffleOpen] =
     useState<boolean>(false);
   const [focusedProjectId, setFocusedProjectId] = useState<string | null>(null);
-  const [isProjectAdmin, setIsProjectAdmin] = useState<boolean>(() => {
+  const [users, setUsers] = useState<UserItem[]>(() => {
+    const initialRole = loadInitialSystemRole();
+    const customUsers = readJsonStorage<UserItem[]>(
+      CUSTOM_USERS_STORAGE_KEY,
+      []
+    );
+    const overrides = readJsonStorage<Record<string, UserOverridePatch>>(
+      USERS_OVERRIDES_STORAGE_KEY,
+      {}
+    );
+    const validCustom = Array.isArray(customUsers) ? customUsers : [];
+    const merged = [...validCustom, ...INITIAL_USERS].map((u) => {
+      const patched = overrides[u.id] ? { ...u, ...overrides[u.id] } : u;
+      if (patched.id === 'current-user') {
+        return { ...patched, systemRole: initialRole };
+      }
+      return patched;
+    });
+    return merged;
+  });
+  const [isUserHierarchyOpen, setIsUserHierarchyOpen] =
+    useState<boolean>(false);
+
+  const currentUserRecord = useMemo(
+    () =>
+      users.find((u) => u.id === 'current-user') ??
+      INITIAL_USERS.find((u) => u.id === 'current-user') ??
+      users[0],
+    [users]
+  );
+
+  const managedProjectCount = useMemo(
+    () =>
+      projects.filter((p) =>
+        (p.projectAdmins ?? []).some(
+          (m) =>
+            m.id === CURRENT_USER_PROJECT_ADMIN.id ||
+            m.id === 'current-user' ||
+            (m.name === currentUserRecord.name &&
+              m.department === currentUserRecord.department)
+        )
+      ).length,
+    [projects, currentUserRecord.name, currentUserRecord.department]
+  );
+
+  const isProjectAdmin = managedProjectCount > 0;
+
+  const viewerContext: DocumentViewerContext = useMemo(
+    () => ({
+      userId: currentUserRecord.id,
+      userName: currentUserRecord.name,
+      department: currentUserRecord.department,
+      team: currentUserRecord.team,
+      systemRole: currentSystemRole,
+      permissionLevel: state.permissionLevel,
+      viewScopes: currentUserRecord.viewScopes,
+    }),
+    [
+      currentUserRecord.id,
+      currentUserRecord.name,
+      currentUserRecord.department,
+      currentUserRecord.team,
+      currentUserRecord.viewScopes,
+      currentSystemRole,
+      state.permissionLevel,
+    ]
+  );
+
+  // Keep open document detail modal live-synced with edits and immediately enforce revoked access
+  useEffect(() => {
+    if (!selectedDocument) return;
+    const latest = documents.find((d) => d.id === selectedDocument.id);
+    if (!latest || !canUserAccessDocument(latest, viewerContext)) {
+      setSelectedDocument(null);
+      return;
+    }
+    if (latest !== selectedDocument) {
+      setSelectedDocument(latest);
+    }
+  }, [documents, selectedDocument, viewerContext]);
+
+  const handleChangeSystemRole = useCallback((nextRole: SystemRole) => {
+    setCurrentSystemRole(nextRole);
     try {
-      const saved = localStorage.getItem('dseeker_project_admin_v1');
-      if (saved !== null) return saved === 'true';
+      localStorage.setItem(SYSTEM_ROLE_STORAGE_KEY, nextRole);
     } catch {
       // ignore storage errors
     }
-    return true;
-  });
-  const [users, setUsers] = useState<UserItem[]>(INITIAL_USERS);
-  const [isUserHierarchyOpen, setIsUserHierarchyOpen] =
-    useState<boolean>(false);
+    const nextLevel = SYSTEM_ROLE_CONFIG_MAP[nextRole].documentClearanceLevel;
+    setState((prev) => ({ ...prev, permissionLevel: nextLevel }));
+    setUsers((prev) =>
+      prev.map((u) =>
+        u.id === 'current-user' ? { ...u, systemRole: nextRole } : u
+      )
+    );
+  }, []);
+
+  const handleAddUser = useCallback(
+    (newUser: UserItem) => {
+      if (!canManageUsersRole(currentSystemRole)) return;
+      setUsers((prev) => [newUser, ...prev]);
+      const existingCustom = readJsonStorage<UserItem[]>(
+        CUSTOM_USERS_STORAGE_KEY,
+        []
+      );
+      writeJsonStorage(CUSTOM_USERS_STORAGE_KEY, [
+        newUser,
+        ...(Array.isArray(existingCustom) ? existingCustom : []),
+      ]);
+    },
+    [currentSystemRole]
+  );
+
+  const handleUpdateUser = useCallback(
+    (
+      userId: string,
+      patch: Partial<Pick<UserItem, 'rank' | 'systemRole' | 'viewScopes'>>
+    ) => {
+      if (!canManageUsersRole(currentSystemRole)) return;
+      setUsers((prev) =>
+        prev.map((u) => (u.id === userId ? { ...u, ...patch } : u))
+      );
+      const prevOverrides = readJsonStorage<Record<string, UserOverridePatch>>(
+        USERS_OVERRIDES_STORAGE_KEY,
+        {}
+      );
+      writeJsonStorage(USERS_OVERRIDES_STORAGE_KEY, {
+        ...prevOverrides,
+        [userId]: { ...(prevOverrides[userId] ?? {}), ...patch },
+      });
+      if (userId === 'current-user' && patch.systemRole) {
+        setCurrentSystemRole(patch.systemRole);
+        try {
+          localStorage.setItem(SYSTEM_ROLE_STORAGE_KEY, patch.systemRole);
+        } catch {
+          // ignore storage errors
+        }
+        const nextLevel =
+          SYSTEM_ROLE_CONFIG_MAP[patch.systemRole].documentClearanceLevel;
+        setState((prev) => ({ ...prev, permissionLevel: nextLevel }));
+      }
+    },
+    [currentSystemRole]
+  );
+
+  const handleUpdateDocument = useCallback(
+    (
+      docId: string,
+      patch: Partial<
+        Pick<
+          ArchiveDocument,
+          | 'title'
+          | 'docType'
+          | 'docTypes'
+          | 'project'
+          | 'visibilityScope'
+          | 'minPermission'
+          | 'viewOrgScopes'
+          | 'allowedUserIds'
+          | 'blockedUserIds'
+        >
+      >
+    ) => {
+      const target = documents.find((d) => d.id === docId);
+      if (!target) return;
+      const caps = getDocumentManagementCapabilities(target, viewerContext);
+      const isInfoEdit =
+        'title' in patch ||
+        'docType' in patch ||
+        'docTypes' in patch ||
+        'project' in patch;
+      const isScopeEdit =
+        'visibilityScope' in patch ||
+        'minPermission' in patch ||
+        'viewOrgScopes' in patch ||
+        'allowedUserIds' in patch ||
+        'blockedUserIds' in patch;
+      if (isInfoEdit && !caps.canEditInfo) return;
+      if (isScopeEdit && !caps.canManageScope) return;
+
+      setDocuments((prev) =>
+        prev.map((d) => (d.id === docId ? { ...d, ...patch } : d))
+      );
+      const prevOverrides = readJsonStorage<
+        Record<string, DocumentOverridePatch>
+      >(DOCS_OVERRIDES_STORAGE_KEY, {});
+      writeJsonStorage(DOCS_OVERRIDES_STORAGE_KEY, {
+        ...prevOverrides,
+        [docId]: { ...(prevOverrides[docId] ?? {}), ...patch },
+      });
+    },
+    [documents, viewerContext]
+  );
+
+  const handleLinkDocumentToFolder = useCallback(
+    (docId: string, targetFolderId: string) => {
+      const target = documents.find((d) => d.id === docId);
+      if (!target || !canUserAccessDocument(target, viewerContext)) return;
+      const existing = target.linkedCustomFolderIds ?? [];
+      if (existing.includes(targetFolderId)) return;
+      const nextLinked = [...existing, targetFolderId];
+
+      setDocuments((prev) =>
+        prev.map((d) =>
+          d.id === docId ? { ...d, linkedCustomFolderIds: nextLinked } : d
+        )
+      );
+      const prevOverrides = readJsonStorage<
+        Record<string, DocumentOverridePatch>
+      >(DOCS_OVERRIDES_STORAGE_KEY, {});
+      writeJsonStorage(DOCS_OVERRIDES_STORAGE_KEY, {
+        ...prevOverrides,
+        [docId]: {
+          ...(prevOverrides[docId] ?? {}),
+          linkedCustomFolderIds: nextLinked,
+        },
+      });
+    },
+    [documents, viewerContext]
+  );
+
+  const handleRequestDeleteDocument = useCallback(
+    (docId: string, reason: string) => {
+      const trimmedReason = reason.trim();
+      if (!trimmedReason) return;
+      const target = documents.find((d) => d.id === docId);
+      if (!target) return;
+      const caps = getDocumentManagementCapabilities(target, viewerContext);
+      if (!caps.canRequestDelete || target.deleteRequest) return;
+
+      const deleteRequest = {
+        reason: trimmedReason,
+        requestedBy: currentUserRecord.name,
+        requestedById: currentUserRecord.id,
+        requestedAt: formatCurrentTimestamp(),
+        status: 'pending' as const,
+      };
+      setDocuments((prev) =>
+        prev.map((d) => (d.id === docId ? { ...d, deleteRequest } : d))
+      );
+      const prevOverrides = readJsonStorage<
+        Record<string, DocumentOverridePatch>
+      >(DOCS_OVERRIDES_STORAGE_KEY, {});
+      writeJsonStorage(DOCS_OVERRIDES_STORAGE_KEY, {
+        ...prevOverrides,
+        [docId]: { ...(prevOverrides[docId] ?? {}), deleteRequest },
+      });
+    },
+    [documents, viewerContext, currentUserRecord.id, currentUserRecord.name]
+  );
   const [slides, setSlides] = useState<SlideItem[]>(INITIAL_SLIDES);
   const [selectedSlideIds, setSelectedSlideIds] = useState<string[]>([]);
   const [isDocAutoGenOpen, setIsDocAutoGenOpen] = useState<boolean>(false);
@@ -437,6 +787,8 @@ export default function App() {
   const dragStartScrollRef = useRef<number>(INITIAL_SCROLL_X);
   const dragAxisRef = useRef<'none' | 'x' | 'y'>('none');
   const dragInScrollAreaRef = useRef<boolean>(false);
+  const dragPointerIdRef = useRef<number | null>(null);
+  const dragCapturedRef = useRef<boolean>(false);
   const frontWidthRef = useRef<number>(frontWidth);
   const viewportRef = useRef<{ w: number; h: number }>(viewport);
   const isChatOpenRef = useRef<boolean>(false);
@@ -491,6 +843,7 @@ export default function App() {
         isBoardExplorerOpen ||
         isQuickUploadModalOpen ||
         isDocHistoryOpen ||
+        isRecentDocsOpen ||
         isGuideOpen
     );
   }, [
@@ -507,6 +860,7 @@ export default function App() {
     isBoardExplorerOpen,
     isQuickUploadModalOpen,
     isDocHistoryOpen,
+    isRecentDocsOpen,
     isGuideOpen,
   ]);
 
@@ -538,6 +892,7 @@ export default function App() {
     setIsDocAutoGenOpen(false);
     setIsIntegratedSearchOpen(false);
     setIsDocHistoryOpen(false);
+    setIsRecentDocsOpen(false);
     setIsGuideOpen(false);
     setAutoFlow(false);
     autoFlowRef.current = false;
@@ -721,6 +1076,7 @@ export default function App() {
   const resetHeroCornerView = useCallback(() => {
     setAutoFlow(false);
     autoFlowRef.current = false;
+    setOrbPos(null);
     targetScrollXRef.current = INITIAL_SCROLL_X;
     wakeScrollLoopRef.current();
   }, [INITIAL_SCROLL_X]);
@@ -732,11 +1088,19 @@ export default function App() {
       if (target?.closest('[data-chat-mini], [data-ui-chrome]')) {
         return;
       }
-      if (
-        target?.closest('[data-scroll-area]') &&
-        Math.abs(e.deltaY) >= Math.abs(e.deltaX)
-      ) {
-        return;
+      const scrollArea = target?.closest('[data-scroll-area]') as HTMLElement | null;
+      if (scrollArea && Math.abs(e.deltaY) >= Math.abs(e.deltaX)) {
+        const hasVerticalOverflow =
+          scrollArea.scrollHeight > scrollArea.clientHeight + 2;
+        const canScrollInDirection =
+          hasVerticalOverflow &&
+          (e.deltaY > 0
+            ? scrollArea.scrollTop + scrollArea.clientHeight <
+              scrollArea.scrollHeight - 1
+            : scrollArea.scrollTop > 1);
+        if (canScrollInDirection) {
+          return;
+        }
       }
       const dominant =
         Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
@@ -761,13 +1125,21 @@ export default function App() {
     const isEditableElement = (el: HTMLElement | null): boolean => {
       if (!el) return false;
       const tag = el.tagName;
-      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return true;
+      if (tag === 'INPUT' || tag === 'TEXTAREA') {
+        const inputEl = el as HTMLInputElement | HTMLTextAreaElement;
+        // Allow left/right widget sliding while mini AI chat input is focused & empty
+        if (inputEl.closest('[data-chat-mini]') && inputEl.value.length === 0) {
+          return false;
+        }
+        return true;
+      }
+      if (tag === 'SELECT') return true;
       if (el.isContentEditable) return true;
       return Boolean(el.closest('[contenteditable="true"]'));
     };
 
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      if (e.metaKey || e.ctrlKey || e.altKey || e.isComposing) return;
       if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
       if (isChatOpenRef.current || isDocOpenRef.current) {
         keyScrollDirRef.current = 0;
@@ -812,6 +1184,7 @@ export default function App() {
 
   const handleStagePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     if (isChatOpenRef.current || isDocOpenRef.current) return;
+    if (e.pointerType !== 'touch' && e.button !== 0) return;
     const targetEl = e.target as HTMLElement;
     if (
       targetEl.closest(
@@ -820,19 +1193,19 @@ export default function App() {
     ) {
       return;
     }
+    // Blur mini chat input when interacting with the spatial stage so arrow keys work seamlessly
+    const focusedEl = document.activeElement as HTMLElement | null;
+    if (focusedEl?.closest('[data-chat-mini]')) {
+      focusedEl.blur();
+    }
     isDraggingRef.current = true;
     dragStartXRef.current = e.clientX;
     dragStartYRef.current = e.clientY;
     dragStartScrollRef.current = targetScrollXRef.current;
     dragInScrollAreaRef.current = Boolean(targetEl.closest('[data-scroll-area]'));
-    dragAxisRef.current = e.pointerType === 'touch' ? 'none' : 'x';
-
-    if (e.pointerType !== 'touch') {
-      e.currentTarget.setPointerCapture(e.pointerId);
-    }
-    setAutoFlow(false);
-    autoFlowRef.current = false;
-    wakeScrollLoopRef.current();
+    dragAxisRef.current = 'none';
+    dragPointerIdRef.current = e.pointerId;
+    dragCapturedRef.current = false;
   };
 
   const handleStagePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
@@ -852,13 +1225,28 @@ export default function App() {
     const dy = e.clientY - dragStartYRef.current;
 
     if (dragAxisRef.current === 'none') {
-      if (Math.abs(dx) < 7 && Math.abs(dy) < 7) return;
+      const threshold = e.pointerType === 'touch' ? 7 : 6;
+      if (Math.abs(dx) < threshold && Math.abs(dy) < threshold) return;
       if (dragInScrollAreaRef.current && Math.abs(dy) > Math.abs(dx)) {
         dragAxisRef.current = 'y';
         isDraggingRef.current = false;
         return;
       }
       dragAxisRef.current = 'x';
+      setAutoFlow(false);
+      autoFlowRef.current = false;
+      if (
+        e.pointerType !== 'touch' &&
+        !dragCapturedRef.current &&
+        dragPointerIdRef.current === e.pointerId
+      ) {
+        try {
+          e.currentTarget.setPointerCapture(e.pointerId);
+          dragCapturedRef.current = true;
+        } catch {
+          // ignore pointer capture failures
+        }
+      }
     }
     if (dragAxisRef.current !== 'x') return;
 
@@ -880,6 +1268,8 @@ export default function App() {
   const handleStagePointerUp = () => {
     isDraggingRef.current = false;
     dragAxisRef.current = 'none';
+    dragPointerIdRef.current = null;
+    dragCapturedRef.current = false;
   };
 
   const updateState = useCallback((patch: Partial<BedroomState>) => {
@@ -1057,6 +1447,7 @@ export default function App() {
         docType: item.docType,
         docTypes: item.docTypes,
         date: dateStr,
+        visibilityScope: payload.accessScope,
         minPermission: payload.minPermission,
         fileFormat: item.format,
         fileSize: item.sizeLabel,
@@ -1617,10 +2008,6 @@ export default function App() {
     [glideToAnchor, reducedMotion]
   );
 
-  const activePermission =
-    PERMISSION_LEVELS.find((p) => p.level === state.permissionLevel) ??
-    PERMISSION_LEVELS[4];
-
   const responsiveSideWidth = viewport.w < 1024 ? 380 : SIDE_WALL_WIDTH;
 
   const hasOtherModalOpen = Boolean(
@@ -1633,7 +2020,8 @@ export default function App() {
       isReportWriterOpen ||
       isIntegratedSearchOpen ||
       isBoardExplorerOpen ||
-      isQuickUploadModalOpen
+      isQuickUploadModalOpen ||
+      isRecentDocsOpen
   );
   const hasActiveModal = Boolean(
     hasOtherModalOpen || (isChatOpen && chatMode === 'popup')
@@ -1941,7 +2329,102 @@ export default function App() {
     return () => window.clearTimeout(timer);
   }, [isLoggedIn, triggerProjectAdminOrbAlert]);
 
-  // Floating AI Agent Orb default top-right coordinates & clamping bounds
+  const handleAssignProjectAdmin = useCallback(
+    (targetUser: UserItem, nextProjectIds: string[]) => {
+      if (!canManageUsersRole(currentSystemRole)) return;
+      const nextSet = new Set(nextProjectIds);
+      const memberId =
+        targetUser.id === 'current-user'
+          ? CURRENT_USER_PROJECT_ADMIN.id
+          : targetUser.id;
+      const matchesTarget = (m: ProjectAdminMember) =>
+        m.id === memberId ||
+        m.id === targetUser.id ||
+        (m.name === targetUser.name && m.department === targetUser.department);
+
+      const newlyAddedForCurrentUser: ProjectItem[] = [];
+      const nextProjects = projects.map((project) => {
+        const currentAdmins = project.projectAdmins ?? [];
+        const hasTarget = currentAdmins.some(matchesTarget);
+        const shouldHave = nextSet.has(project.id);
+        if (shouldHave && !hasTarget) {
+          const updated: ProjectItem = {
+            ...project,
+            projectAdmins: [
+              ...currentAdmins,
+              {
+                id: memberId,
+                name: targetUser.name,
+                rank: targetUser.rank,
+                department: targetUser.department,
+                avatarUrl: targetUser.avatarUrl,
+              },
+            ],
+          };
+          if (targetUser.id === 'current-user') {
+            newlyAddedForCurrentUser.push(updated);
+          }
+          return updated;
+        }
+        if (!shouldHave && hasTarget) {
+          return {
+            ...project,
+            projectAdmins: currentAdmins.filter((m) => !matchesTarget(m)),
+          };
+        }
+        return project;
+      });
+
+      setProjects(nextProjects);
+      const savedAdminMap: Record<string, ProjectAdminMember[]> = {};
+      nextProjects.forEach((p) => {
+        savedAdminMap[p.id] = p.projectAdmins ?? [];
+      });
+      writeJsonStorage(PROJECT_ADMINS_STORAGE_KEY, savedAdminMap);
+
+      const isAdminNow = nextProjectIds.length > 0;
+      setUsers((prev) =>
+        prev.map((u) =>
+          u.id === targetUser.id
+            ? {
+                ...u,
+                isProjectAdmin: isAdminNow,
+                managedProjectIds: nextProjectIds,
+              }
+            : u
+        )
+      );
+      const prevOverrides = readJsonStorage<Record<string, UserOverridePatch>>(
+        USERS_OVERRIDES_STORAGE_KEY,
+        {}
+      );
+      writeJsonStorage(USERS_OVERRIDES_STORAGE_KEY, {
+        ...prevOverrides,
+        [targetUser.id]: {
+          ...(prevOverrides[targetUser.id] ?? {}),
+          isProjectAdmin: isAdminNow,
+          managedProjectIds: nextProjectIds,
+        },
+      });
+
+      if (newlyAddedForCurrentUser.length > 0) {
+        triggerProjectAdminOrbAlert(
+          newlyAddedForCurrentUser[0],
+          currentUserRecord.name,
+          currentUserRecord.rank
+        );
+      }
+    },
+    [
+      currentSystemRole,
+      projects,
+      triggerProjectAdminOrbAlert,
+      currentUserRecord.name,
+      currentUserRecord.rank,
+    ]
+  );
+
+  // Floating AI Agent Orb coordinates & clamping bounds (draggable both before and after opening chat)
   const clampOrbPos = useCallback(
     (x: number, y: number, vw: number, vh: number) => ({
       x: clamp(x, -24, Math.max(-24, vw - 108)),
@@ -1950,37 +2433,119 @@ export default function App() {
     []
   );
 
+  const hasUnreadOrbAlert = pendingOrbAlerts.length > 0;
+  const isAlertOrbTopRight =
+    !isChatOpen && hasUnreadOrbAlert && hasOtherModalOpen;
+
   const defaultChatOrbPos = {
     x: Math.max(8, viewport.w - (isMobileViewport ? 98 : 118)),
-    y: isMobileViewport ? -16 : -12,
+    y: selectedDocument
+      ? isMobileViewport
+        ? 62
+        : 66
+      : isMobileViewport
+        ? -16
+        : -12,
   };
 
-  const activeChatOrbPos = orbPos
+  const defaultAlertOrbPos = {
+    x: defaultChatOrbPos.x,
+    y: selectedDocument
+      ? isMobileViewport
+        ? 72
+        : 108
+      : isMobileViewport
+        ? 4
+        : 10,
+  };
+
+  const defaultIdleOrbPos = {
+    x: viewport.w / 2 - 66,
+    y:
+      viewport.h -
+      (isMobileViewport
+        ? hasUnreadOrbAlert
+          ? 100
+          : 94
+        : hasUnreadOrbAlert
+          ? 112
+          : 105),
+  };
+
+  const defaultOrbPos = isChatOpen
+    ? defaultChatOrbPos
+    : isAlertOrbTopRight
+      ? defaultAlertOrbPos
+      : defaultIdleOrbPos;
+
+  const activeOrbPos = orbPos
     ? clampOrbPos(orbPos.x, orbPos.y, viewport.w, viewport.h)
-    : defaultChatOrbPos;
+    : defaultOrbPos;
 
   const activeOrbAnchorCenter = {
-    x: activeChatOrbPos.x + 66,
-    y: activeChatOrbPos.y + 58,
+    x: activeOrbPos.x + 66,
+    y: activeOrbPos.y + 58,
   };
 
-  // Reset custom dragged position when chat is closed
+  // Automatically glide the AI orb back to its default home cradle when returning to the idle main screen
+  const prevOrbContextRef = useRef({
+    isChatOpen,
+    hasOtherModalOpen,
+    hasUnreadOrbAlert,
+  });
   useEffect(() => {
-    if (!isChatOpen) {
-      setOrbPos(null);
-      setIsDraggingOrb(false);
-      orbDragSessionRef.current = null;
-    }
-  }, [isChatOpen]);
+    const prev = prevOrbContextRef.current;
+    const chatJustClosed = prev.isChatOpen && !isChatOpen;
+    const modalJustClosedToHome =
+      prev.hasOtherModalOpen && !hasOtherModalOpen && !isChatOpen;
+    const alertJustClearedAtHome =
+      prev.hasUnreadOrbAlert &&
+      !hasUnreadOrbAlert &&
+      !isChatOpen &&
+      !hasOtherModalOpen;
 
-  // Smooth window-level dragging for both the AI agent orb and the linked mini chat header
+    prevOrbContextRef.current = {
+      isChatOpen,
+      hasOtherModalOpen,
+      hasUnreadOrbAlert,
+    };
+
+    if (chatJustClosed || modalJustClosedToHome || alertJustClearedAtHome) {
+      setOrbPos(null);
+    }
+  }, [isChatOpen, hasOtherModalOpen, hasUnreadOrbAlert]);
+
+  // If dragged while completely idle on the main screen (no chat, modal, or unread alert), gently return home after brief idle
+  useEffect(() => {
+    if (
+      !orbPos ||
+      isDraggingOrb ||
+      isChatOpen ||
+      hasOtherModalOpen ||
+      hasUnreadOrbAlert
+    ) {
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      setOrbPos(null);
+    }, 4000);
+    return () => window.clearTimeout(timer);
+  }, [
+    orbPos,
+    isDraggingOrb,
+    isChatOpen,
+    hasOtherModalOpen,
+    hasUnreadOrbAlert,
+  ]);
+
+  // Smooth window-level dragging for the AI agent orb (idle, alert, or chat open) & mini chat header
   const handleStartOrbDrag = useCallback(
     (e: React.PointerEvent) => {
-      if (!isChatOpen || e.button !== 0) return;
+      if (e.button !== 0) return;
       e.stopPropagation();
 
-      const startX = activeChatOrbPos.x;
-      const startY = activeChatOrbPos.y;
+      const startX = activeOrbPos.x;
+      const startY = activeOrbPos.y;
       orbSuppressClickRef.current = false;
       orbDragSessionRef.current = {
         pointerId: e.pointerId,
@@ -2029,7 +2594,147 @@ export default function App() {
       window.addEventListener('pointerup', endDrag);
       window.addEventListener('pointercancel', endDrag);
     },
-    [isChatOpen, activeChatOrbPos.x, activeChatOrbPos.y, clampOrbPos]
+    [activeOrbPos.x, activeOrbPos.y, clampOrbPos]
+  );
+
+  const handleStageUpdateSearchFilter = useCallback(
+    (patch: Partial<SearchFilterState>) =>
+      setSearchFilter((prev) => ({ ...prev, ...patch })),
+    []
+  );
+  const handleStageResetSearchFilter = useCallback(
+    () =>
+      setSearchFilter((prev) => ({
+        ...INITIAL_SEARCH_FILTER,
+        filterOpen: prev.filterOpen,
+      })),
+    []
+  );
+  const handleStageOpenSettings = useCallback(
+    () => setOpenPopover((prev) => (prev === 'account' ? null : 'account')),
+    []
+  );
+  const handleStageSelectDocument = useCallback((doc: ArchiveDocument) => {
+    setOpenPopover(null);
+    setActiveFolder(null);
+    setIsRecentDocsOpen(false);
+    setIsPartnerGalleryOpen(false);
+    setIsProjectShuffleOpen(false);
+    setIsUserHierarchyOpen(false);
+    setIsDocAutoGenOpen(false);
+    setIsReportWriterOpen(false);
+    setAutoFlow(false);
+    autoFlowRef.current = false;
+    setSelectedDocument(doc);
+  }, []);
+  const handleStageOpenFolder = useCallback((folder: DocumentFolderKey) => {
+    setOpenPopover(null);
+    setIsRecentDocsOpen(false);
+    setIsPartnerGalleryOpen(false);
+    setIsProjectShuffleOpen(false);
+    setIsUserHierarchyOpen(false);
+    setIsDocAutoGenOpen(false);
+    setIsReportWriterOpen(false);
+    setAutoFlow(false);
+    autoFlowRef.current = false;
+    setActiveFolder(folder);
+  }, []);
+  const handleStageOpenRecentDocs = useCallback(() => {
+    setOpenPopover(null);
+    setActiveFolder(null);
+    setSelectedDocument(null);
+    setIsPartnerGalleryOpen(false);
+    setIsProjectShuffleOpen(false);
+    setIsUserHierarchyOpen(false);
+    setIsDocAutoGenOpen(false);
+    setIsReportWriterOpen(false);
+    setAutoFlow(false);
+    autoFlowRef.current = false;
+    setIsRecentDocsOpen(true);
+  }, []);
+  const handleStageOpenBoardExplorer = useCallback(() => {
+    setOpenPopover(null);
+    setActiveFolder(null);
+    setSelectedDocument(null);
+    setIsPartnerGalleryOpen(false);
+    setIsProjectShuffleOpen(false);
+    setIsUserHierarchyOpen(false);
+    setIsDocAutoGenOpen(false);
+    setIsReportWriterOpen(false);
+    setAutoFlow(false);
+    autoFlowRef.current = false;
+    setIsBoardExplorerOpen(true);
+  }, []);
+  const handleStageOpenPartnerGallery = useCallback(() => {
+    setOpenPopover(null);
+    setActiveFolder(null);
+    setSelectedDocument(null);
+    setIsProjectShuffleOpen(false);
+    setIsUserHierarchyOpen(false);
+    setIsDocAutoGenOpen(false);
+    setIsReportWriterOpen(false);
+    setAutoFlow(false);
+    autoFlowRef.current = false;
+    setFocusedPartnerId(null);
+    setIsPartnerGalleryOpen(true);
+  }, []);
+  const handleStageOpenProjectShuffle = useCallback(() => {
+    setOpenPopover(null);
+    setActiveFolder(null);
+    setSelectedDocument(null);
+    setIsPartnerGalleryOpen(false);
+    setIsUserHierarchyOpen(false);
+    setIsDocAutoGenOpen(false);
+    setIsReportWriterOpen(false);
+    setAutoFlow(false);
+    autoFlowRef.current = false;
+    setFocusedProjectId(null);
+    setIsProjectShuffleOpen(true);
+  }, []);
+  const handleStageOpenUserHierarchy = useCallback(() => {
+    setOpenPopover(null);
+    setActiveFolder(null);
+    setSelectedDocument(null);
+    setIsPartnerGalleryOpen(false);
+    setIsProjectShuffleOpen(false);
+    setIsDocAutoGenOpen(false);
+    setIsReportWriterOpen(false);
+    setAutoFlow(false);
+    autoFlowRef.current = false;
+    setIsUserHierarchyOpen(true);
+  }, []);
+  const handleStageOpenDocAutoGen = useCallback(
+    (tab: Parameters<typeof setDocGenInitialTab>[0], initialQuery?: string) => {
+      setOpenPopover(null);
+      setActiveFolder(null);
+      setSelectedDocument(null);
+      setIsPartnerGalleryOpen(false);
+      setIsProjectShuffleOpen(false);
+      setIsUserHierarchyOpen(false);
+      setIsReportWriterOpen(false);
+      setAutoFlow(false);
+      autoFlowRef.current = false;
+      setDocGenInitialTab(tab);
+      setDocGenInitialQuery(initialQuery ?? '');
+      setIsDocAutoGenOpen(true);
+    },
+    []
+  );
+  const handleStageOpenReportWriter = useCallback(
+    (mode: Parameters<typeof setReportLaunchMode>[0]) => {
+      setOpenPopover(null);
+      setActiveFolder(null);
+      setSelectedDocument(null);
+      setIsPartnerGalleryOpen(false);
+      setIsProjectShuffleOpen(false);
+      setIsUserHierarchyOpen(false);
+      setIsDocAutoGenOpen(false);
+      setAutoFlow(false);
+      autoFlowRef.current = false;
+      setReportLaunchMode(mode);
+      setIsReportWriterOpen(true);
+    },
+    []
   );
 
   return (
@@ -2061,15 +2766,8 @@ export default function App() {
         backdropTransformLoggedIn={backdropConfig.transformLoggedIn}
         backdropTransformLoggedOut={backdropConfig.transformLoggedOut}
         searchFilter={searchFilter}
-        onUpdateSearchFilter={(patch) =>
-          setSearchFilter((prev) => ({ ...prev, ...patch }))
-        }
-        onResetSearchFilter={() =>
-          setSearchFilter((prev) => ({
-            ...INITIAL_SEARCH_FILTER,
-            filterOpen: prev.filterOpen,
-          }))
-        }
+        onUpdateSearchFilter={handleStageUpdateSearchFilter}
+        onResetSearchFilter={handleStageResetSearchFilter}
         onOpenIntegratedSearch={openIntegratedSearchModal}
         onJumpToAnchor={glideToAnchor}
         scrollX={scrollX}
@@ -2080,9 +2778,7 @@ export default function App() {
         wallAngle={wallAngle}
         tiltUpdaterRef={tiltUpdaterRef}
         onUpdate={updateState}
-        onOpenSettings={() =>
-          setOpenPopover((prev) => (prev === 'account' ? null : 'account'))
-        }
+        onOpenSettings={handleStageOpenSettings}
         isReceded={Boolean(
           !isLoggedIn ||
             selectedDocument ||
@@ -2094,35 +2790,17 @@ export default function App() {
             isReportWriterOpen ||
             isIntegratedSearchOpen ||
             isBoardExplorerOpen ||
-            isQuickUploadModalOpen
+            isQuickUploadModalOpen ||
+            isRecentDocsOpen
         )}
         isLoggedIn={isLoggedIn}
         documents={documents}
+        viewerContext={viewerContext}
         favoriteDocIds={favoriteDocIds}
-        onSelectDocument={(doc) => {
-          setOpenPopover(null);
-          setActiveFolder(null);
-          setIsPartnerGalleryOpen(false);
-          setIsProjectShuffleOpen(false);
-          setIsUserHierarchyOpen(false);
-          setIsDocAutoGenOpen(false);
-          setIsReportWriterOpen(false);
-          setAutoFlow(false);
-          autoFlowRef.current = false;
-          setSelectedDocument(doc);
-        }}
+        onSelectDocument={handleStageSelectDocument}
         onUploadFiles={handleQuickUploadDrop}
-        onOpenFolder={(folder) => {
-          setOpenPopover(null);
-          setIsPartnerGalleryOpen(false);
-          setIsProjectShuffleOpen(false);
-          setIsUserHierarchyOpen(false);
-          setIsDocAutoGenOpen(false);
-          setIsReportWriterOpen(false);
-          setAutoFlow(false);
-          autoFlowRef.current = false;
-          setActiveFolder(folder);
-        }}
+        onOpenFolder={handleStageOpenFolder}
+        onOpenRecentDocs={handleStageOpenRecentDocs}
         recentUploadName={recentUploadName}
         boardState={boardState}
         onUpdateBoard={handleUpdateBoard}
@@ -2130,92 +2808,20 @@ export default function App() {
         onToggleBoardBookmark={handleToggleBoardBookmark}
         onOpenBoardPost={handleOpenBoardPost}
         onAddBoardComment={handleAddBoardComment}
-        onOpenBoardExplorer={() => {
-          setOpenPopover(null);
-          setActiveFolder(null);
-          setSelectedDocument(null);
-          setIsPartnerGalleryOpen(false);
-          setIsProjectShuffleOpen(false);
-          setIsUserHierarchyOpen(false);
-          setIsDocAutoGenOpen(false);
-          setIsReportWriterOpen(false);
-          setAutoFlow(false);
-          autoFlowRef.current = false;
-          setIsBoardExplorerOpen(true);
-        }}
+        onOpenBoardExplorer={handleStageOpenBoardExplorer}
         partners={partners}
         favoritePartnerIds={favoritePartnerIds}
-        onOpenPartnerGallery={() => {
-          setOpenPopover(null);
-          setActiveFolder(null);
-          setSelectedDocument(null);
-          setIsProjectShuffleOpen(false);
-          setIsUserHierarchyOpen(false);
-          setIsDocAutoGenOpen(false);
-          setIsReportWriterOpen(false);
-          setAutoFlow(false);
-          autoFlowRef.current = false;
-          setFocusedPartnerId(null);
-          setIsPartnerGalleryOpen(true);
-        }}
+        onOpenPartnerGallery={handleStageOpenPartnerGallery}
         projects={projects}
         favoriteProjectIds={favoriteProjectIds}
-        onOpenProjectShuffle={() => {
-          setOpenPopover(null);
-          setActiveFolder(null);
-          setSelectedDocument(null);
-          setIsPartnerGalleryOpen(false);
-          setIsUserHierarchyOpen(false);
-          setIsDocAutoGenOpen(false);
-          setIsReportWriterOpen(false);
-          setAutoFlow(false);
-          autoFlowRef.current = false;
-          setFocusedProjectId(null);
-          setIsProjectShuffleOpen(true);
-        }}
+        onOpenProjectShuffle={handleStageOpenProjectShuffle}
         users={users}
-        onOpenUserHierarchy={() => {
-          setOpenPopover(null);
-          setActiveFolder(null);
-          setSelectedDocument(null);
-          setIsPartnerGalleryOpen(false);
-          setIsProjectShuffleOpen(false);
-          setIsDocAutoGenOpen(false);
-          setIsReportWriterOpen(false);
-          setAutoFlow(false);
-          autoFlowRef.current = false;
-          setIsUserHierarchyOpen(true);
-        }}
+        onOpenUserHierarchy={handleStageOpenUserHierarchy}
         slides={slides}
         selectedSlideIds={selectedSlideIds}
-        onOpenDocAutoGen={(tab, initialQuery) => {
-          setOpenPopover(null);
-          setActiveFolder(null);
-          setSelectedDocument(null);
-          setIsPartnerGalleryOpen(false);
-          setIsProjectShuffleOpen(false);
-          setIsUserHierarchyOpen(false);
-          setIsReportWriterOpen(false);
-          setAutoFlow(false);
-          autoFlowRef.current = false;
-          setDocGenInitialTab(tab);
-          setDocGenInitialQuery(initialQuery ?? '');
-          setIsDocAutoGenOpen(true);
-        }}
+        onOpenDocAutoGen={handleStageOpenDocAutoGen}
         reports={reports}
-        onOpenReportWriter={(mode) => {
-          setOpenPopover(null);
-          setActiveFolder(null);
-          setSelectedDocument(null);
-          setIsPartnerGalleryOpen(false);
-          setIsProjectShuffleOpen(false);
-          setIsUserHierarchyOpen(false);
-          setIsDocAutoGenOpen(false);
-          setAutoFlow(false);
-          autoFlowRef.current = false;
-          setReportLaunchMode(mode);
-          setIsReportWriterOpen(true);
-        }}
+        onOpenReportWriter={handleStageOpenReportWriter}
       />
 
       {/* ==================== MOBILE MODAL TOP PULL-DOWN GRABBER LINE ==================== */}
@@ -2474,56 +3080,67 @@ export default function App() {
                 )}
               </button>
 
-              {/* My Account Profile Trigger (Portrait-in-Rank-Orb + Name + Department/Rank) */}
-              {(() => {
-                const activeUserRank: UserRank =
-                  USER_RANKS.find(
-                    (r) => r.permissionLevel === state.permissionLevel
-                  )?.rank ?? '책임';
-                return (
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setOpenPopover((prev) =>
-                        prev === 'account' ? null : 'account'
-                      )
-                    }
-                    aria-label="내 계정 및 권한 설정"
-                    title="내 계정"
-                    className={`mr-glass-pill w-10 h-10 p-1 rounded-full justify-center md:w-auto md:h-11 md:pl-2 md:pr-3 md:rounded-2xl items-center md:gap-2.5 shrink-0 transition-all cursor-pointer ${
-                      isMobileSearchActive ? 'hidden' : 'flex'
-                    } ${
-                      openPopover === 'account'
-                        ? 'ring-2 ring-ds-accent/75'
-                        : 'hover:scale-[1.02]'
-                    }`}
-                  >
-                    <span className="shrink-0 flex items-center justify-center">
-                      <SpinningUserOrb
-                        rank={activeUserRank}
-                        size={32}
-                        avatarUrl={USER_AVATAR_URLS[0]}
-                        userName="안현정"
-                        showFloorGlow={false}
-                        spinDurationSec={6.2}
+              {/* My Account Profile Trigger (Portrait-in-Rank-Orb + Name + Department/HR Rank) */}
+              <button
+                type="button"
+                onClick={() =>
+                  setOpenPopover((prev) =>
+                    prev === 'account' ? null : 'account'
+                  )
+                }
+                aria-label="내 계정 및 권한 설정"
+                title={`${currentUserRecord.name} · ${currentUserRecord.rank} · ${currentSystemRole}`}
+                className={`mr-glass-pill w-10 h-10 p-1 rounded-full justify-center md:w-auto md:h-11 md:pl-2 md:pr-3 md:rounded-2xl items-center md:gap-2.5 shrink-0 transition-all cursor-pointer overflow-visible ${
+                  isMobileSearchActive ? 'hidden' : 'flex'
+                } ${
+                  openPopover === 'account'
+                    ? 'ring-2 ring-ds-accent/75'
+                    : 'hover:scale-[1.02]'
+                }`}
+              >
+                <span className="shrink-0 flex items-center justify-center overflow-visible">
+                  <SpinningUserOrb
+                    rank={currentUserRecord.rank}
+                    roleCrest={currentSystemRole}
+                    size={32}
+                    avatarUrl={USER_AVATAR_URLS[0]}
+                    userName={currentUserRecord.name}
+                    showFloorGlow={false}
+                    spinDurationSec={6.2}
+                  />
+                </span>
+                <span className="hidden md:flex flex-col text-left leading-tight">
+                  <span className="flex items-center gap-1.5">
+                    <span className="text-[13px] font-semibold text-ds-ink whitespace-nowrap">
+                      {currentUserRecord.name}
+                    </span>
+                    <span className="inline-flex items-center gap-1 px-1.5 py-[2px] rounded-md text-[10px] font-semibold bg-ds-ink/[0.08] border border-ds-ink/15 text-ds-ink/85 whitespace-nowrap leading-none">
+                      <SystemRoleIcon
+                        role={currentSystemRole}
+                        className="w-2.5 h-2.5 shrink-0 text-ds-ink/75"
                       />
+                      <span>{currentSystemRole}</span>
                     </span>
-                    <span className="hidden md:flex flex-col text-left leading-tight">
-                      <span className="text-[13px] font-semibold text-ds-ink whitespace-nowrap">
-                        안현정
-                      </span>
-                      <span className="text-[10px] text-ds-ink/60 whitespace-nowrap">
-                        AX 연구소 · 연구원
-                      </span>
-                    </span>
-                    <ChevronDown
-                      className={`hidden md:block w-3.5 h-3.5 text-ds-ink/60 transition-transform duration-200 shrink-0 ${
-                        openPopover === 'account' ? 'rotate-180' : ''
-                      }`}
+                  </span>
+                  <span className="inline-flex items-center gap-1 text-[10px] text-ds-ink/65 whitespace-nowrap mt-0.5">
+                    <span>{currentUserRecord.department} ·</span>
+                    <span
+                      aria-hidden="true"
+                      className="w-1.5 h-1.5 rounded-full shrink-0"
+                      style={{
+                        backgroundColor:
+                          RANK_CONFIG_MAP[currentUserRecord.rank].colorHex,
+                      }}
                     />
-                  </button>
-                );
-              })()}
+                    <span>{currentUserRecord.rank}</span>
+                  </span>
+                </span>
+                <ChevronDown
+                  className={`hidden md:block w-3.5 h-3.5 text-ds-ink/60 transition-transform duration-200 shrink-0 ${
+                    openPopover === 'account' ? 'rotate-180' : ''
+                  }`}
+                />
+              </button>
             </div>
 
             {/* Bottom Tuck-Up Grabber inside Mobile Overlay */}
@@ -2590,7 +3207,7 @@ export default function App() {
                   d.fileName === item.fileName ||
                   item.fileName.startsWith(d.title)
               );
-              if (matchedDoc) {
+              if (matchedDoc && canUserAccessDocument(matchedDoc, viewerContext)) {
                 setSelectedDocument(matchedDoc);
               } else {
                 setActiveFolder('all');
@@ -2606,38 +3223,21 @@ export default function App() {
           />
         )}
 
-        {/* Popover: My Account (Profile, Guide, 7-Permission Switcher, Logout) */}
+        {/* Popover: My Account (Profile, Guide, 5-Role Permission Switcher, Logout) */}
         {openPopover === 'account' && (
           <AccountPopover
-            userName="안현정"
-            userTeam="AX 연구소"
-            userTitle="연구원"
-            userRank={
-              USER_RANKS.find(
-                (r) => r.permissionLevel === state.permissionLevel
-              )?.rank ?? '책임'
-            }
+            userName={currentUserRecord.name}
+            userTeam={currentUserRecord.department}
+            userTitle={currentUserRecord.team ?? 'AI팀'}
+            userRank={currentUserRecord.rank}
             userAvatarUrl={USER_AVATAR_URLS[0]}
-            userEmail="hyunjung.ahn@d-seeker.io"
-            permissionLevel={state.permissionLevel}
-            activePermission={activePermission}
+            userEmail={currentUserRecord.email}
+            currentSystemRole={currentSystemRole}
             isProjectAdmin={isProjectAdmin}
-            onToggleProjectAdmin={() =>
-              setIsProjectAdmin((prev) => {
-                const next = !prev;
-                try {
-                  localStorage.setItem('dseeker_project_admin_v1', String(next));
-                } catch {
-                  // ignore storage errors
-                }
-                return next;
-              })
-            }
+            managedProjectCount={managedProjectCount}
             activeThemeName={activeDesignTheme.name}
             onOpenThemeStudio={() => setOpenPopover('color')}
-            onChangePermission={(level) =>
-              updateState({ permissionLevel: level })
-            }
+            onChangeSystemRole={handleChangeSystemRole}
             onOpenGuide={() => setIsGuideOpen(true)}
             onLogout={handleLogout}
             onClose={() => setOpenPopover(null)}
@@ -3159,6 +3759,9 @@ export default function App() {
         customFolders={customFolders}
         favoriteDocIds={favoriteDocIds}
         permissionLevel={state.permissionLevel}
+        viewerContext={viewerContext}
+        users={users}
+        projects={projects}
         onToggleFavorite={(docId) =>
           setFavoriteDocIds((prev) =>
             prev.includes(docId)
@@ -3171,7 +3774,28 @@ export default function App() {
         }}
         onUploadFiles={handleUploadFiles}
         onCreateFolder={handleCreateFolder}
+        onUpdateDocument={handleUpdateDocument}
+        onLinkDocumentToFolder={handleLinkDocumentToFolder}
+        onRequestDeleteDocument={handleRequestDeleteDocument}
         hasDocumentDetailOpen={Boolean(selectedDocument)}
+      />
+
+      {/* ==================== RECENT REGISTERED DOCUMENTS PANEL ==================== */}
+      <RecentDocumentsModal
+        isOpen={isRecentDocsOpen}
+        documents={documents}
+        permissionLevel={state.permissionLevel}
+        viewerContext={viewerContext}
+        onSelectDocumentById={(docId) => {
+          const target = documents.find(
+            (doc) =>
+              doc.id === docId && canUserAccessDocument(doc, viewerContext)
+          );
+          if (!target) return;
+          setIsRecentDocsOpen(false);
+          setSelectedDocument(target);
+        }}
+        onClose={() => setIsRecentDocsOpen(false)}
       />
 
       {/* ==================== TWO-PANEL SPATIAL DOCUMENT DETAIL & PREVIEW ==================== */}
@@ -3224,7 +3848,13 @@ export default function App() {
         favoriteProjectIds={favoriteProjectIds}
         onToggleFavoriteProject={toggleFavoriteProject}
         onAddProject={(newProject) => {
-          setProjects((prev) => [newProject, ...prev]);
+          const nextProjects = [newProject, ...projects];
+          setProjects(nextProjects);
+          const savedAdminMap: Record<string, ProjectAdminMember[]> = {};
+          nextProjects.forEach((p) => {
+            savedAdminMap[p.id] = p.projectAdmins ?? [];
+          });
+          writeJsonStorage(PROJECT_ADMINS_STORAGE_KEY, savedAdminMap);
           const includesMe = (newProject.projectAdmins ?? []).some(
             (m) => m.id === CURRENT_USER_PROJECT_ADMIN.id
           );
@@ -3247,9 +3877,15 @@ export default function App() {
           const isNowAdmin = (updatedProject.projectAdmins ?? []).some(
             (m) => m.id === CURRENT_USER_PROJECT_ADMIN.id
           );
-          setProjects((prev) =>
-            prev.map((p) => (p.id === updatedProject.id ? updatedProject : p))
+          const nextProjects = projects.map((p) =>
+            p.id === updatedProject.id ? updatedProject : p
           );
+          setProjects(nextProjects);
+          const savedAdminMap: Record<string, ProjectAdminMember[]> = {};
+          nextProjects.forEach((p) => {
+            savedAdminMap[p.id] = p.projectAdmins ?? [];
+          });
+          writeJsonStorage(PROJECT_ADMINS_STORAGE_KEY, savedAdminMap);
           if (!wasAdmin && isNowAdmin) {
             const coAdmin = (updatedProject.projectAdmins ?? []).find(
               (m) => m.id !== CURRENT_USER_PROJECT_ADMIN.id
@@ -3275,14 +3911,14 @@ export default function App() {
         isOpen={isUserHierarchyOpen}
         onClose={() => setIsUserHierarchyOpen(false)}
         users={users}
-        onAddUser={(newUser) => setUsers((prev) => [newUser, ...prev])}
-        onToggleProjectAdmin={(userId) =>
-          setUsers((prev) =>
-            prev.map((u) =>
-              u.id === userId ? { ...u, isProjectAdmin: !u.isProjectAdmin } : u
-            )
-          )
-        }
+        projects={projects}
+        currentSystemRole={currentSystemRole}
+        currentUserId={currentUserRecord.id}
+        currentUserDepartment={currentUserRecord.department}
+        currentUserTeam={currentUserRecord.team}
+        onAddUser={handleAddUser}
+        onUpdateUser={handleUpdateUser}
+        onAssignProjectAdmin={handleAssignProjectAdmin}
       />
 
       {/* ==================== FULL-SCREEN BOARD EXPLORER OVERLAY ==================== */}
@@ -3319,6 +3955,7 @@ export default function App() {
         documents={documents}
         favoriteDocIds={favoriteDocIds}
         permissionLevel={state.permissionLevel}
+        viewerContext={viewerContext}
         searchFilter={searchFilter}
         onUpdateSearchFilter={(patch) =>
           setSearchFilter((prev) => ({ ...prev, ...patch }))
@@ -3394,6 +4031,8 @@ export default function App() {
         }}
         state={state}
         documents={documents}
+        viewerContext={viewerContext}
+        userRank={currentUserRecord.rank}
         onOpenSettings={() =>
           setOpenPopover((prev) => (prev === 'account' ? null : 'account'))
         }
@@ -3425,61 +4064,52 @@ export default function App() {
 
       {/* ==================== FLOATING ROLLING AI ORB + HIGHEST Z-INDEX ALERT TOAST ==================== */}
       {(() => {
-        const hasUnreadOrbAlert = pendingOrbAlerts.length > 0;
         const activeOrbUrgency: 'normal' | 'urgent' = pendingOrbAlerts.some(
           (a) => a.urgency === 'urgent'
         )
           ? 'urgent'
           : 'normal';
-        const isAlertOrbTopRight =
-          !isChatOpen && hasUnreadOrbAlert && hasOtherModalOpen;
         const isOrbVisible =
           isChatOpen || hasUnreadOrbAlert || !hasOtherModalOpen;
         const showOrbToast = Boolean(visibleToastAlert && !isChatOpen);
         const isToastUrgent = visibleToastAlert?.urgency === 'urgent';
+        const placeToastBeside = isAlertOrbTopRight || activeOrbPos.y < 140;
+        const toastOnRightSide = activeOrbAnchorCenter.x < viewport.w * 0.45;
 
         return (
           <motion.div
             data-ui-chrome
             initial={false}
             onPointerDown={(e) => {
-              if (isChatOpen) {
+              if (isOrbVisible) {
                 handleStartOrbDrag(e);
               }
             }}
             animate={
               isChatOpen
                 ? {
-                    x: activeChatOrbPos.x,
-                    y: activeChatOrbPos.y,
+                    x: activeOrbPos.x,
+                    y: activeOrbPos.y,
                     scale: isMobileViewport ? 0.62 : 0.72,
                     opacity: 1,
                   }
                 : isAlertOrbTopRight
                   ? {
-                      x: defaultChatOrbPos.x,
-                      y: isMobileViewport ? 4 : 10,
+                      x: activeOrbPos.x,
+                      y: activeOrbPos.y,
                       scale: isMobileViewport ? 0.68 : 0.78,
                       opacity: 1,
                     }
                   : hasOtherModalOpen
                     ? {
-                        x: viewport.w / 2 - 66,
+                        x: activeOrbPos.x,
                         y: viewport.h + 100,
                         scale: 0.85,
                         opacity: 0,
                       }
                     : {
-                        x: viewport.w / 2 - 66,
-                        y:
-                          viewport.h -
-                          (isMobileViewport
-                            ? hasUnreadOrbAlert
-                              ? 100
-                              : 94
-                            : hasUnreadOrbAlert
-                              ? 112
-                              : 105),
+                        x: activeOrbPos.x,
+                        y: activeOrbPos.y,
                         scale: isMobileViewport
                           ? hasUnreadOrbAlert
                             ? 0.86
@@ -3517,21 +4147,23 @@ export default function App() {
                   initial={{
                     opacity: 0,
                     scale: 0.92,
-                    y: isAlertOrbTopRight ? 0 : 10,
-                    x: isAlertOrbTopRight ? 12 : 0,
+                    y: placeToastBeside ? 0 : 10,
+                    x: placeToastBeside ? (toastOnRightSide ? -12 : 12) : 0,
                   }}
                   animate={{ opacity: 1, scale: 1, y: 0, x: 0 }}
                   exit={{
                     opacity: 0,
                     scale: 0.94,
-                    y: isAlertOrbTopRight ? 0 : 8,
-                    x: isAlertOrbTopRight ? 10 : 0,
+                    y: placeToastBeside ? 0 : 8,
+                    x: placeToastBeside ? (toastOnRightSide ? -10 : 10) : 0,
                   }}
                   transition={{ type: 'spring', stiffness: 360, damping: 28 }}
                   onPointerDown={(e) => e.stopPropagation()}
                   className={`absolute z-[420] pointer-events-auto ${
-                    isAlertOrbTopRight
-                      ? 'right-full mr-2 top-1/2 -translate-y-1/2 w-[min(308px,calc(100vw-116px))]'
+                    placeToastBeside
+                      ? toastOnRightSide
+                        ? 'left-full ml-2 top-1/2 -translate-y-1/2 w-[min(308px,calc(100vw-116px))]'
+                        : 'right-full mr-2 top-1/2 -translate-y-1/2 w-[min(308px,calc(100vw-116px))]'
                       : 'bottom-full mb-1.5 left-1/2 -translate-x-1/2 w-[min(332px,90vw)]'
                   }`}
                 >
@@ -3644,13 +4276,14 @@ export default function App() {
 
             <PermissionOrb
               permissionLevel={state.permissionLevel}
+              userRank={currentUserRecord.rank}
+              systemRole={currentSystemRole}
               tooltipText={isChatOpen ? '대화 닫기' : '대화 신청'}
-              isTopRight={isChatOpen || isAlertOrbTopRight}
+              isTopRight={
+                isChatOpen || isAlertOrbTopRight || activeOrbPos.y < 120
+              }
               tooltipSide={
-                (isChatOpen ? activeOrbAnchorCenter.x : defaultChatOrbPos.x) <
-                viewport.w * 0.3
-                  ? 'right'
-                  : 'left'
+                activeOrbAnchorCenter.x < viewport.w * 0.35 ? 'right' : 'left'
               }
               isDragging={isDraggingOrb}
               hasAlert={hasUnreadOrbAlert && !isChatOpen}

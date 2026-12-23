@@ -1,9 +1,13 @@
 import React, { useState } from 'react';
-import { RANK_CONFIG_MAP, UserRank } from '../data/users';
+import { RANK_CONFIG_MAP, SystemRole, UserRank } from '../data/users';
 import { alpha, FOUNDATION_COLORS, rgbAlpha } from '../styles/designSystem';
+import { RoleOrbCrest } from './SystemRoleBadge';
 
 interface SpinningUserOrbProps {
+  /** HR rank drives the 7-tier luminous orb color (Option A) */
   rank: UserRank;
+  /** Optional system permission role mounted as a subtle metallic-glass crest on top-center of the orb */
+  roleCrest?: SystemRole;
   size?: number;
   spinDurationSec?: number;
   ringTiltDeg?: number;
@@ -22,6 +26,7 @@ function parseRgbTuple(rgbCsv: string): [number, number, number] {
 
 export const SpinningUserOrb: React.FC<SpinningUserOrbProps> = React.memo(({
   rank,
+  roleCrest,
   size = 42,
   spinDurationSec = 6.4,
   isHighlighted = false,
@@ -38,17 +43,37 @@ export const SpinningUserOrb: React.FC<SpinningUserOrbProps> = React.memo(({
   // Refined slim bezel: 1.5px on compact pyramid orbs, 2px on larger profile orbs
   const bezelPx = size >= 40 ? 2 : 1.5;
 
+  // Upper-right crystal medallion sized proportionally to the orb diameter
+  const showCrest = Boolean(roleCrest && roleCrest !== '팀원');
+  const crestSize = Math.max(14, Math.round(size * 0.36));
+  const crestOffsetPx = -Math.round(crestSize * 0.22);
+
   return (
     <div
-      className="relative inline-flex items-center justify-center select-none pointer-events-none"
+      className="relative inline-flex items-center justify-center select-none pointer-events-none overflow-visible"
       style={{
         width: `${size}px`,
         height: `${size}px`,
         opacity: isDimmed ? 0.38 : 1,
-        transition: 'transform 220ms cubic-bezier(0.22,1,0.36,1), opacity 220ms ease',
+        transition:
+          'transform 220ms cubic-bezier(0.22,1,0.36,1), opacity 220ms ease',
         transform: isHighlighted ? 'scale(1.14)' : 'scale(1)',
       }}
     >
+      {/* Upper-Right Crystal Glass Role Medallion (mirrors AI Orb badge) */}
+      {showCrest && roleCrest && (
+        <span
+          aria-hidden="true"
+          className="absolute z-30 pointer-events-none flex items-center justify-center"
+          style={{
+            top: `${crestOffsetPx}px`,
+            right: `${crestOffsetPx}px`,
+          }}
+        >
+          <RoleOrbCrest role={roleCrest} size={crestSize} />
+        </span>
+      )}
+
       {/* Floor colored glow reflection (soft radial gradient without expensive per-orb blur filter) */}
       {showFloorGlow && (
         <span
@@ -64,7 +89,7 @@ export const SpinningUserOrb: React.FC<SpinningUserOrbProps> = React.memo(({
       )}
 
       {hasPhoto ? (
-        /* ==================== PORTRAIT-IN-ORB MODE: SLIM LUXURY RANK BEZEL + TRAVELLING WHITE LIGHT ==================== */
+        /* ==================== PORTRAIT-IN-ORB MODE: SLIM LUXURY 7-RANK BEZEL + TRAVELLING WHITE LIGHT ==================== */
         <div
           className="relative w-full h-full rounded-full overflow-hidden flex items-center justify-center"
           style={{

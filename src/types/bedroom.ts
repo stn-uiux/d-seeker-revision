@@ -161,6 +161,15 @@ export interface DocumentExtractedInfo {
   hasMaskedPii?: boolean;
 }
 
+export type DocumentVisibilityScope = 'company' | 'division' | 'team' | 'personal';
+
+export interface DocumentDeleteRequest {
+  reason: string;
+  requestedBy: string;
+  requestedAt: string; // YYYY-MM-DD HH:mm
+  status: 'pending';
+}
+
 export interface ArchiveDocument {
   id: string;
   title: string;
@@ -184,6 +193,18 @@ export interface ArchiveDocument {
   sourceSlideIds?: string[];
   isUserUpload?: boolean;
   customFolderId?: string;
+  /** 기본 열람 범위 설정 (전사 / 본부 / 팀 / 개인) */
+  visibilityScope?: DocumentVisibilityScope;
+  /** 열람 범위 지정 조직 ID 목록 (ORG_SCOPE_OPTIONS ID) */
+  viewOrgScopes?: string[];
+  /** 기본 열람 범위 외 개별 열람 허용 사용자 ID 목록 */
+  allowedUserIds?: string[];
+  /** 기본 열람 범위 내 개별 열람 차단 사용자 ID 목록 (작성자 제외) */
+  blockedUserIds?: string[];
+  /** 사용자 폴더에 링크 추가된 폴더 ID 목록 (원본 문서 이동·복제 없음) */
+  linkedCustomFolderIds?: string[];
+  /** 삭제 요청 상태 (즉시 삭제 방지) */
+  deleteRequest?: DocumentDeleteRequest;
 }
 
 export function getDocumentTypes(doc: ArchiveDocument): string[] {

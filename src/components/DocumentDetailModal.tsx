@@ -678,11 +678,14 @@ export const DocumentDetailModal: React.FC<DocumentDetailModalProps> = ({
       `판 버전: ${activeRevision.version}${isViewingLatest ? ' (최신판)' : ' (이전판)'}`,
       `파일명: ${activeRevision.fileName} (${doc.fileFormat}, ${activeRevision.fileSize})`,
       `문서 유형: ${getDocumentTypes(doc).join(', ')}`,
-      `프로젝트: ${doc.project}`,
+      `프로젝트: ${doc.project?.trim() ? doc.project : '-'}`,
       `부서: ${doc.department}`,
       `귀속 본부: ${doc.division}`,
       `게시자: ${activeRevision.author}`,
-      `등록일: ${activeRevision.date}`,
+      `등록일: ${doc.date}`,
+      ...(activeRevision.date && activeRevision.date !== doc.date
+        ? [`판 날짜 (${activeRevision.version}): ${activeRevision.date}`]
+        : []),
       `열람 등급: Lv.${doc.minPermission} 이상`,
       '',
       '[문서 요약]',
@@ -733,18 +736,35 @@ export const DocumentDetailModal: React.FC<DocumentDetailModalProps> = ({
           const isEditMode = readerMode === 'edit';
           const pageUnit = doc.fileFormat === 'PPTX' ? '장' : '쪽';
 
+          const hasDistinctRevisionDate =
+            Boolean(activeRevision.date) && activeRevision.date !== doc.date;
+
           const metadataRows = [
             { icon: FileText, label: '문서 유형', value: displayedTypes },
-            { icon: FolderKanban, label: '프로젝트', value: doc.project },
+            {
+              icon: FolderKanban,
+              label: '프로젝트',
+              value: doc.project?.trim() ? doc.project : '-',
+            },
             { icon: Users, label: '부서', value: doc.department },
             { icon: Building2, label: '귀속 본부', value: doc.division },
             { icon: User, label: '게시자', value: activeRevision.author },
             {
               icon: Calendar,
               label: '등록일',
-              value: activeRevision.date,
+              value: doc.date,
               tabular: true,
             },
+            ...(hasDistinctRevisionDate
+              ? [
+                  {
+                    icon: GitBranch,
+                    label: '판 날짜',
+                    value: `${activeRevision.date} (${activeRevision.version})`,
+                    tabular: true,
+                  },
+                ]
+              : []),
           ];
 
           const renderPageCard = (

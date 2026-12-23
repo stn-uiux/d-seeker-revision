@@ -18,6 +18,7 @@ import { ReportModalLaunchMode, WorkReport } from '../data/reports';
 import { DocGenTab } from './DocAutoGenModal';
 import { SpatialCardRibbon } from './SpatialCardRibbon';
 import { alpha, FOUNDATION_COLORS } from '../styles/designSystem';
+import { DocumentViewerContext } from '../utils/documentAccess';
 
 interface TriWallRoomStageProps {
   state: BedroomState;
@@ -38,10 +39,12 @@ interface TriWallRoomStageProps {
   isReceded: boolean;
   isLoggedIn: boolean;
   documents: ArchiveDocument[];
+  viewerContext?: DocumentViewerContext;
   favoriteDocIds: string[];
   onSelectDocument: (doc: ArchiveDocument) => void;
   onUploadFiles: (files: FileList) => void;
   onOpenFolder: (folder: DocumentFolderKey) => void;
+  onOpenRecentDocs: () => void;
   recentUploadName: string | null;
   boardState: BoardWidgetState;
   onUpdateBoard: (patch: Partial<BoardWidgetState>) => void;
@@ -91,10 +94,12 @@ export const TriWallRoomStage: React.FC<TriWallRoomStageProps> = React.memo(({
   isReceded,
   isLoggedIn,
   documents,
+  viewerContext,
   favoriteDocIds,
   onSelectDocument,
   onUploadFiles,
   onOpenFolder,
+  onOpenRecentDocs,
   recentUploadName,
   boardState,
   onUpdateBoard,
@@ -482,6 +487,15 @@ export const TriWallRoomStage: React.FC<TriWallRoomStageProps> = React.memo(({
     Math.max(0.22, 0.22 + lightLevel * 0.87)
   );
 
+  const handleTogglePartnerWidgetFavOnly = useCallback(
+    () => setPartnerWidgetFavOnly((prev) => !prev),
+    []
+  );
+  const handleToggleProjectWidgetFavOnly = useCallback(
+    () => setProjectWidgetFavOnly((prev) => !prev),
+    []
+  );
+
   // Keep exact half-pixel aligned scroll offset so Left, Front, and Right planes align cleanly
   const snappedScrollX = Math.round(scrollX * 2) / 2;
 
@@ -497,10 +511,12 @@ export const TriWallRoomStage: React.FC<TriWallRoomStageProps> = React.memo(({
     registerScrollArea,
     syncScrollArea,
     documents,
+    viewerContext,
     favoriteDocIds,
     onSelectDocument,
     onUploadFiles,
     onOpenFolder,
+    onOpenRecentDocs,
     recentUploadName,
     boardState,
     onUpdateBoard,
@@ -512,14 +528,12 @@ export const TriWallRoomStage: React.FC<TriWallRoomStageProps> = React.memo(({
     partners,
     favoritePartnerIds,
     partnerWidgetFavOnly,
-    onTogglePartnerWidgetFavOnly: () =>
-      setPartnerWidgetFavOnly((prev) => !prev),
+    onTogglePartnerWidgetFavOnly: handleTogglePartnerWidgetFavOnly,
     onOpenPartnerGallery,
     projects,
     favoriteProjectIds,
     projectWidgetFavOnly,
-    onToggleProjectWidgetFavOnly: () =>
-      setProjectWidgetFavOnly((prev) => !prev),
+    onToggleProjectWidgetFavOnly: handleToggleProjectWidgetFavOnly,
     projectDeckPhase,
     projectWidgetHovered,
     onProjectWidgetHoverChange: handleProjectWidgetHoverChange,

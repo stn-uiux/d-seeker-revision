@@ -155,7 +155,11 @@ export function buildPptxDeckPages(
     bullets: [
       activeRevision.summaryOverride ?? doc.summary,
       `작성 부서: ${doc.division} ${doc.department} · 담당자 ${activeRevision.author}`,
-      `문서 번호: ${doc.docCode} · 등록일 ${activeRevision.date}`,
+      `문서 번호: ${doc.docCode} · 등록일 ${doc.date}${
+        activeRevision.date && activeRevision.date !== doc.date
+          ? ` · 판 날짜 ${activeRevision.date}`
+          : ''
+      }`,
     ],
     baseScore: 1,
   };
@@ -764,8 +768,13 @@ export const RenderedDocumentPage: React.FC<RenderedDocumentPageProps> = ({
                       등록일
                     </span>
                     <span className="font-semibold text-paper-ink tabular-nums">
-                      {activeRevision.date}
+                      {doc.date}
                     </span>
+                    {activeRevision.date && activeRevision.date !== doc.date && (
+                      <span className="block text-[9px] text-paper-ink-muted tabular-nums">
+                        판 날짜 {activeRevision.date}
+                      </span>
+                    )}
                   </div>
                   <div>
                     <span className="text-paper-ink-muted block text-[9.5px]">

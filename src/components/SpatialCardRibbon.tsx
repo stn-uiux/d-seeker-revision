@@ -6,6 +6,7 @@ import {
   Check,
   ChevronLeft,
   ChevronRight,
+  Clock,
   Eye,
   FileText,
   Folder,
@@ -28,6 +29,7 @@ import {
   DOCUMENT_TYPES,
   DatePresetId,
   DocumentFolderKey,
+  getDocumentTypes,
   PERMISSION_LEVELS,
   ROOM_COLOR_THEMES,
   RoomColorTheme,
@@ -35,6 +37,10 @@ import {
   SearchFilterState,
   SearchScope,
 } from '../types/bedroom';
+import {
+  canUserAccessDocument,
+  DocumentViewerContext,
+} from '../utils/documentAccess';
 import { PartnerItem, PartnerLogoMark } from '../data/partners';
 import { ProjectItem } from '../data/projects';
 import { USER_AVATAR_URLS, UserItem, UserRank } from '../data/users';
@@ -1034,10 +1040,12 @@ interface SpatialCardRibbonProps {
   ) => void;
   syncScrollArea: (syncId: string, sourceEl: HTMLDivElement) => void;
   documents: ArchiveDocument[];
+  viewerContext?: DocumentViewerContext;
   favoriteDocIds: string[];
   onSelectDocument: (doc: ArchiveDocument) => void;
   onUploadFiles: (files: FileList) => void;
   onOpenFolder: (folder: DocumentFolderKey) => void;
+  onOpenRecentDocs: () => void;
   recentUploadName: string | null;
   boardState: BoardWidgetState;
   onUpdateBoard: (patch: Partial<BoardWidgetState>) => void;
@@ -1106,10 +1114,12 @@ export const SpatialCardRibbon: React.FC<SpatialCardRibbonProps> = React.memo(({
   registerScrollArea,
   syncScrollArea,
   documents,
+  viewerContext,
   favoriteDocIds,
   onSelectDocument,
   onUploadFiles,
   onOpenFolder,
+  onOpenRecentDocs,
   recentUploadName,
   boardState,
   onUpdateBoard,
@@ -1146,9 +1156,16 @@ export const SpatialCardRibbon: React.FC<SpatialCardRibbonProps> = React.memo(({
   const theme =
     ROOM_COLOR_THEMES.find((t) => t.id === state.themeId) ?? ROOM_COLOR_THEMES[0];
 
-  // Stop drag-scroll bubbling when interacting with controls
+  // Only block drag-scroll when pointerdown begins on interactive controls; glass card surface allows smooth horizontal sliding
   const stopDrag = (e: React.PointerEvent) => {
-    e.stopPropagation();
+    const target = e.target as HTMLElement | null;
+    if (
+      target?.closest(
+        'button, input, textarea, select, label, a, form, [contenteditable="true"]'
+      )
+    ) {
+      e.stopPropagation();
+    }
   };
 
   return (
@@ -1477,13 +1494,21 @@ export const SpatialCardRibbon: React.FC<SpatialCardRibbonProps> = React.memo(({
           // Filtered Archive Results View (respecting Lv.1~Lv.7 Permission Level + all active filters!)
           const q = searchFilter.query.trim().toLowerCase();
           const filteredDocs = documents.filter((doc) => {
-            if (doc.minPermission > state.permissionLevel) return false;
+            if (
+              viewerContext
+                ? !canUserAccessDocument(doc, viewerContext)
+                : doc.minPermission > state.permissionLevel
+            ) {
+              return false;
+            }
             if (searchFilter.favoritesOnly && !favoriteDocIds.includes(doc.id)) {
               return false;
             }
             if (
               searchFilter.selectedDocTypes.length > 0 &&
-              !searchFilter.selectedDocTypes.includes(doc.docType)
+              !getDocumentTypes(doc).some((t) =>
+                searchFilter.selectedDocTypes.includes(t)
+              )
             ) {
               return false;
             }
@@ -1589,13 +1614,17 @@ export const SpatialCardRibbon: React.FC<SpatialCardRibbonProps> = React.memo(({
 
       {/* ==================== 7. QUICK UPLOAD + DOCUMENT FOLDER VERTICAL STACK (300px) ==================== */}
       {(() => {
-        const accessibleDocs = documents.filter(
-          (d) => d.minPermission <= state.permissionLevel
+        const accessibleDocs = documents.filter((d) =>
+          viewerContext
+            ? canUserAccessDocument(d, viewerContext)
+            : d.minPermission <= state.permissionLevel
         );
         const favCount = accessibleDocs.filter((d) =>
           favoriteDocIds.includes(d.id)
         ).length;
-        const userCount = accessibleDocs.filter((d) => d.isUserUpload).length;
+        const userCount = accessibleDocs.filter(
+          (d) => d.isUserUpload || (d.linkedCustomFolderIds?.length ?? 0) > 0
+        ).length;
         const allCount = accessibleDocs.length;
 
         const folderShortcuts: Array<{
@@ -1704,20 +1733,32 @@ export const SpatialCardRibbon: React.FC<SpatialCardRibbonProps> = React.memo(({
 
               {/* FRONT FOLDER BODY (Balanced top/bottom breathing room) */}
               <div className="mr-glass-card relative z-20 flex-1 min-h-0 rounded-b-3xl rounded-tr-3xl rounded-tl-[4px] px-5 pt-4 pb-5 flex flex-col justify-between">
-                <div className="flex items-center justify-between gap-2 shrink-0">
-                  <span className="text-xs font-medium text-ds-ink/60 tabular-nums">
+                <div className="flex items-center justify-between gap-1.5 shrink-0">
+                  <span className="text-[11px] font-medium text-ds-ink/60 tabular-nums truncate min-w-0">
                     열람 가능 {allCount}건
                   </span>
-                  <button
-                    type="button"
-                    onClick={() => onOpenFolder('all')}
-                    aria-label="문서 폴더 전체 화면 열기"
-                    title="전체 화면으로 열기"
-                    className="h-7 px-2.5 rounded-full bg-ds-ink/10 hover:bg-ds-solid-bg hover:text-ds-solid-text border border-ds-ink/20 text-[11px] font-semibold flex items-center gap-1.5 text-ds-ink transition-all cursor-pointer shrink-0 whitespace-nowrap"
-                  >
-                    <Maximize2 className="w-3 h-3 shrink-0" />
-                    <span>전체 화면</span>
-                  </button>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <button
+                      type="button"
+                      onClick={onOpenRecentDocs}
+                      aria-label="최근 등록 문서 열기"
+                      title="최근 등록 문서 보기"
+                      className="h-[26px] px-2 rounded-full bg-ds-ink/10 hover:bg-ds-solid-bg hover:text-ds-solid-text border border-ds-ink/20 text-[10.5px] font-semibold flex items-center gap-1 text-ds-ink transition-all cursor-pointer shrink-0 whitespace-nowrap"
+                    >
+                      <Clock className="w-3 h-3 shrink-0" />
+                      <span>최근 등록 문서</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onOpenFolder('all')}
+                      aria-label="문서 폴더 전체 화면 열기"
+                      title="전체 화면으로 열기"
+                      className="h-[26px] px-2 rounded-full bg-ds-ink/10 hover:bg-ds-solid-bg hover:text-ds-solid-text border border-ds-ink/20 text-[10.5px] font-semibold flex items-center gap-1 text-ds-ink transition-all cursor-pointer shrink-0 whitespace-nowrap"
+                    >
+                      <Maximize2 className="w-3 h-3 shrink-0" />
+                      <span>전체 화면</span>
+                    </button>
+                  </div>
                 </div>
 
                 <div className="flex flex-col gap-2">
