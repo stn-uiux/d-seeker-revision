@@ -7,6 +7,7 @@ import {
   FileText,
   FolderOpen,
   Plus,
+  Search,
   Sparkles,
   Trash2,
   Upload,
@@ -20,7 +21,7 @@ import {
   PermissionLevelId,
 } from '../types/bedroom';
 import { UserItem } from '../data/users';
-import { ProjectItem } from '../data/projects';
+import { matchesProjectQuery, ProjectItem } from '../data/projects';
 
 export type AccessScopeId = 'company' | 'division' | 'team' | 'personal';
 export type ClassificationMode = 'auto' | 'manual';
@@ -224,6 +225,7 @@ export const QuickUploadRegisterModal: React.FC<
   const [batchProject, setBatchProject] = useState<string>(
     projects[0]?.name ?? 'ICT 스마트 공간 고도화 프로젝트'
   );
+  const [batchProjectSearch, setBatchProjectSearch] = useState<string>('');
 
   const fileAddInputRef = useRef<HTMLInputElement>(null);
   const folderAddInputRef = useRef<HTMLInputElement>(null);
@@ -270,13 +272,27 @@ export const QuickUploadRegisterModal: React.FC<
   }, [users]);
 
   const projectOptions = useMemo(() => {
-    const unique = new Set<string>();
+    const byName = new Map<string, { name: string; code?: string }>();
     projects.forEach((p) => {
-      if (p.name) unique.add(p.name);
+      if (p.name && !byName.has(p.name)) {
+        byName.set(p.name, { name: p.name, code: p.code });
+      }
     });
-    unique.add('ICT 스마트 공간 고도화 프로젝트');
-    return Array.from(unique);
+    if (!byName.has('ICT 스마트 공간 고도화 프로젝트')) {
+      byName.set('ICT 스마트 공간 고도화 프로젝트', {
+        name: 'ICT 스마트 공간 고도화 프로젝트',
+      });
+    }
+    return Array.from(byName.values());
   }, [projects]);
+
+  const filteredBatchProjects = useMemo(
+    () =>
+      projectOptions.filter((p) =>
+        matchesProjectQuery(p.name, p.code, batchProjectSearch)
+      ),
+    [projectOptions, batchProjectSearch]
+  );
 
   const handleAppendFiles = (fileList: FileList | null) => {
     if (!fileList || fileList.length === 0) return;
@@ -806,21 +822,70 @@ export const QuickUploadRegisterModal: React.FC<
                         );
                       })}
                     </div>
-                    <div className="flex items-center gap-2">
-                      <span className="text-[11px] text-ds-ink/60 shrink-0">
-                        프로젝트
-                      </span>
-                      <select
-                        value={batchProject}
-                        onChange={(e) => setBatchProject(e.target.value)}
-                        className="flex-1 rounded-lg bg-ds-surface-deep border border-ds-ink/16 px-2.5 py-1.5 text-xs text-ds-ink focus:outline-none focus:border-ds-accent"
-                      >
-                        {projectOptions.map((name) => (
-                          <option key={name} value={name} className="bg-slate-900">
-                            {name}
-                          </option>
-                        ))}
-                      </select>
+                    <div className="space-y-1.5">
+                      <div className="flex items-center gap-2">
+                        <span className="text-[11px] text-ds-ink/60 shrink-0">
+                          프로젝트
+                        </span>
+                        <div className="flex-1 flex items-center gap-1.5 px-2.5 h-8 rounded-lg ds-input">
+                          <Search className="w-3.5 h-3.5 text-ds-ink/45 shrink-0" />
+                          <input
+                            type="text"
+                            value={batchProjectSearch}
+                            onChange={(e) =>
+                              setBatchProjectSearch(e.target.value)
+                            }
+                            placeholder="프로젝트명 또는 프로젝트 코드 검색"
+                            aria-label="프로젝트명 또는 프로젝트 코드 검색"
+                            className="flex-1 min-w-0 bg-transparent text-xs text-ds-ink placeholder:text-ds-ink/45 focus:outline-none"
+                          />
+                          {batchProjectSearch && (
+                            <button
+                              type="button"
+                              onClick={() => setBatchProjectSearch('')}
+                              aria-label="프로젝트 검색어 지우기"
+                              className="text-ds-ink/45 hover:text-ds-ink cursor-pointer"
+                            >
+                              <X className="w-3 h-3" />
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                      <div className="max-h-[124px] overflow-y-auto mr-scroll rounded-xl border border-ds-ink/12 bg-ds-surface-deep/60 p-1 space-y-0.5">
+                        {filteredBatchProjects.length > 0 ? (
+                          filteredBatchProjects.map((proj) => {
+                            const selected = batchProject === proj.name;
+                            return (
+                              <button
+                                key={proj.name}
+                                type="button"
+                                onClick={() => setBatchProject(proj.name)}
+                                className={`w-full px-2.5 py-1.5 rounded-lg text-left text-[11.5px] flex items-center justify-between gap-2 transition-colors cursor-pointer ${
+                                  selected
+                                    ? 'bg-ds-accent/15 text-ds-ink font-semibold'
+                                    : 'text-ds-ink/82 hover:bg-ds-ink/[0.07]'
+                                }`}
+                              >
+                                <span className="min-w-0 flex-1 flex items-center gap-2">
+                                  <span className="truncate">{proj.name}</span>
+                                  {proj.code && (
+                                    <span className="text-[10.5px] font-mono text-ds-ink/50 tabular-nums shrink-0">
+                                      {proj.code}
+                                    </span>
+                                  )}
+                                </span>
+                                {selected && (
+                                  <Check className="w-3.5 h-3.5 ds-accent-icon shrink-0" />
+                                )}
+                              </button>
+                            );
+                          })
+                        ) : (
+                          <div className="py-3 text-center text-[11px] text-ds-ink/45">
+                            검색 결과가 없습니다.
+                          </div>
+                        )}
+                      </div>
                     </div>
                   </div>
                 )}
@@ -949,13 +1014,15 @@ export const QuickUploadRegisterModal: React.FC<
                                   }
                                   className="flex-1 rounded-lg bg-ds-surface-deep border border-ds-ink/14 px-2.5 py-1 text-[11px] text-ds-ink focus:outline-none focus:border-ds-accent"
                                 >
-                                  {projectOptions.map((name) => (
+                                  {projectOptions.map((proj) => (
                                     <option
-                                      key={name}
-                                      value={name}
+                                      key={proj.name}
+                                      value={proj.name}
                                       className="bg-slate-900"
                                     >
-                                      {name}
+                                      {proj.code
+                                        ? `${proj.name} (${proj.code})`
+                                        : proj.name}
                                     </option>
                                   ))}
                                 </select>

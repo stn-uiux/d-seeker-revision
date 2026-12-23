@@ -25,6 +25,7 @@ import {
   ProjectDepartment,
   ProjectItem,
   ProjectStatus,
+  matchesProjectQuery,
 } from '../data/projects';
 import { RoomColorTheme } from '../types/bedroom';
 import { alpha, FOUNDATION_COLORS } from '../styles/designSystem';
@@ -384,8 +385,7 @@ export const ProjectShuffleModal: React.FC<ProjectShuffleModalProps> = ({
       if (appliedStatus !== '전체' && p.status !== appliedStatus) return false;
       if (q) {
         const hit =
-          p.name.toLowerCase().includes(q) ||
-          p.code.toLowerCase().includes(q) ||
+          matchesProjectQuery(p.name, p.code, searchQuery) ||
           p.partnerName.toLowerCase().includes(q) ||
           p.manager.toLowerCase().includes(q) ||
           p.department.toLowerCase().includes(q);

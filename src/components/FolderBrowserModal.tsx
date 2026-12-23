@@ -49,7 +49,7 @@ import {
   RadialCategorySidebar,
 } from './RadialCategorySidebar';
 import { MobileTypeFilterBar } from './MobileTypeFilterBar';
-import { ProjectItem } from '../data/projects';
+import { matchesProjectQuery, ProjectItem } from '../data/projects';
 import { UserItem } from '../data/users';
 import {
   canUserAccessDocument,
@@ -212,6 +212,16 @@ export const FolderBrowserModal: React.FC<FolderBrowserModalProps> = ({
       ).length,
     [deleteRequests, viewerContext.userId, viewerContext.userName]
   );
+
+  const projectCodeByName = useMemo(() => {
+    const map = new Map<string, string>();
+    projects.forEach((p) => {
+      if (p.name && p.code) {
+        map.set(p.name, p.code);
+      }
+    });
+    return map;
+  }, [projects]);
 
   // Card View / List View mode (default: 'card', persisted in localStorage)
   const [viewMode, setViewMode] = useState<DocsViewMode>(() => {
@@ -585,16 +595,30 @@ export const FolderBrowserModal: React.FC<FolderBrowserModalProps> = ({
     }
 
     if (parentId === 'all-project') {
-      const projects = Array.from(new Set(accessibleDocs.map((d) => d.project)));
+      const docProjects = Array.from(
+        new Set(accessibleDocs.map((d) => d.project))
+      );
+      const filteredDocProjects = folderSearchQuery.trim()
+        ? docProjects.filter((proj) =>
+            matchesProjectQuery(
+              proj,
+              projectCodeByName.get(proj),
+              folderSearchQuery
+            )
+          )
+        : docProjects;
       return [
-        ...projects.map((proj, idx): ResolvedFolder => {
+        ...filteredDocProjects.map((proj, idx): ResolvedFolder => {
           const id = `project::${proj}`;
           const subCount = customFolders.filter((c) => c.parentId === id).length;
           const docs = accessibleDocs.filter((d) => d.project === proj);
+          const code = projectCodeByName.get(proj);
           return {
             id,
             name: proj,
-            subtitle: `문서 ${docs.length}건`,
+            subtitle: code
+              ? `${code} · 문서 ${docs.length}건`
+              : `문서 ${docs.length}건`,
             colorIndex: (idx + 1) % FOLDER_PALETTES.length,
             hasSubfolders: subCount > 0,
             canHaveSubfolders: true,
@@ -737,11 +761,12 @@ export const FolderBrowserModal: React.FC<FolderBrowserModalProps> = ({
         const scopeText = formatDocumentScopeSummary(doc, userNameById)
           .allLabels.join(' ')
           .toLowerCase();
+        const projectCode = projectCodeByName.get(doc.project);
         return (
           doc.title.toLowerCase().includes(q) ||
           doc.author.toLowerCase().includes(q) ||
           doc.department.toLowerCase().includes(q) ||
-          (doc.project || '').toLowerCase().includes(q) ||
+          matchesProjectQuery(doc.project || '', projectCode, folderSearchQuery) ||
           types.includes(q) ||
           scopeText.includes(q)
         );
@@ -820,6 +845,8 @@ export const FolderBrowserModal: React.FC<FolderBrowserModalProps> = ({
   );
 
   const viewingTitle = getFolderLabel(viewingFolderId);
+  const isProjectExplorationView =
+    currentParentId === 'all-project' || viewingFolderId === 'all-project';
 
   // Ancestor mini-stacks on the left: one compact stack for each level we drilled down from!
   const ancestorLevels = enteredPath.map((enteredId, idx) => {
@@ -1070,8 +1097,16 @@ export const FolderBrowserModal: React.FC<FolderBrowserModalProps> = ({
                     type="text"
                     value={folderSearchQuery}
                     onChange={(e) => setFolderSearchQuery(e.target.value)}
-                    placeholder="문서명, 프로젝트, 게시자 검색"
-                    aria-label="현재 폴더 문서 검색"
+                    placeholder={
+                      isProjectExplorationView
+                        ? '프로젝트명 또는 프로젝트 코드 검색'
+                        : '문서명, 프로젝트, 게시자 검색'
+                    }
+                    aria-label={
+                      isProjectExplorationView
+                        ? '프로젝트명 또는 프로젝트 코드 검색'
+                        : '현재 폴더 문서 검색'
+                    }
                     className="flex-1 min-w-0 bg-transparent text-xs text-ds-ink placeholder:text-ds-ink/45 focus:outline-none"
                   />
                   {folderSearchQuery && (
@@ -1359,6 +1394,65 @@ export const FolderBrowserModal: React.FC<FolderBrowserModalProps> = ({
                     </div>
                   )}
                 </div>
+
+                {/* Project Search Results Strip when searching inside 프로젝트별 */}
+                {isProjectExplorationView && folderSearchQuery.trim() && (
+                  <div className="px-3.5 sm:px-5 py-2.5 border-b border-ds-border-subtle bg-ds-ink/[0.025] shrink-0">
+                    {(() => {
+                      const docProjectNames = Array.from(
+                        new Set(accessibleDocs.map((d) => d.project))
+                      );
+                      const matchedProjects = docProjectNames.filter((proj) =>
+                        matchesProjectQuery(
+                          proj,
+                          projectCodeByName.get(proj),
+                          folderSearchQuery
+                        )
+                      );
+                      return matchedProjects.length > 0 ? (
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <span className="text-[11px] font-semibold text-ds-ink/60 mr-1">
+                            프로젝트 검색 결과 ({matchedProjects.length})
+                          </span>
+                          {matchedProjects.map((proj) => {
+                            const code = projectCodeByName.get(proj);
+                            const isPicked = selectedId === `project::${proj}`;
+                            return (
+                              <button
+                                key={proj}
+                                type="button"
+                                onClick={() => {
+                                  if (currentParentId !== 'all-project') {
+                                    setEnteredPath(['all', 'all-project']);
+                                  }
+                                  setSelectedId(`project::${proj}`);
+                                }}
+                                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl text-[11.5px] border transition-colors cursor-pointer ${
+                                  isPicked
+                                    ? 'ds-accent-badge border-ds-accent font-semibold'
+                                    : 'bg-ds-ink/[0.06] hover:bg-ds-ink/[0.12] border-ds-ink/12 text-ds-ink/85'
+                                }`}
+                              >
+                                <span className="truncate max-w-[200px]">
+                                  {proj}
+                                </span>
+                                {code && (
+                                  <span className="text-[10.5px] font-mono text-ds-ink/55 tabular-nums">
+                                    {code}
+                                  </span>
+                                )}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      ) : (
+                        <div className="text-[11.5px] text-ds-ink/55">
+                          검색 결과가 없습니다.
+                        </div>
+                      );
+                    })()}
+                  </div>
+                )}
 
                 {/* Action Toast on Mobile/Custom Filter states */}
                 {actionToast && typeSelectionMode !== 'all' && (

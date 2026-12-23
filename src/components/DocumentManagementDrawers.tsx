@@ -31,7 +31,7 @@ import {
   ORG_DEPARTMENT_TREE,
   UserItem,
 } from '../data/users';
-import { ProjectItem } from '../data/projects';
+import { matchesProjectQuery, ProjectItem } from '../data/projects';
 import {
   DOCUMENT_VISIBILITY_MAP,
   DOCUMENT_VISIBILITY_OPTIONS,
@@ -350,22 +350,24 @@ export const DocumentInfoEditDrawer: React.FC<DocumentInfoEditDrawerProps> = ({
     return DOCUMENT_TYPES.filter((t) => t.toLowerCase().includes(q));
   }, [typeSearch]);
 
-  const allProjectNames = useMemo(() => {
-    const names = new Set<string>();
+  const allProjectItems = useMemo(() => {
+    const byName = new Map<string, { name: string; code?: string }>();
     projects.forEach((p) => {
-      if (p.name) names.add(p.name);
+      if (p.name && !byName.has(p.name)) {
+        byName.set(p.name, { name: p.name, code: p.code });
+      }
     });
-    if (doc?.project && doc.project !== '-') {
-      names.add(doc.project);
+    if (doc?.project && doc.project !== '-' && !byName.has(doc.project)) {
+      byName.set(doc.project, { name: doc.project });
     }
-    return Array.from(names);
+    return Array.from(byName.values());
   }, [projects, doc]);
 
   const filteredProjects = useMemo(() => {
-    const q = projectSearch.trim().toLowerCase();
-    if (!q) return allProjectNames;
-    return allProjectNames.filter((name) => name.toLowerCase().includes(q));
-  }, [allProjectNames, projectSearch]);
+    return allProjectItems.filter((p) =>
+      matchesProjectQuery(p.name, p.code, projectSearch)
+    );
+  }, [allProjectItems, projectSearch]);
 
   const toggleDocType = (typeName: string) => {
     setSelectedTypes((prev) => {
@@ -584,7 +586,7 @@ export const DocumentInfoEditDrawer: React.FC<DocumentInfoEditDrawerProps> = ({
                     type="text"
                     value={projectSearch}
                     onChange={(e) => setProjectSearch(e.target.value)}
-                    placeholder="프로젝트명으로 검색하여 지정 또는 변경"
+                    placeholder="프로젝트명 또는 프로젝트 코드 검색"
                     className="flex-1 min-w-0 bg-transparent text-xs text-ds-ink placeholder:text-ds-ink/45 focus:outline-none"
                   />
                   {projectSearch && (
@@ -613,20 +615,27 @@ export const DocumentInfoEditDrawer: React.FC<DocumentInfoEditDrawerProps> = ({
                       <Check className="w-3.5 h-3.5 ds-accent-icon shrink-0" />
                     )}
                   </button>
-                  {filteredProjects.map((projName) => {
-                    const isPicked = selectedProject === projName;
+                  {filteredProjects.map((proj) => {
+                    const isPicked = selectedProject === proj.name;
                     return (
                       <button
-                        key={projName}
+                        key={proj.name}
                         type="button"
-                        onClick={() => setSelectedProject(projName)}
+                        onClick={() => setSelectedProject(proj.name)}
                         className={`w-full px-2.5 py-1.5 rounded-lg text-left text-[11.5px] flex items-center justify-between gap-2 transition-colors cursor-pointer ${
                           isPicked
                             ? 'bg-ds-accent/14 text-ds-ink font-semibold'
                             : 'text-ds-ink/85 hover:bg-ds-ink/[0.06]'
                         }`}
                       >
-                        <span className="truncate">{projName}</span>
+                        <span className="min-w-0 flex-1 flex flex-col">
+                          <span className="truncate">{proj.name}</span>
+                          {proj.code && (
+                            <span className="text-[10px] font-mono text-ds-ink/50 tabular-nums truncate">
+                              {proj.code}
+                            </span>
+                          )}
+                        </span>
                         {isPicked && (
                           <Check className="w-3.5 h-3.5 ds-accent-icon shrink-0" />
                         )}
@@ -635,7 +644,7 @@ export const DocumentInfoEditDrawer: React.FC<DocumentInfoEditDrawerProps> = ({
                   })}
                   {filteredProjects.length === 0 && (
                     <div className="py-4 text-center text-[11px] text-ds-ink/45">
-                      일치하는 프로젝트가 없습니다.
+                      검색 결과가 없습니다.
                     </div>
                   )}
                 </div>

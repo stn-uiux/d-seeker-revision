@@ -130,6 +130,31 @@ export interface ProjectItem {
   progress: number;
 }
 
+/**
+ * Matches a project by name or project code:
+ * - Case-insensitive partial match on name or code
+ * - Supports hyphen-omitted code search (e.g. "s24s3038" matches "S-24-S3038")
+ * - Trims leading/trailing whitespace
+ */
+export function matchesProjectQuery(
+  name: string,
+  code: string | undefined,
+  rawQuery: string
+): boolean {
+  const trimmed = rawQuery.trim().toLowerCase();
+  if (!trimmed) return true;
+  if (name.toLowerCase().includes(trimmed)) return true;
+  if (code) {
+    const codeLower = code.toLowerCase();
+    if (codeLower.includes(trimmed)) return true;
+    const strippedQuery = trimmed.replace(/-/g, '');
+    if (strippedQuery && codeLower.replace(/-/g, '').includes(strippedQuery)) {
+      return true;
+    }
+  }
+  return false;
+}
+
 export const PROJECT_CATEGORIES: ProjectCategory[] = [
   '상품매출',
   '제품매출',
