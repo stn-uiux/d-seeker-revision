@@ -5,12 +5,15 @@ import {
   ArrowLeft,
   ArrowUp,
   ArrowUpDown,
+  Building2,
   CheckCircle2,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
   File,
   FileSpreadsheet,
   FileText,
+  FolderKanban,
   FolderOpen,
   FolderPlus,
   LayoutGrid,
@@ -19,11 +22,13 @@ import {
   Minimize,
   Plus,
   Presentation,
+  RotateCcw,
   Search,
   Shield,
   Star,
   Trash2,
   Upload,
+  User,
   X,
 } from 'lucide-react';
 import {
@@ -247,6 +252,30 @@ export const FolderBrowserModal: React.FC<FolderBrowserModalProps> = ({
   const [folderSearchQuery, setFolderSearchQuery] = useState('');
   const [sortKey, setSortKey] = useState<DocsSortKey>('date');
   const [sortDir, setSortDir] = useState<DocsSortDir>('desc');
+
+  // Multi-select faceted filters (OR within each facet, AND across facets)
+  const [selectedProjectFilters, setSelectedProjectFilters] = useState<string[]>([]);
+  const [selectedDeptFilters, setSelectedDeptFilters] = useState<string[]>([]);
+  const [selectedAuthorFilters, setSelectedAuthorFilters] = useState<string[]>([]);
+  const [openMultiFilter, setOpenMultiFilter] = useState<
+    'project' | 'dept' | 'author' | null
+  >(null);
+  const [multiFilterSearch, setMultiFilterSearch] = useState('');
+  const multiFilterBarRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!openMultiFilter) return;
+    const handleOutside = (e: PointerEvent) => {
+      if (
+        multiFilterBarRef.current &&
+        !multiFilterBarRef.current.contains(e.target as Node)
+      ) {
+        setOpenMultiFilter(null);
+      }
+    };
+    window.addEventListener('pointerdown', handleOutside, true);
+    return () => window.removeEventListener('pointerdown', handleOutside, true);
+  }, [openMultiFilter]);
 
   // Per-document management drawer / modal target document IDs
   const [editingInfoDocId, setEditingInfoDocId] = useState<string | null>(null);
@@ -493,6 +522,66 @@ export const FolderBrowserModal: React.FC<FolderBrowserModalProps> = ({
       ...sortedProjects.slice(firstZeroIdx),
     ];
   }, [projects, accessibleDocs, projectCodeByName]);
+
+  const deptFilterOptions = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const d of accessibleDocs) {
+      const dept = (d.department ?? '').trim();
+      if (!dept) continue;
+      counts.set(dept, (counts.get(dept) ?? 0) + 1);
+    }
+    return Array.from(counts.entries())
+      .map(([name, docCount]) => ({ name, docCount }))
+      .sort(
+        (a, b) =>
+          b.docCount - a.docCount || a.name.localeCompare(b.name, 'ko')
+      );
+  }, [accessibleDocs]);
+
+  const authorFilterOptions = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const d of accessibleDocs) {
+      const author = (d.author ?? '').trim();
+      if (!author) continue;
+      counts.set(author, (counts.get(author) ?? 0) + 1);
+    }
+    return Array.from(counts.entries())
+      .map(([name, docCount]) => ({ name, docCount }))
+      .sort(
+        (a, b) =>
+          b.docCount - a.docCount || a.name.localeCompare(b.name, 'ko')
+      );
+  }, [accessibleDocs]);
+
+  const hasMultiFilters =
+    selectedProjectFilters.length > 0 ||
+    selectedDeptFilters.length > 0 ||
+    selectedAuthorFilters.length > 0;
+
+  const toggleProjectFilter = (key: string) => {
+    setSelectedProjectFilters((prev) =>
+      prev.includes(key) ? prev.filter((k) => k !== key) : [...prev, key]
+    );
+  };
+  const toggleDeptFilter = (dept: string) => {
+    setSelectedDeptFilters((prev) =>
+      prev.includes(dept) ? prev.filter((k) => k !== dept) : [...prev, dept]
+    );
+  };
+  const toggleAuthorFilter = (author: string) => {
+    setSelectedAuthorFilters((prev) =>
+      prev.includes(author)
+        ? prev.filter((k) => k !== author)
+        : [...prev, author]
+    );
+  };
+  const resetAllMultiFilters = () => {
+    setSelectedProjectFilters([]);
+    setSelectedDeptFilters([]);
+    setSelectedAuthorFilters([]);
+    setOpenMultiFilter(null);
+    setMultiFilterSearch('');
+  };
 
   const activePerm =
     PERMISSION_LEVELS.find((p) => p.level === permissionLevel) ??
@@ -860,6 +949,24 @@ export const FolderBrowserModal: React.FC<FolderBrowserModalProps> = ({
       list = baseFolderDocs;
     }
 
+    // Apply multi-select faceted filters (OR within each facet, AND across facets)
+    if (selectedProjectFilters.length > 0) {
+      const projSet = new Set(selectedProjectFilters);
+      list = list.filter((doc) =>
+        isUnassignedProjectName(doc.project)
+          ? projSet.has('__unassigned__')
+          : projSet.has(doc.project.trim())
+      );
+    }
+    if (selectedDeptFilters.length > 0) {
+      const deptSet = new Set(selectedDeptFilters);
+      list = list.filter((doc) => deptSet.has((doc.department ?? '').trim()));
+    }
+    if (selectedAuthorFilters.length > 0) {
+      const authorSet = new Set(selectedAuthorFilters);
+      list = list.filter((doc) => authorSet.has((doc.author ?? '').trim()));
+    }
+
     const q = folderSearchQuery.trim().toLowerCase();
     if (q) {
       // If user explicitly picked a project folder via project search, keep all docs of that project
@@ -934,6 +1041,9 @@ export const FolderBrowserModal: React.FC<FolderBrowserModalProps> = ({
     baseFolderDocs,
     viewingFolderId,
     projectDirectoryEntries,
+    selectedProjectFilters,
+    selectedDeptFilters,
+    selectedAuthorFilters,
     typeSelectionMode,
     selectedCategoryTypes,
     folderSearchQuery,
@@ -1518,6 +1628,445 @@ export const FolderBrowserModal: React.FC<FolderBrowserModalProps> = ({
                       <span className="tabular-nums shrink-0 font-semibold ds-accent-text">
                         {viewMode === 'list' ? '리스트 보기' : '카드 보기'} · 전체 선택 중
                       </span>
+                    </div>
+                  )}
+                </div>
+
+                {/* Multi-Select Faceted Filter Bar (프로젝트 · 부서 · 게시자 — OR within, AND across) */}
+                <div
+                  ref={multiFilterBarRef}
+                  className="relative z-30 px-3.5 sm:px-5 py-2 border-b border-ds-border-subtle flex flex-col gap-2 shrink-0 bg-ds-ink/[0.015]"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {/* 1. 프로젝트 다중 필터 */}
+                      <div className="relative">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setMultiFilterSearch('');
+                            setOpenMultiFilter((prev) =>
+                              prev === 'project' ? null : 'project'
+                            );
+                          }}
+                          className={`h-7 px-2.5 rounded-lg text-[11.5px] font-medium inline-flex items-center gap-1.5 border transition-colors cursor-pointer ${
+                            selectedProjectFilters.length > 0 ||
+                            openMultiFilter === 'project'
+                              ? 'ds-accent-badge border-ds-accent font-semibold'
+                              : 'bg-ds-ink/[0.05] hover:bg-ds-ink/[0.1] border-ds-ink/12 text-ds-ink/80'
+                          }`}
+                        >
+                          <FolderKanban className="w-3.5 h-3.5 shrink-0" />
+                          <span>프로젝트</span>
+                          {selectedProjectFilters.length > 0 && (
+                            <span className="px-1.5 py-0.2 rounded-full bg-ds-accent/25 text-[10px] font-bold tabular-nums">
+                              {selectedProjectFilters.length}
+                            </span>
+                          )}
+                          <ChevronDown className="w-3 h-3 opacity-65 shrink-0" />
+                        </button>
+
+                        {openMultiFilter === 'project' && (
+                          <div className="absolute left-0 top-full mt-1.5 z-50 w-[270px] sm:w-[300px] rounded-2xl ds-modal-shell border border-ds-ink/18 shadow-2xl p-2 flex flex-col gap-1.5">
+                            <div className="flex items-center gap-1.5 px-2.5 h-8 rounded-xl ds-input">
+                              <Search className="w-3.5 h-3.5 text-ds-ink/45 shrink-0" />
+                              <input
+                                type="text"
+                                autoFocus
+                                value={multiFilterSearch}
+                                onChange={(e) =>
+                                  setMultiFilterSearch(e.target.value)
+                                }
+                                placeholder="프로젝트명 또는 프로젝트 코드 검색"
+                                className="flex-1 min-w-0 bg-transparent text-xs text-ds-ink placeholder:text-ds-ink/45 focus:outline-none"
+                              />
+                              {multiFilterSearch && (
+                                <button
+                                  type="button"
+                                  onClick={() => setMultiFilterSearch('')}
+                                  className="text-ds-ink/45 hover:text-ds-ink cursor-pointer"
+                                >
+                                  <X className="w-3 h-3" />
+                                </button>
+                              )}
+                            </div>
+                            <div className="max-h-[210px] overflow-y-auto mr-scroll flex flex-col gap-0.5 pr-0.5">
+                              {(() => {
+                                const matched = projectDirectoryEntries.filter(
+                                  (entry) =>
+                                    matchesProjectQuery(
+                                      entry.name,
+                                      entry.code,
+                                      multiFilterSearch
+                                    )
+                                );
+                                if (matched.length === 0) {
+                                  return (
+                                    <div className="py-5 text-center text-[11px] text-ds-ink/45">
+                                      검색 결과가 없습니다.
+                                    </div>
+                                  );
+                                }
+                                return matched.map((entry) => {
+                                  const key = entry.isUnassigned
+                                    ? '__unassigned__'
+                                    : entry.name;
+                                  const checked =
+                                    selectedProjectFilters.includes(key);
+                                  return (
+                                    <label
+                                      key={entry.folderId}
+                                      className={`flex items-center justify-between gap-2 px-2 py-1.5 rounded-lg cursor-pointer transition-colors ${
+                                        checked
+                                          ? 'bg-ds-accent/14'
+                                          : 'hover:bg-ds-ink/[0.06]'
+                                      }`}
+                                    >
+                                      <span className="flex items-center gap-2 min-w-0">
+                                        <input
+                                          type="checkbox"
+                                          checked={checked}
+                                          onChange={() =>
+                                            toggleProjectFilter(key)
+                                          }
+                                          className="w-3.5 h-3.5 accent-[var(--fd-accent)] cursor-pointer shrink-0"
+                                        />
+                                        <span className="min-w-0 flex flex-col">
+                                          <span className="text-xs font-medium text-ds-ink truncate">
+                                            {entry.name}
+                                          </span>
+                                          {entry.code && (
+                                            <span className="text-[10px] font-mono text-ds-ink/50 tabular-nums truncate">
+                                              {entry.code}
+                                            </span>
+                                          )}
+                                        </span>
+                                      </span>
+                                      <span className="text-[10px] text-ds-ink/55 tabular-nums shrink-0">
+                                        {entry.docCount}건
+                                      </span>
+                                    </label>
+                                  );
+                                });
+                              })()}
+                            </div>
+                            {selectedProjectFilters.length > 0 && (
+                              <div className="pt-1.5 border-t border-ds-ink/10 flex items-center justify-between px-1 text-[10.5px]">
+                                <span className="text-ds-ink/55">
+                                  {selectedProjectFilters.length}개 선택됨
+                                </span>
+                                <button
+                                  type="button"
+                                  onClick={() => setSelectedProjectFilters([])}
+                                  className="ds-accent-text hover:underline font-semibold cursor-pointer"
+                                >
+                                  선택 해제
+                                </button>
+                              </div>
+                            )}
+                          </div>
+                        )}
+                      </div>
+
+                      {/* 2. 부서 다중 필터 */}
+                      <div className="relative">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setMultiFilterSearch('');
+                            setOpenMultiFilter((prev) =>
+                              prev === 'dept' ? null : 'dept'
+                            );
+                          }}
+                          className={`h-7 px-2.5 rounded-lg text-[11.5px] font-medium inline-flex items-center gap-1.5 border transition-colors cursor-pointer ${
+                            selectedDeptFilters.length > 0 ||
+                            openMultiFilter === 'dept'
+                              ? 'ds-accent-badge border-ds-accent font-semibold'
+                              : 'bg-ds-ink/[0.05] hover:bg-ds-ink/[0.1] border-ds-ink/12 text-ds-ink/80'
+                          }`}
+                        >
+                          <Building2 className="w-3.5 h-3.5 shrink-0" />
+                          <span>부서</span>
+                          {selectedDeptFilters.length > 0 && (
+                            <span className="px-1.5 py-0.2 rounded-full bg-ds-accent/25 text-[10px] font-bold tabular-nums">
+                              {selectedDeptFilters.length}
+                            </span>
+                          )}
+                          <ChevronDown className="w-3 h-3 opacity-65 shrink-0" />
+                        </button>
+
+                        {openMultiFilter === 'dept' && (
+                          <div className="absolute left-0 top-full mt-1.5 z-50 w-[230px] rounded-2xl ds-modal-shell border border-ds-ink/18 shadow-2xl p-2 flex flex-col gap-1.5">
+                            <div className="flex items-center gap-1.5 px-2.5 h-8 rounded-xl ds-input">
+                              <Search className="w-3.5 h-3.5 text-ds-ink/45 shrink-0" />
+                              <input
+                                type="text"
+                                autoFocus
+                                value={multiFilterSearch}
+                                onChange={(e) =>
+                                  setMultiFilterSearch(e.target.value)
+                                }
+                                placeholder="부서명 검색"
+                                className="flex-1 min-w-0 bg-transparent text-xs text-ds-ink placeholder:text-ds-ink/45 focus:outline-none"
+                              />
+                            </div>
+                            <div className="max-h-[190px] overflow-y-auto mr-scroll flex flex-col gap-0.5 pr-0.5">
+                              {(() => {
+                                const q = multiFilterSearch.trim().toLowerCase();
+                                const matched = q
+                                  ? deptFilterOptions.filter((d) =>
+                                      d.name.toLowerCase().includes(q)
+                                    )
+                                  : deptFilterOptions;
+                                if (matched.length === 0) {
+                                  return (
+                                    <div className="py-4 text-center text-[11px] text-ds-ink/45">
+                                      검색 결과가 없습니다.
+                                    </div>
+                                  );
+                                }
+                                return matched.map((d) => {
+                                  const checked = selectedDeptFilters.includes(
+                                    d.name
+                                  );
+                                  return (
+                                    <label
+                                      key={d.name}
+                                      className={`flex items-center justify-between gap-2 px-2 py-1.5 rounded-lg cursor-pointer transition-colors ${
+                                        checked
+                                          ? 'bg-ds-accent/14'
+                                          : 'hover:bg-ds-ink/[0.06]'
+                                      }`}
+                                    >
+                                      <span className="flex items-center gap-2 min-w-0">
+                                        <input
+                                          type="checkbox"
+                                          checked={checked}
+                                          onChange={() =>
+                                            toggleDeptFilter(d.name)
+                                          }
+                                          className="w-3.5 h-3.5 accent-[var(--fd-accent)] cursor-pointer shrink-0"
+                                        />
+                                        <span className="text-xs font-medium text-ds-ink truncate">
+                                          {d.name}
+                                        </span>
+                                      </span>
+                                      <span className="text-[10px] text-ds-ink/55 tabular-nums shrink-0">
+                                        {d.docCount}건
+                                      </span>
+                                    </label>
+                                  );
+                                });
+                              })()}
+                            </div>
+                            {selectedDeptFilters.length > 0 && (
+                              <div className="pt-1.5 border-t border-ds-ink/10 flex items-center justify-between px-1 text-[10.5px]">
+                                <span className="text-ds-ink/55">
+                                  {selectedDeptFilters.length}개 선택됨
+                                </span>
+                                <button
+                                  type="button"
+                                  onClick={() => setSelectedDeptFilters([])}
+                                  className="ds-accent-text hover:underline font-semibold cursor-pointer"
+                                >
+                                  선택 해제
+                                </button>
+                              </div>
+                            )}
+                          </div>
+                        )}
+                      </div>
+
+                      {/* 3. 게시자 다중 필터 */}
+                      <div className="relative">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setMultiFilterSearch('');
+                            setOpenMultiFilter((prev) =>
+                              prev === 'author' ? null : 'author'
+                            );
+                          }}
+                          className={`h-7 px-2.5 rounded-lg text-[11.5px] font-medium inline-flex items-center gap-1.5 border transition-colors cursor-pointer ${
+                            selectedAuthorFilters.length > 0 ||
+                            openMultiFilter === 'author'
+                              ? 'ds-accent-badge border-ds-accent font-semibold'
+                              : 'bg-ds-ink/[0.05] hover:bg-ds-ink/[0.1] border-ds-ink/12 text-ds-ink/80'
+                          }`}
+                        >
+                          <User className="w-3.5 h-3.5 shrink-0" />
+                          <span>게시자</span>
+                          {selectedAuthorFilters.length > 0 && (
+                            <span className="px-1.5 py-0.2 rounded-full bg-ds-accent/25 text-[10px] font-bold tabular-nums">
+                              {selectedAuthorFilters.length}
+                            </span>
+                          )}
+                          <ChevronDown className="w-3 h-3 opacity-65 shrink-0" />
+                        </button>
+
+                        {openMultiFilter === 'author' && (
+                          <div className="absolute left-0 top-full mt-1.5 z-50 w-[220px] rounded-2xl ds-modal-shell border border-ds-ink/18 shadow-2xl p-2 flex flex-col gap-1.5">
+                            <div className="flex items-center gap-1.5 px-2.5 h-8 rounded-xl ds-input">
+                              <Search className="w-3.5 h-3.5 text-ds-ink/45 shrink-0" />
+                              <input
+                                type="text"
+                                autoFocus
+                                value={multiFilterSearch}
+                                onChange={(e) =>
+                                  setMultiFilterSearch(e.target.value)
+                                }
+                                placeholder="게시자명 검색"
+                                className="flex-1 min-w-0 bg-transparent text-xs text-ds-ink placeholder:text-ds-ink/45 focus:outline-none"
+                              />
+                            </div>
+                            <div className="max-h-[190px] overflow-y-auto mr-scroll flex flex-col gap-0.5 pr-0.5">
+                              {(() => {
+                                const q = multiFilterSearch.trim().toLowerCase();
+                                const matched = q
+                                  ? authorFilterOptions.filter((a) =>
+                                      a.name.toLowerCase().includes(q)
+                                    )
+                                  : authorFilterOptions;
+                                if (matched.length === 0) {
+                                  return (
+                                    <div className="py-4 text-center text-[11px] text-ds-ink/45">
+                                      검색 결과가 없습니다.
+                                    </div>
+                                  );
+                                }
+                                return matched.map((a) => {
+                                  const checked =
+                                    selectedAuthorFilters.includes(a.name);
+                                  return (
+                                    <label
+                                      key={a.name}
+                                      className={`flex items-center justify-between gap-2 px-2 py-1.5 rounded-lg cursor-pointer transition-colors ${
+                                        checked
+                                          ? 'bg-ds-accent/14'
+                                          : 'hover:bg-ds-ink/[0.06]'
+                                      }`}
+                                    >
+                                      <span className="flex items-center gap-2 min-w-0">
+                                        <input
+                                          type="checkbox"
+                                          checked={checked}
+                                          onChange={() =>
+                                            toggleAuthorFilter(a.name)
+                                          }
+                                          className="w-3.5 h-3.5 accent-[var(--fd-accent)] cursor-pointer shrink-0"
+                                        />
+                                        <span className="text-xs font-medium text-ds-ink truncate">
+                                          {a.name}
+                                        </span>
+                                      </span>
+                                      <span className="text-[10px] text-ds-ink/55 tabular-nums shrink-0">
+                                        {a.docCount}건
+                                      </span>
+                                    </label>
+                                  );
+                                });
+                              })()}
+                            </div>
+                            {selectedAuthorFilters.length > 0 && (
+                              <div className="pt-1.5 border-t border-ds-ink/10 flex items-center justify-between px-1 text-[10.5px]">
+                                <span className="text-ds-ink/55">
+                                  {selectedAuthorFilters.length}명 선택됨
+                                </span>
+                                <button
+                                  type="button"
+                                  onClick={() => setSelectedAuthorFilters([])}
+                                  className="ds-accent-text hover:underline font-semibold cursor-pointer"
+                                >
+                                  선택 해제
+                                </button>
+                              </div>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    </div>
+
+                    {hasMultiFilters && (
+                      <button
+                        type="button"
+                        onClick={resetAllMultiFilters}
+                        className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-medium text-ds-ink/65 hover:text-ds-ink hover:bg-ds-ink/[0.08] transition-colors cursor-pointer shrink-0"
+                      >
+                        <RotateCcw className="w-3 h-3" />
+                        <span>필터 초기화</span>
+                      </button>
+                    )}
+                  </div>
+
+                  {/* Active Filter Chips */}
+                  {hasMultiFilters && (
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {selectedProjectFilters.map((key) => {
+                        const label =
+                          key === '__unassigned__' ? '프로젝트 미지정' : key;
+                        const code =
+                          key === '__unassigned__'
+                            ? undefined
+                            : projectCodeByName.get(key);
+                        return (
+                          <span
+                            key={`chip-proj-${key}`}
+                            className="inline-flex items-center gap-1 pl-2 pr-1 py-0.5 rounded-lg ds-accent-badge border border-ds-accent/40 text-[11px]"
+                          >
+                            <FolderKanban className="w-3 h-3 shrink-0 opacity-80" />
+                            <span className="font-medium truncate max-w-[160px]">
+                              {label}
+                            </span>
+                            {code && (
+                              <span className="text-[10px] font-mono opacity-75">
+                                {code}
+                              </span>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => toggleProjectFilter(key)}
+                              aria-label={`${label} 필터 해제`}
+                              className="w-4 h-4 rounded hover:bg-ds-ink/15 flex items-center justify-center cursor-pointer"
+                            >
+                              <X className="w-2.5 h-2.5" />
+                            </button>
+                          </span>
+                        );
+                      })}
+                      {selectedDeptFilters.map((dept) => (
+                        <span
+                          key={`chip-dept-${dept}`}
+                          className="inline-flex items-center gap-1 pl-2 pr-1 py-0.5 rounded-lg bg-ds-ink/[0.08] border border-ds-ink/16 text-[11px] text-ds-ink"
+                        >
+                          <Building2 className="w-3 h-3 shrink-0 opacity-65" />
+                          <span className="font-medium">{dept}</span>
+                          <button
+                            type="button"
+                            onClick={() => toggleDeptFilter(dept)}
+                            aria-label={`${dept} 필터 해제`}
+                            className="w-4 h-4 rounded hover:bg-ds-ink/15 flex items-center justify-center cursor-pointer"
+                          >
+                            <X className="w-2.5 h-2.5" />
+                          </button>
+                        </span>
+                      ))}
+                      {selectedAuthorFilters.map((author) => (
+                        <span
+                          key={`chip-author-${author}`}
+                          className="inline-flex items-center gap-1 pl-2 pr-1 py-0.5 rounded-lg bg-ds-ink/[0.08] border border-ds-ink/16 text-[11px] text-ds-ink"
+                        >
+                          <User className="w-3 h-3 shrink-0 opacity-65" />
+                          <span className="font-medium">{author}</span>
+                          <button
+                            type="button"
+                            onClick={() => toggleAuthorFilter(author)}
+                            aria-label={`${author} 필터 해제`}
+                            className="w-4 h-4 rounded hover:bg-ds-ink/15 flex items-center justify-center cursor-pointer"
+                          >
+                            <X className="w-2.5 h-2.5" />
+                          </button>
+                        </span>
+                      ))}
                     </div>
                   )}
                 </div>
