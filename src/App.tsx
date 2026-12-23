@@ -35,15 +35,15 @@ import {
   BoardWidgetState,
   canBoardCategoryBeAnonymous,
   CustomFolderNode,
-  DocumentFileFormat,
   DocumentDeleteRequest,
   DocumentDeleteRequestRecord,
+  DocumentFileFormat,
   DocumentFolderKey,
   INITIAL_BEDROOM_STATE,
   INITIAL_BOARD_STATE,
   INITIAL_CUSTOM_FOLDERS,
-  INITIAL_SEARCH_FILTER,
   INITIAL_DELETE_REQUESTS,
+  INITIAL_SEARCH_FILTER,
   ROOM_COLOR_THEMES,
   SAMPLE_ARCHIVE_DOCS,
   ScreenAnchorId,
@@ -107,8 +107,8 @@ import {
   UserItem,
 } from './data/users';
 import {
-  canUserAccessDocument,
   canApproveDocumentDeleteRequests,
+  canUserAccessDocument,
   DocumentViewerContext,
   getDocumentManagementCapabilities,
 } from './utils/documentAccess';
@@ -152,13 +152,12 @@ function clamp(v: number, min: number, max: number): number {
 }
 
 const SYSTEM_ROLE_STORAGE_KEY = 'dseeker_current_system_role_v1';
-const DELETE_REQUESTS_STORAGE_KEY = 'dseeker_delete_requests_v1';
 const USERS_OVERRIDES_STORAGE_KEY = 'dseeker_users_overrides_v1';
 const CUSTOM_USERS_STORAGE_KEY = 'dseeker_custom_users_v1';
 const PROJECT_ADMINS_STORAGE_KEY = 'dseeker_project_admins_v1';
+const DOCS_OVERRIDES_STORAGE_KEY = 'dseeker_docs_overrides_v1';
 const DELETE_REQUESTS_STORAGE_KEY = 'dseeker_delete_requests_v1';
 const BOARD_POSTS_STORAGE_KEY = 'dseeker_board_posts_v1';
-const DOCS_OVERRIDES_STORAGE_KEY = 'dseeker_docs_overrides_v1';
 
 type UserOverridePatch = Partial<
   Pick<
@@ -431,8 +430,6 @@ export default function App() {
     startOrbY: number;
     moved: boolean;
   } | null>(null);
-  const [documents, setDocuments] = useState<ArchiveDocument[]>(() => {
-    const baseDocs = [
   const [deleteRequests, setDeleteRequests] = useState<
     DocumentDeleteRequestRecord[]
   >(() => {
@@ -444,6 +441,8 @@ export default function App() {
     return INITIAL_DELETE_REQUESTS;
   });
 
+  const [documents, setDocuments] = useState<ArchiveDocument[]>(() => {
+    const baseDocs = [
       ...SAMPLE_ARCHIVE_DOCS,
       ...buildSlideArchiveDocuments(INITIAL_SLIDES),
     ];
@@ -494,6 +493,8 @@ export default function App() {
       }
       return merged;
     });
+  });
+  const [customFolders, setCustomFolders] = useState<CustomFolderNode[]>(
     INITIAL_CUSTOM_FOLDERS
   );
   const [selectedDocument, setSelectedDocument] =
@@ -779,6 +780,27 @@ export default function App() {
     [documents, viewerContext]
   );
 
+  const syncDocumentDeleteRequestState = useCallback(
+    (docId: string, nextDeleteRequest: DocumentDeleteRequest) => {
+      setDocuments((prev) =>
+        prev.map((d) =>
+          d.id === docId ? { ...d, deleteRequest: nextDeleteRequest } : d
+        )
+      );
+      const prevOverrides = readJsonStorage<
+        Record<string, DocumentOverridePatch>
+      >(DOCS_OVERRIDES_STORAGE_KEY, {});
+      writeJsonStorage(DOCS_OVERRIDES_STORAGE_KEY, {
+        ...prevOverrides,
+        [docId]: {
+          ...(prevOverrides[docId] ?? {}),
+          deleteRequest: nextDeleteRequest,
+        },
+      });
+    },
+    []
+  );
+
   const handleRequestDeleteDocument = useCallback(
     (docId: string, reason: string) => {
       const trimmedReason = reason.trim();
@@ -807,27 +829,6 @@ export default function App() {
         docTitle: target.title,
         docFileFormat: target.fileFormat,
         docProject: target.project,
-  const syncDocumentDeleteRequestState = useCallback(
-    (docId: string, nextDeleteRequest: DocumentDeleteRequest) => {
-      setDocuments((prev) =>
-        prev.map((d) =>
-          d.id === docId ? { ...d, deleteRequest: nextDeleteRequest } : d
-        )
-      );
-      const prevOverrides = readJsonStorage<
-        Record<string, DocumentOverridePatch>
-      >(DOCS_OVERRIDES_STORAGE_KEY, {});
-      writeJsonStorage(DOCS_OVERRIDES_STORAGE_KEY, {
-        ...prevOverrides,
-        [docId]: {
-          ...(prevOverrides[docId] ?? {}),
-          deleteRequest: nextDeleteRequest,
-        },
-      });
-    },
-    []
-  );
-
         reason: trimmedReason,
         requestedBy: currentUserRecord.name,
         requestedById: currentUserRecord.id,
@@ -1858,9 +1859,9 @@ export default function App() {
       const now = new Date();
       const mm = String(now.getMonth() + 1).padStart(2, '0');
       const dd = String(now.getDate()).padStart(2, '0');
-      const newPost: BoardPost = {
       const effectiveAnonymous =
         canBoardCategoryBeAnonymous(category) && Boolean(isAnonymous);
+      const newPost: BoardPost = {
         id: `post-${Date.now()}`,
         category,
         title,
@@ -2770,8 +2771,11 @@ export default function App() {
   );
 
   const hasUnreadOrbAlert = pendingOrbAlerts.length > 0;
-  const isAlertOrbTopRight =
-    !isChatOpen && hasUnreadOrbAlert && hasOtherModalOpen;
+  const hasAnyDetailModalOpen = Boolean(
+    hasOtherModalOpen || isDocHistoryOpen || isGuideOpen
+  );
+  // Keep the orb persistently docked in the top-right corner while using any detail modal
+  const isOrbDockedTopRight = !isChatOpen && hasAnyDetailModalOpen;
 
   const defaultChatOrbPos = {
     x: Math.max(8, viewport.w - (isMobileViewport ? 98 : 118)),
@@ -2784,7 +2788,7 @@ export default function App() {
         : -12,
   };
 
-  const defaultAlertOrbPos = {
+  const defaultDockedOrbPos = {
     x: defaultChatOrbPos.x,
     y: selectedDocument
       ? isMobileViewport
@@ -2810,8 +2814,8 @@ export default function App() {
 
   const defaultOrbPos = isChatOpen
     ? defaultChatOrbPos
-    : isAlertOrbTopRight
-      ? defaultAlertOrbPos
+    : isOrbDockedTopRight
+      ? defaultDockedOrbPos
       : defaultIdleOrbPos;
 
   const activeOrbPos = orbPos
@@ -2823,33 +2827,40 @@ export default function App() {
     y: activeOrbPos.y + 58,
   };
 
-  // Automatically glide the AI orb back to its default home cradle when returning to the idle main screen
+  // Automatically glide the AI orb between the top-right detail dock and bottom-center home cradle
   const prevOrbContextRef = useRef({
     isChatOpen,
-    hasOtherModalOpen,
+    hasAnyDetailModalOpen,
     hasUnreadOrbAlert,
   });
   useEffect(() => {
     const prev = prevOrbContextRef.current;
     const chatJustClosed = prev.isChatOpen && !isChatOpen;
+    const modalJustOpened =
+      !prev.hasAnyDetailModalOpen && hasAnyDetailModalOpen && !isChatOpen;
     const modalJustClosedToHome =
-      prev.hasOtherModalOpen && !hasOtherModalOpen && !isChatOpen;
+      prev.hasAnyDetailModalOpen && !hasAnyDetailModalOpen && !isChatOpen;
     const alertJustClearedAtHome =
       prev.hasUnreadOrbAlert &&
       !hasUnreadOrbAlert &&
       !isChatOpen &&
-      !hasOtherModalOpen;
+      !hasAnyDetailModalOpen;
 
     prevOrbContextRef.current = {
       isChatOpen,
-      hasOtherModalOpen,
+      hasAnyDetailModalOpen,
       hasUnreadOrbAlert,
     };
 
-    if (chatJustClosed || modalJustClosedToHome || alertJustClearedAtHome) {
+    if (
+      chatJustClosed ||
+      modalJustOpened ||
+      modalJustClosedToHome ||
+      alertJustClearedAtHome
+    ) {
       setOrbPos(null);
     }
-  }, [isChatOpen, hasOtherModalOpen, hasUnreadOrbAlert]);
+  }, [isChatOpen, hasAnyDetailModalOpen, hasUnreadOrbAlert]);
 
   // If dragged while completely idle on the main screen (no chat, modal, or unread alert), gently return home after brief idle
   useEffect(() => {
@@ -2857,7 +2868,7 @@ export default function App() {
       !orbPos ||
       isDraggingOrb ||
       isChatOpen ||
-      hasOtherModalOpen ||
+      hasAnyDetailModalOpen ||
       hasUnreadOrbAlert
     ) {
       return;
@@ -2870,7 +2881,7 @@ export default function App() {
     orbPos,
     isDraggingOrb,
     isChatOpen,
-    hasOtherModalOpen,
+    hasAnyDetailModalOpen,
     hasUnreadOrbAlert,
   ]);
 
@@ -3141,6 +3152,8 @@ export default function App() {
         boardState={boardState}
         onUpdateBoard={handleUpdateBoard}
         onAddBoardPost={handleAddBoardPost}
+        onUpdateBoardPost={handleUpdateBoardPost}
+        onDeleteBoardPost={handleDeleteBoardPost}
         onToggleBoardBookmark={handleToggleBoardBookmark}
         onOpenBoardPost={handleOpenBoardPost}
         onAddBoardComment={handleAddBoardComment}
@@ -3152,8 +3165,6 @@ export default function App() {
         favoriteProjectIds={favoriteProjectIds}
         onOpenProjectShuffle={handleStageOpenProjectShuffle}
         users={users}
-        onUpdateBoardPost={handleUpdateBoardPost}
-        onDeleteBoardPost={handleDeleteBoardPost}
         onOpenUserHierarchy={handleStageOpenUserHierarchy}
         slides={slides}
         selectedSlideIds={selectedSlideIds}
@@ -4115,6 +4126,10 @@ export default function App() {
         onUpdateDocument={handleUpdateDocument}
         onLinkDocumentToFolder={handleLinkDocumentToFolder}
         onRequestDeleteDocument={handleRequestDeleteDocument}
+        deleteRequests={deleteRequests}
+        onCancelDeleteRequest={handleCancelDeleteRequest}
+        onApproveDeleteRequest={handleApproveDeleteRequest}
+        onRejectDeleteRequest={handleRejectDeleteRequest}
         hasDocumentDetailOpen={Boolean(selectedDocument)}
       />
 
@@ -4126,10 +4141,6 @@ export default function App() {
         viewerContext={viewerContext}
         onSelectDocumentById={(docId) => {
           const target = documents.find(
-        deleteRequests={deleteRequests}
-        onCancelDeleteRequest={handleCancelDeleteRequest}
-        onApproveDeleteRequest={handleApproveDeleteRequest}
-        onRejectDeleteRequest={handleRejectDeleteRequest}
             (doc) =>
               doc.id === docId && canUserAccessDocument(doc, viewerContext)
           );
@@ -4272,8 +4283,11 @@ export default function App() {
           ROOM_COLOR_THEMES.find((t) => t.id === state.themeId) ??
           ROOM_COLOR_THEMES[0]
         }
+        currentUserId={currentUserRecord.id}
         onUpdateBoard={handleUpdateBoard}
         onAddBoardPost={handleAddBoardPost}
+        onUpdateBoardPost={handleUpdateBoardPost}
+        onDeleteBoardPost={handleDeleteBoardPost}
         onToggleBoardBookmark={handleToggleBoardBookmark}
         onOpenBoardPost={handleOpenBoardPost}
         onAddBoardComment={handleAddBoardComment}
@@ -4283,11 +4297,8 @@ export default function App() {
       <QuickUploadRegisterModal
         isOpen={isQuickUploadModalOpen}
         initialFiles={quickUploadFiles ?? []}
-        currentUserId={currentUserRecord.id}
         users={users}
         projects={projects}
-        onUpdateBoardPost={handleUpdateBoardPost}
-        onDeleteBoardPost={handleDeleteBoardPost}
         defaultPermissionLevel={state.permissionLevel}
         onClose={() => setQuickUploadFiles(null)}
         onConfirmRegister={handleConfirmQuickUploadRegister}
@@ -4414,11 +4425,12 @@ export default function App() {
         )
           ? 'urgent'
           : 'normal';
-        const isOrbVisible =
-          isChatOpen || hasUnreadOrbAlert || !hasOtherModalOpen;
-        const showOrbToast = Boolean(visibleToastAlert && !isChatOpen);
+        const isOrbVisible = isLoggedIn;
+        const showOrbToast = Boolean(
+          isLoggedIn && visibleToastAlert && !isChatOpen
+        );
         const isToastUrgent = visibleToastAlert?.urgency === 'urgent';
-        const placeToastBeside = isAlertOrbTopRight || activeOrbPos.y < 140;
+        const placeToastBeside = isOrbDockedTopRight || activeOrbPos.y < 140;
         const toastOnRightSide = activeOrbAnchorCenter.x < viewport.w * 0.45;
 
         return (
@@ -4431,26 +4443,32 @@ export default function App() {
               }
             }}
             animate={
-              isChatOpen
+              !isLoggedIn
                 ? {
                     x: activeOrbPos.x,
-                    y: activeOrbPos.y,
-                    scale: isMobileViewport ? 0.62 : 0.72,
-                    opacity: 1,
+                    y: viewport.h + 100,
+                    scale: 0.85,
+                    opacity: 0,
                   }
-                : isAlertOrbTopRight
+                : isChatOpen
                   ? {
                       x: activeOrbPos.x,
                       y: activeOrbPos.y,
-                      scale: isMobileViewport ? 0.68 : 0.78,
+                      scale: isMobileViewport ? 0.62 : 0.72,
                       opacity: 1,
                     }
-                  : hasOtherModalOpen
+                  : isOrbDockedTopRight
                     ? {
                         x: activeOrbPos.x,
-                        y: viewport.h + 100,
-                        scale: 0.85,
-                        opacity: 0,
+                        y: activeOrbPos.y,
+                        scale: hasUnreadOrbAlert
+                          ? isMobileViewport
+                            ? 0.68
+                            : 0.78
+                          : isMobileViewport
+                            ? 0.62
+                            : 0.7,
+                        opacity: 1,
                       }
                     : {
                         x: activeOrbPos.x,
@@ -4478,7 +4496,10 @@ export default function App() {
                     }
             }
             className={`fixed top-0 left-0 touch-none ${
-              isChatOpen || hasUnreadOrbAlert ? 'z-[410]' : 'z-50'
+              isLoggedIn &&
+              (isChatOpen || hasUnreadOrbAlert || isOrbDockedTopRight)
+                ? 'z-[410]'
+                : 'z-50'
             } ${isOrbVisible ? 'pointer-events-auto' : 'pointer-events-none'}`}
             style={{ width: '132px', height: '116px' }}
           >
@@ -4625,7 +4646,7 @@ export default function App() {
               systemRole={currentSystemRole}
               tooltipText={isChatOpen ? '대화 닫기' : '대화 신청'}
               isTopRight={
-                isChatOpen || isAlertOrbTopRight || activeOrbPos.y < 120
+                isChatOpen || isOrbDockedTopRight || activeOrbPos.y < 120
               }
               tooltipSide={
                 activeOrbAnchorCenter.x < viewport.w * 0.35 ? 'right' : 'left'
@@ -4635,10 +4656,7 @@ export default function App() {
               alertUrgency={activeOrbUrgency}
               alertCount={pendingOrbAlerts.length}
               hideTooltip={showOrbToast}
-              paused={Boolean(
-                !isLoggedIn ||
-                  (!isChatOpen && !hasUnreadOrbAlert && hasOtherModalOpen)
-              )}
+              paused={!isLoggedIn}
               onClick={() => {
                 if (orbSuppressClickRef.current) return;
                 if (hasUnreadOrbAlert && !isChatOpen) {
