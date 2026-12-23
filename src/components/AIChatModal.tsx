@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { AnimatePresence, motion } from 'motion/react';
 import {
   AlertTriangle,
@@ -14,12 +15,17 @@ import {
   Loader2,
   Maximize2,
   Minimize2,
+  MoreVertical,
   Paperclip,
+  Pencil,
+  Pin,
+  PinOff,
   Plus,
   Search,
   Send,
   Shield,
   Sparkles,
+  Trash2,
   X,
 } from 'lucide-react';
 import {
@@ -94,6 +100,29 @@ export interface ChatThread {
   title: string;
   group: '오늘' | '어제' | '지난 7일' | '이전 기록';
   messages: ChatMessage[];
+  /** 상단 고정 여부 */
+  pinned?: boolean;
+  /** 상단 고정 시각 (ms) — 복수 고정 시 정렬 기준 */
+  pinnedAt?: number;
+  /** 대화 소유자 사용자 ID (본인의 대화만 삭제 가능) */
+  ownerId?: string;
+}
+
+const CHAT_THREADS_STORAGE_KEY = 'dseeker_ai_chat_threads_v1';
+
+function loadPersistedThreads(): ChatThread[] {
+  try {
+    const raw = localStorage.getItem(CHAT_THREADS_STORAGE_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed) && parsed.length > 0) {
+        return parsed as ChatThread[];
+      }
+    }
+  } catch {
+    // ignore storage errors
+  }
+  return INITIAL_THREADS;
 }
 
 interface AIChatModalProps {
@@ -301,8 +330,11 @@ export const AIChatModal: React.FC<AIChatModalProps> = ({
   onNavigateToProject,
   onNavigateToReport,
 }) => {
-  const [threads, setThreads] = useState<ChatThread[]>(INITIAL_THREADS);
-  const [activeThreadId, setActiveThreadId] = useState<string>('thread-today-1');
+  const currentUserId = viewerContext?.userId ?? 'current-user';
+  const [threads, setThreads] = useState<ChatThread[]>(loadPersistedThreads);
+  const [activeThreadId, setActiveThreadId] = useState<string>(
+    () => loadPersistedThreads()[0]?.id ?? 'thread-today-1'
+  );
   const consumedAlertIdsRef = useRef<Set<string>>(new Set());
   const [showMoreHistory, setShowMoreHistory] = useState(false);
   const [mobileHistoryOpen, setMobileHistoryOpen] = useState(false);
@@ -311,6 +343,64 @@ export const AIChatModal: React.FC<AIChatModalProps> = ({
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [attachOpen, setAttachOpen] = useState(false);
   const [attachedDocId, setAttachedDocId] = useState<string | null>(null);
+
+  // Thread management states (hover menu, inline rename, delete confirm modal)
+  const [openThreadMenu, setOpenThreadMenu] = useState<{
+    threadId: string;
+    top: number;
+    left: number;
+  } | null>(null);
+  const [renamingThreadId, setRenamingThreadId] = useState<string | null>(null);
+  const [renameDraft, setRenameDraft] = useState('');
+  const [renameEmptyError, setRenameEmptyError] = useState(false);
+  const [deleteConfirmThreadId, setDeleteConfirmThreadId] = useState<
+    string | null
+  >(null);
+
+  const threadMenuRef = useRef<HTMLDivElement | null>(null);
+  const renameInputRef = useRef<HTMLInputElement | null>(null);
+
+  // Persist thread changes (rename, pin/unpin, delete, new messages) across refreshes
+  useEffect(() => {
+    try {
+      localStorage.setItem(CHAT_THREADS_STORAGE_KEY, JSON.stringify(threads));
+    } catch {
+      // ignore storage quota errors
+    }
+  }, [threads]);
+
+  // Close thread action dropdown on outside pointer down or scroll
+  useEffect(() => {
+    if (!openThreadMenu) return;
+    const handleOutsidePointerDown = (e: PointerEvent) => {
+      if (
+        threadMenuRef.current &&
+        threadMenuRef.current.contains(e.target as Node)
+      ) {
+        return;
+      }
+      setOpenThreadMenu(null);
+    };
+    const handleWindowResizeOrScroll = () => setOpenThreadMenu(null);
+    window.addEventListener('pointerdown', handleOutsidePointerDown, true);
+    window.addEventListener('resize', handleWindowResizeOrScroll);
+    window.addEventListener('scroll', handleWindowResizeOrScroll, true);
+    return () => {
+      window.removeEventListener('pointerdown', handleOutsidePointerDown, true);
+      window.removeEventListener('resize', handleWindowResizeOrScroll);
+      window.removeEventListener('scroll', handleWindowResizeOrScroll, true);
+    };
+  }, [openThreadMenu]);
+
+  // Auto-focus & select text when entering inline rename mode
+  useEffect(() => {
+    if (!renamingThreadId) return;
+    const raf = window.requestAnimationFrame(() => {
+      renameInputRef.current?.focus();
+      renameInputRef.current?.select();
+    });
+    return () => window.cancelAnimationFrame(raf);
+  }, [renamingThreadId]);
 
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
@@ -375,6 +465,23 @@ export const AIChatModal: React.FC<AIChatModalProps> = ({
     if (!isOpen) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return;
+      if (deleteConfirmThreadId) {
+        e.stopPropagation();
+        setDeleteConfirmThreadId(null);
+        return;
+      }
+      if (renamingThreadId) {
+        e.stopPropagation();
+        setRenamingThreadId(null);
+        setRenameDraft('');
+        setRenameEmptyError(false);
+        return;
+      }
+      if (openThreadMenu) {
+        e.stopPropagation();
+        setOpenThreadMenu(null);
+        return;
+      }
       if (attachOpen) {
         setAttachOpen(false);
         return;
@@ -393,7 +500,17 @@ export const AIChatModal: React.FC<AIChatModalProps> = ({
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [isOpen, mode, attachOpen, hasOtherModalOpen, onChangeMode, onClose]);
+  }, [
+    isOpen,
+    mode,
+    attachOpen,
+    openThreadMenu,
+    renamingThreadId,
+    deleteConfirmThreadId,
+    hasOtherModalOpen,
+    onChangeMode,
+    onClose,
+  ]);
 
   useEffect(() => {
     if (isOpen) {
@@ -528,6 +645,133 @@ export const AIChatModal: React.FC<AIChatModalProps> = ({
     }
   };
 
+  const isOwnThread = (thread: ChatThread): boolean =>
+    !thread.ownerId || thread.ownerId === currentUserId;
+
+  const handleOpenThreadMenu = (
+    e: React.MouseEvent<HTMLButtonElement>,
+    threadId: string
+  ) => {
+    e.stopPropagation();
+    if (openThreadMenu?.threadId === threadId) {
+      setOpenThreadMenu(null);
+      return;
+    }
+    const rect = e.currentTarget.getBoundingClientRect();
+    const menuW = 148;
+    const menuH = 124;
+    const left = Math.max(
+      10,
+      Math.min(rect.right - menuW, window.innerWidth - menuW - 10)
+    );
+    const spaceBelow = window.innerHeight - rect.bottom;
+    const top =
+      spaceBelow >= menuH + 10
+        ? rect.bottom + 4
+        : Math.max(10, rect.top - menuH - 4);
+    setOpenThreadMenu({ threadId, top, left });
+  };
+
+  const handleStartRenameThread = (thread: ChatThread) => {
+    setOpenThreadMenu(null);
+    setRenamingThreadId(thread.id);
+    setRenameDraft(thread.title);
+    setRenameEmptyError(false);
+  };
+
+  const handleCancelRenameThread = () => {
+    setRenamingThreadId(null);
+    setRenameDraft('');
+    setRenameEmptyError(false);
+  };
+
+  const handleCommitRenameThread = (threadId: string) => {
+    const trimmed = renameDraft.trim();
+    if (!trimmed) {
+      setRenameEmptyError(true);
+      renameInputRef.current?.focus();
+      return;
+    }
+    setThreads((prev) =>
+      prev.map((t) => (t.id === threadId ? { ...t, title: trimmed } : t))
+    );
+    setRenamingThreadId(null);
+    setRenameDraft('');
+    setRenameEmptyError(false);
+  };
+
+  const handleTogglePinThread = (threadId: string) => {
+    setOpenThreadMenu(null);
+    setThreads((prev) =>
+      prev.map((t) =>
+        t.id === threadId
+          ? {
+              ...t,
+              pinned: !t.pinned,
+              pinnedAt: !t.pinned ? Date.now() : undefined,
+            }
+          : t
+      )
+    );
+  };
+
+  const handleRequestDeleteThread = (thread: ChatThread) => {
+    setOpenThreadMenu(null);
+    if (!isOwnThread(thread)) return;
+    setDeleteConfirmThreadId(thread.id);
+  };
+
+  const handleConfirmDeleteThread = () => {
+    if (!deleteConfirmThreadId) return;
+    const target = threads.find((t) => t.id === deleteConfirmThreadId);
+    if (!target || !isOwnThread(target)) {
+      setDeleteConfirmThreadId(null);
+      return;
+    }
+
+    const deletingActive = target.id === activeThread.id;
+    const remaining = threads.filter((t) => t.id !== target.id);
+
+    if (deletingActive) {
+      const existingEmpty = remaining.find(
+        (t) => t.group === '오늘' && t.messages.length === 0
+      );
+      if (existingEmpty) {
+        setThreads(remaining);
+        setActiveThreadId(existingEmpty.id);
+      } else {
+        const freshThread: ChatThread = {
+          id: `thread-${Date.now()}`,
+          title: '새로운 대화',
+          group: '오늘',
+          messages: [],
+          ownerId: currentUserId,
+        };
+        setThreads([freshThread, ...remaining]);
+        setActiveThreadId(freshThread.id);
+      }
+      setErrorMsg(null);
+      setAttachedDocId(null);
+    } else if (remaining.length === 0) {
+      const freshThread: ChatThread = {
+        id: `thread-${Date.now()}`,
+        title: '새로운 대화',
+        group: '오늘',
+        messages: [],
+        ownerId: currentUserId,
+      };
+      setThreads([freshThread]);
+      setActiveThreadId(freshThread.id);
+    } else {
+      setThreads(remaining);
+    }
+
+    if (renamingThreadId === target.id) {
+      handleCancelRenameThread();
+    }
+    setDeleteConfirmThreadId(null);
+  };
+
   const handleNewConversation = () => {
     const emptyToday = threads.find(
       (t) => t.group === '오늘' && t.messages.length === 0
@@ -544,6 +788,7 @@ export const AIChatModal: React.FC<AIChatModalProps> = ({
       title: '새로운 대화',
       group: '오늘',
       messages: [],
+      ownerId: currentUserId,
     };
     setThreads((prev) => [newThread, ...prev]);
     setActiveThreadId(newThread.id);
@@ -1088,6 +1333,117 @@ export const AIChatModal: React.FC<AIChatModalProps> = ({
     </div>
   );
 
+  const pinnedThreads = useMemo(
+    () =>
+      threads
+        .filter((t) => t.pinned)
+        .sort((a, b) => (b.pinnedAt ?? 0) - (a.pinnedAt ?? 0)),
+    [threads]
+  );
+
+  const renderThreadRow = (thread: ChatThread, onPickThread?: () => void) => {
+    const selected = thread.id === activeThread.id;
+    const isRenaming = renamingThreadId === thread.id;
+    const isMenuOpen = openThreadMenu?.threadId === thread.id;
+
+    if (isRenaming) {
+      return (
+        <div
+          key={thread.id}
+          className="px-1.5 py-1 rounded-md ds-surface-card-active space-y-1"
+          onClick={(e) => e.stopPropagation()}
+        >
+          <input
+            ref={renameInputRef}
+            type="text"
+            value={renameDraft}
+            onChange={(e) => {
+              setRenameDraft(e.target.value);
+              if (renameEmptyError && e.target.value.trim()) {
+                setRenameEmptyError(false);
+              }
+            }}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') {
+                e.preventDefault();
+                e.stopPropagation();
+                handleCommitRenameThread(thread.id);
+              } else if (e.key === 'Escape') {
+                e.preventDefault();
+                e.stopPropagation();
+                handleCancelRenameThread();
+              }
+            }}
+            onBlur={() => {
+              if (renameDraft.trim()) {
+                handleCommitRenameThread(thread.id);
+              } else {
+                handleCancelRenameThread();
+              }
+            }}
+            aria-label="대화 제목 변경"
+            placeholder="대화 제목을 입력하세요"
+            className={`w-full px-2 py-1 rounded ds-input text-[12px] text-ds-ink focus:outline-none ${
+              renameEmptyError ? 'border-status-danger-border ring-1 ring-status-danger' : ''
+            }`}
+          />
+          {renameEmptyError && (
+            <p className="text-[10.5px] text-status-danger-text px-0.5">
+              공백만 입력할 수 없습니다.
+            </p>
+          )}
+        </div>
+      );
+    }
+
+    return (
+      <div
+        key={thread.id}
+        className={`group/thread relative flex items-center gap-0.5 rounded-md transition-all ${
+          selected
+            ? 'ds-surface-card-active text-ds-ink font-medium'
+            : 'text-ds-ink/75 hover:text-ds-ink hover:bg-ds-ink/8'
+        }`}
+      >
+        <button
+          type="button"
+          onClick={() => {
+            setActiveThreadId(thread.id);
+            setErrorMsg(null);
+            setOpenThreadMenu(null);
+            onPickThread?.();
+          }}
+          className="flex-1 min-w-0 text-left pl-2.5 pr-1 py-2 text-[12.5px] leading-snug flex items-center gap-1.5 cursor-pointer"
+          title={thread.title}
+        >
+          {thread.pinned && (
+            <Pin
+              aria-label="상단 고정됨"
+              className="w-3 h-3 shrink-0 ds-accent-icon"
+            />
+          )}
+          <span className="truncate">{thread.title}</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={(e) => handleOpenThreadMenu(e, thread.id)}
+          aria-label={`${thread.title} 더보기`}
+          aria-haspopup="menu"
+          aria-expanded={isMenuOpen}
+          title="더보기"
+          className={`w-6 h-6 mr-1 rounded-md flex items-center justify-center shrink-0 transition-opacity cursor-pointer ${
+            isMenuOpen
+              ? 'opacity-100 bg-ds-ink/14 text-ds-ink'
+              : 'opacity-0 group-hover/thread:opacity-100 focus-visible:opacity-100 text-ds-ink/60 hover:text-ds-ink hover:bg-ds-ink/12'
+          }`}
+        >
+          <MoreVertical className="w-3.5 h-3.5" />
+        </button>
+      </div>
+    );
+  };
+
   const renderHistoryList = (onPickThread?: () => void) => (
     <>
       <div className="flex flex-col min-h-0 flex-1">
@@ -1108,36 +1464,27 @@ export const AIChatModal: React.FC<AIChatModalProps> = ({
             대화 내역
           </div>
 
+          {pinnedThreads.length > 0 && (
+            <div className="space-y-1">
+              <div className="text-[11px] font-medium ds-accent-text px-1.5 flex items-center gap-1">
+                <Pin className="w-3 h-3 shrink-0" />
+                <span>고정됨</span>
+              </div>
+              {pinnedThreads.map((thread) =>
+                renderThreadRow(thread, onPickThread)
+              )}
+            </div>
+          )}
+
           {visibleGroups.map((group) => {
-            const items = threads.filter((t) => t.group === group);
+            const items = threads.filter((t) => !t.pinned && t.group === group);
             if (items.length === 0) return null;
             return (
               <div key={group} className="space-y-1">
                 <div className="text-[11px] font-medium text-ds-ink/42 px-1.5">
                   {group}
                 </div>
-                {items.map((thread) => {
-                  const selected = thread.id === activeThread.id;
-                  return (
-                    <button
-                      key={thread.id}
-                      type="button"
-                      onClick={() => {
-                        setActiveThreadId(thread.id);
-                        setErrorMsg(null);
-                        onPickThread?.();
-                      }}
-                      className={`w-full text-left px-2.5 py-2 text-[12.5px] leading-snug truncate transition-all cursor-pointer rounded-md ${
-                        selected
-                          ? 'ds-surface-card-active text-ds-ink font-medium'
-                          : 'text-ds-ink/75 hover:text-ds-ink hover:bg-ds-ink/8'
-                      }`}
-                      title={thread.title}
-                    >
-                      {thread.title}
-                    </button>
-                  );
-                })}
+                {items.map((thread) => renderThreadRow(thread, onPickThread))}
               </div>
             );
           })}
@@ -1212,6 +1559,7 @@ export const AIChatModal: React.FC<AIChatModalProps> = ({
   }, [anchorCenter, viewport, isMobileViewport]);
 
   return (
+    <>
     <AnimatePresence mode="wait">
       {isOpen && mode === 'mini' && (
         /* ==================== NON-BLOCKING FLOATING MINI CHAT (AUTO-FOLLOWS DRAGGABLE ORB) ==================== */
@@ -1610,5 +1958,163 @@ export const AIChatModal: React.FC<AIChatModalProps> = ({
         </motion.div>
       )}
     </AnimatePresence>
+
+      {/* ==================== THREAD ACTION DROPDOWN MENU (PORTAL) ==================== */}
+      {isOpen &&
+        openThreadMenu &&
+        (() => {
+          const menuThread = threads.find(
+            (t) => t.id === openThreadMenu.threadId
+          );
+          if (!menuThread) return null;
+          const canDeleteThis = isOwnThread(menuThread);
+
+          return createPortal(
+            <div
+              ref={threadMenuRef}
+              role="menu"
+              aria-label={`${menuThread.title} 관리 메뉴`}
+              data-ui-chrome
+              onPointerDown={(e) => e.stopPropagation()}
+              style={{
+                top: `${openThreadMenu.top}px`,
+                left: `${openThreadMenu.left}px`,
+              }}
+              className="fixed z-[450] w-[148px] rounded-xl ds-modal-shell border border-ds-border shadow-2xl p-1 text-ds-ink"
+            >
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => handleStartRenameThread(menuThread)}
+                className="w-full px-2.5 py-2 rounded-lg text-left text-xs font-medium text-ds-ink/88 hover:text-ds-ink hover:bg-ds-ink/10 flex items-center gap-2 transition-colors cursor-pointer"
+              >
+                <Pencil className="w-3.5 h-3.5 shrink-0 text-ds-ink/70" />
+                <span>제목 변경</span>
+              </button>
+
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => handleTogglePinThread(menuThread.id)}
+                className="w-full px-2.5 py-2 rounded-lg text-left text-xs font-medium text-ds-ink/88 hover:text-ds-ink hover:bg-ds-ink/10 flex items-center gap-2 transition-colors cursor-pointer"
+              >
+                {menuThread.pinned ? (
+                  <>
+                    <PinOff className="w-3.5 h-3.5 shrink-0 text-ds-ink/70" />
+                    <span>고정 해제</span>
+                  </>
+                ) : (
+                  <>
+                    <Pin className="w-3.5 h-3.5 shrink-0 text-ds-ink/70" />
+                    <span>상단 고정</span>
+                  </>
+                )}
+              </button>
+
+              <div className="my-1 border-t border-ds-ink/10" />
+
+              <button
+                type="button"
+                role="menuitem"
+                disabled={!canDeleteThis}
+                title={
+                  canDeleteThis
+                    ? '대화 삭제'
+                    : '본인의 대화만 삭제할 수 있습니다.'
+                }
+                onClick={() => handleRequestDeleteThread(menuThread)}
+                className={`w-full px-2.5 py-2 rounded-lg text-left text-xs font-medium flex items-center gap-2 transition-colors ${
+                  canDeleteThis
+                    ? 'text-status-danger-text hover:bg-status-danger-soft cursor-pointer'
+                    : 'text-ds-ink/35 cursor-not-allowed'
+                }`}
+              >
+                <Trash2 className="w-3.5 h-3.5 shrink-0" />
+                <span>대화 삭제</span>
+              </button>
+            </div>,
+            document.body
+          );
+        })()}
+
+      {/* ==================== THREAD DELETE CONFIRMATION MODAL (PORTAL) ==================== */}
+      {isOpen &&
+        deleteConfirmThreadId &&
+        (() => {
+          const targetThread = threads.find(
+            (t) => t.id === deleteConfirmThreadId
+          );
+          if (!targetThread) return null;
+
+          return createPortal(
+            <div
+              data-ui-chrome
+              onPointerDown={(e) => e.stopPropagation()}
+              onClick={() => setDeleteConfirmThreadId(null)}
+              className="fixed inset-0 z-[460] ds-modal-scrim flex items-center justify-center p-4"
+            >
+              <div
+                role="dialog"
+                aria-modal="true"
+                aria-label="대화 삭제 확인"
+                onClick={(e) => e.stopPropagation()}
+                className="w-full max-w-[380px] rounded-2xl ds-modal-shell border border-ds-border shadow-2xl p-5 text-ds-ink space-y-4"
+              >
+                <div className="flex items-start justify-between gap-3">
+                  <div className="flex items-center gap-2.5">
+                    <span className="w-9 h-9 rounded-xl ds-badge-danger flex items-center justify-center shrink-0">
+                      <Trash2 className="w-4 h-4" />
+                    </span>
+                    <div>
+                      <h3 className="text-sm font-semibold text-ds-ink">
+                        이 대화를 삭제하시겠습니까?
+                      </h3>
+                      <p className="text-[11.5px] text-ds-ink/60 mt-0.5">
+                        삭제된 대화는 목록에서 즉시 제거됩니다.
+                      </p>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setDeleteConfirmThreadId(null)}
+                    aria-label="닫기"
+                    className="w-7 h-7 rounded-lg hover:bg-ds-ink/12 flex items-center justify-center text-ds-ink/60 hover:text-ds-ink cursor-pointer"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+
+                <div className="rounded-xl bg-ds-ink/[0.05] border border-ds-ink/10 px-3.5 py-2.5 text-xs">
+                  <div className="font-semibold text-ds-ink truncate">
+                    {targetThread.title}
+                  </div>
+                  <p className="text-[11px] text-ds-ink/55 mt-1">
+                    다른 대화 및 원본 문서에는 영향을 주지 않습니다.
+                  </p>
+                </div>
+
+                <div className="flex items-center justify-end gap-2 pt-1">
+                  <button
+                    type="button"
+                    onClick={() => setDeleteConfirmThreadId(null)}
+                    className="px-3.5 py-2 rounded-xl bg-ds-ink/[0.08] hover:bg-ds-ink/[0.15] text-xs font-semibold text-ds-ink transition-colors cursor-pointer"
+                  >
+                    취소
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleConfirmDeleteThread}
+                    className="px-3.5 py-2 rounded-xl ds-btn-danger-solid text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                    <span>삭제</span>
+                  </button>
+                </div>
+              </div>
+            </div>,
+            document.body
+          );
+        })()}
+    </>
   );
 };
