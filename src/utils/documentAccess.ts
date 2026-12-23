@@ -5,6 +5,7 @@ import {
   PermissionLevelId,
 } from '../types/bedroom';
 import {
+  ORG_DEPARTMENT_TREE,
   ORG_SCOPE_MAP,
   SystemRole,
   UserItem,
@@ -44,21 +45,21 @@ export const DOCUMENT_VISIBILITY_OPTIONS: DocumentVisibilityOption[] = [
     id: 'division',
     title: '본부 공개',
     shortLabel: '본부',
-    description: '동일 본부 구성원 및 지정 조직이 열람할 수 있습니다.',
+    description: '소속 본부 구성원이 열람할 수 있습니다.',
     minPermission: 1,
   },
   {
     id: 'team',
     title: '팀/부서 공개',
     shortLabel: '팀',
-    description: '소속 부서·팀 구성원 중심으로 열람을 제한합니다.',
+    description: '소속 팀·부서 구성원이 열람할 수 있습니다.',
     minPermission: 2,
   },
   {
     id: 'personal',
     title: '개인 비공개',
     shortLabel: '개인',
-    description: '작성자 본인과 개별 허용 대상만 열람할 수 있습니다.',
+    description: '작성자 본인과 추가 허용 대상만 열람할 수 있습니다.',
     minPermission: 3,
   },
 ];
@@ -94,15 +95,105 @@ export function isDocumentOwner(
 }
 
 /**
+ * Returns true if the user cannot be blocked from the document under policy:
+ * - Document owner (author)
+ * - Mandatory system administrators (최고관리자 / 시스템운용자)
+ */
+export function isProtectedFromDocumentBlock(
+  doc: ArchiveDocument,
+  user: {
+    id?: string;
+    userId?: string;
+    name?: string;
+    userName?: string;
+    systemRole?: SystemRole;
+  }
+): boolean {
+  if (isDocumentOwner(doc, user)) return true;
+  return (
+    user.systemRole === '최고관리자' || user.systemRole === '시스템운용자'
+  );
+}
+
+/**
+ * Checks whether an organization scope ID (본부/실 or 팀) covers the given user.
+ */
+export function doesOrgScopeCoverUser(
+  scopeId: string,
+  user: { department: string; team?: string }
+): boolean {
+  const opt = ORG_SCOPE_MAP[scopeId];
+  if (!opt) return false;
+  if (opt.type === '본부/실') {
+    return user.department === opt.department;
+  }
+  return user.department === opt.department && user.team === opt.team;
+}
+
+/**
+ * Checks whether org scope `parentScopeId` encompasses `childScopeId`
+ * (e.g., 본부 scope encompasses its child 팀 scopes, or identical scope).
+ */
+export function doesOrgScopeEncompassOrg(
+  parentScopeId: string,
+  childScopeId: string
+): boolean {
+  if (parentScopeId === childScopeId) return true;
+  const parent = ORG_SCOPE_MAP[parentScopeId];
+  const child = ORG_SCOPE_MAP[childScopeId];
+  if (!parent || !child) return false;
+  return parent.type === '본부/실' && child.department === parent.department;
+}
+
+/**
+ * Migrates legacy `viewOrgScopes` into `allowedOrgScopes` without data loss.
+ */
+export function getDocumentAllowedOrgScopes(doc: ArchiveDocument): string[] {
+  const merged = new Set<string>();
+  for (const id of doc.allowedOrgScopes ?? []) {
+    if (ORG_SCOPE_MAP[id]) merged.add(id);
+  }
+  for (const id of doc.viewOrgScopes ?? []) {
+    if (ORG_SCOPE_MAP[id]) merged.add(id);
+  }
+  return Array.from(merged);
+}
+
+/**
+ * Checks whether an organization scope (본부/실 or 팀) is already covered by
+ * the document's default visibilityScope (BEFORE additional allow/block rules).
+ */
+export function isOrgScopeCoveredByDefaultScope(
+  doc: ArchiveDocument,
+  scopeId: string
+): boolean {
+  const opt = ORG_SCOPE_MAP[scopeId];
+  if (!opt) return false;
+  const scope = inferDocumentVisibilityScope(doc);
+
+  if (scope === 'company') return true;
+  if (scope === 'personal') return false;
+
+  if (scope === 'division') {
+    return (
+      opt.department === doc.division || opt.department === doc.department
+    );
+  }
+
+  // 'team' scope
+  if (opt.type === '팀') {
+    return (
+      opt.team === doc.department ||
+      (opt.department === doc.division && opt.team === doc.department)
+    );
+  }
+  // opt.type === '본부/실': only covered in 'team' mode if doc.department IS the division itself
+  return opt.department === doc.department;
+}
+
+/**
  * Checks whether a user is covered by the document's default viewing scope
- * (BEFORE applying individual allow/block overrides).
- *
- * Conservative policy:
- * - For legacy documents without an explicit `visibilityScope`, preserves the
- *   existing `doc.minPermission <= user.permissionLevel` rule without breaking
- *   existing sample data visibility.
- * - Once `visibilityScope` is explicitly saved (via upload or viewing-scope drawer),
- *   evaluates 전사 / 본부 / 팀 / 개인 + optional `viewOrgScopes` faithfully.
+ * (BEFORE applying additional allow or block overrides).
  */
 export function isUserCoveredByDefaultScope(
   doc: ArchiveDocument,
@@ -118,57 +209,94 @@ export function isUserCoveredByDefaultScope(
     return doc.minPermission <= user.permissionLevel;
   }
 
-  // Highest system admin has full governance visibility unless explicitly blocked (handled in canUserAccessDocument)
-  if (user.systemRole === '최고관리자') {
-    return doc.visibilityScope !== 'personal' || doc.minPermission <= user.permissionLevel;
-  }
-
   if (doc.visibilityScope === 'company') {
-    return doc.minPermission <= user.permissionLevel;
+    return true;
   }
 
   if (doc.visibilityScope === 'personal') {
     return false;
   }
 
-  // Check optional explicit org scopes selected on document
-  if (doc.viewOrgScopes && doc.viewOrgScopes.length > 0) {
-    const matchesOrgScope = doc.viewOrgScopes.some((scopeId) => {
-      const opt = ORG_SCOPE_MAP[scopeId];
-      if (!opt) return false;
-      if (opt.type === '본부/실') {
-        return user.department === opt.department;
-      }
-      return user.department === opt.department && user.team === opt.team;
-    });
-    if (matchesOrgScope) return true;
+  if (
+    user.systemRole === '최고관리자' ||
+    user.systemRole === '시스템운용자'
+  ) {
+    return true;
   }
 
   if (doc.visibilityScope === 'division') {
-    if (
-      user.department === doc.division ||
-      user.department === doc.department ||
-      user.systemRole === '시스템운용자'
-    ) {
+    if (user.department === doc.division || user.department === doc.department) {
       return true;
-    }
-    // Also honor user's configured viewing scopes if they cover the document's division/department
-    if (user.viewScopes && user.viewScopes.length > 0) {
-      return user.viewScopes.some((scopeId) => {
-        const opt = ORG_SCOPE_MAP[scopeId];
-        return (
-          opt &&
-          (opt.department === doc.division || opt.department === doc.department)
-        );
-      });
     }
     return false;
   }
 
   // 'team' scope
+  const docDeptNode = ORG_DEPARTMENT_TREE.find(
+    (d) => d.department === doc.department
+  );
+  if (docDeptNode) {
+    // Document belongs directly to a division/department level
+    return user.department === doc.department;
+  }
+  return Boolean(user.team && user.team === doc.department);
+}
+
+/**
+ * Checks whether a user is reachable by (Default Scope + Additional Allowed Orgs/Users),
+ * BEFORE applying Block rules.
+ */
+export function isUserAllowedBeforeBlock(
+  doc: ArchiveDocument,
+  user: Pick<UserItem, 'id' | 'name' | 'team' | 'systemRole' | 'permissionLevel'> & {
+    department: string;
+    viewScopes?: string[];
+  }
+): boolean {
+  if (isUserCoveredByDefaultScope(doc, user)) return true;
+  if (doc.allowedUserIds?.includes(user.id)) return true;
+  const allowedOrgs = getDocumentAllowedOrgScopes(doc);
+  if (allowedOrgs.some((scopeId) => doesOrgScopeCoverUser(scopeId, user))) {
+    return true;
+  }
+  return false;
+}
+
+/**
+ * Checks whether an organization scope is reachable by (Default Scope + Additional Allowed Orgs),
+ * meaning it (or its sub-teams/members) can be targeted for blocking.
+ */
+export function isOrgScopeReachableForBlock(
+  doc: ArchiveDocument,
+  scopeId: string
+): boolean {
+  if (isOrgScopeCoveredByDefaultScope(doc, scopeId)) return true;
+  const allowedOrgs = getDocumentAllowedOrgScopes(doc);
+  return allowedOrgs.some((allowedId) =>
+    doesOrgScopeEncompassOrg(allowedId, scopeId)
+  );
+}
+
+/**
+ * Checks whether a user is blocked by explicit blockedUserIds or blockedOrgScopes.
+ * Protected users (document owner & mandatory system admins) are never blocked.
+ */
+export function isUserBlockedFromDocument(
+  doc: ArchiveDocument,
+  user: {
+    id: string;
+    name: string;
+    department: string;
+    team?: string;
+    systemRole?: SystemRole;
+  }
+): boolean {
+  if (isProtectedFromDocumentBlock(doc, user)) return false;
+  if (doc.blockedUserIds?.includes(user.id)) return true;
   if (
-    user.department === doc.department ||
-    (user.team && user.team === doc.department)
+    doc.blockedOrgScopes?.some((scopeId) =>
+      doesOrgScopeCoverUser(scopeId, user)
+    )
   ) {
     return true;
   }
@@ -179,11 +307,9 @@ export function isUserCoveredByDefaultScope(
  * Unified document read-access check across FolderBrowserModal, IntegratedSearchModal,
  * RecentDocumentsModal, SpatialCardRibbon, AIChatModal, and DocumentDetailModal.
  *
- * Precedence:
- * 1. Document author is always allowed (cannot be blocked from own document).
- * 2. Explicit `blockedUserIds` denies access even if covered by default scope.
- * 3. Explicit `allowedUserIds` grants access even if outside default scope.
- * 4. Otherwise falls back to `isUserCoveredByDefaultScope`.
+ * Policy: Final Allowed = (Default Scope + Additional Allowed Orgs/Users) - Blocked Orgs/Users
+ * - Block takes precedence over Allow when overlapping (e.g., Allow Division + Block User/Team inside it).
+ * - Document author and mandatory system admins are excluded from blocking.
  */
 export function canUserAccessDocument(
   doc: ArchiveDocument,
@@ -191,15 +317,7 @@ export function canUserAccessDocument(
 ): boolean {
   if (isDocumentOwner(doc, viewer)) return true;
 
-  if (doc.blockedUserIds && doc.blockedUserIds.includes(viewer.userId)) {
-    return false;
-  }
-
-  if (doc.allowedUserIds && doc.allowedUserIds.includes(viewer.userId)) {
-    return true;
-  }
-
-  return isUserCoveredByDefaultScope(doc, {
+  const userLike = {
     id: viewer.userId,
     name: viewer.userName,
     department: viewer.department,
@@ -207,7 +325,17 @@ export function canUserAccessDocument(
     systemRole: viewer.systemRole,
     permissionLevel: viewer.permissionLevel,
     viewScopes: viewer.viewScopes,
-  });
+  };
+
+  if (!isUserAllowedBeforeBlock(doc, userLike)) {
+    return false;
+  }
+
+  if (isUserBlockedFromDocument(doc, userLike)) {
+    return false;
+  }
+
+  return true;
 }
 
 export interface DocumentManagementCapabilities {
@@ -290,47 +418,48 @@ export function formatDocumentScopeSummary(
   const scope = inferDocumentVisibilityScope(doc);
   const labels: string[] = [];
 
-  if (doc.viewOrgScopes && doc.viewOrgScopes.length > 0) {
-    for (const scopeId of doc.viewOrgScopes) {
-      const opt = ORG_SCOPE_MAP[scopeId];
-      if (opt) labels.push(opt.label);
-    }
+  if (scope === 'company') {
+    labels.push('전사');
+  } else if (scope === 'division') {
+    labels.push(doc.division || '본부');
+  } else if (scope === 'team') {
+    labels.push(doc.department || '팀');
+  } else {
+    labels.push(`개인 (${doc.author})`);
   }
 
-  if (labels.length === 0) {
-    if (scope === 'company') {
-      labels.push('전사');
-    } else if (scope === 'division') {
-      labels.push(doc.division || '본부');
-    } else if (scope === 'team') {
-      labels.push(doc.department || '팀');
-    } else {
-      labels.push(`개인 (${doc.author})`);
-    }
-  }
+  const allowedOrgs = getDocumentAllowedOrgScopes(doc);
+  const allowedUsers = doc.allowedUserIds ?? [];
+  const blockedOrgs = doc.blockedOrgScopes ?? [];
+  const blockedUsers = doc.blockedUserIds ?? [];
 
-  const allowCount = doc.allowedUserIds?.length ?? 0;
-  const blockCount = doc.blockedUserIds?.length ?? 0;
-
-  if (allowCount > 0) {
-    const names = (doc.allowedUserIds ?? [])
+  if (allowedOrgs.length > 0 || allowedUsers.length > 0) {
+    const orgLabels = allowedOrgs
+      .map((id) => ORG_SCOPE_MAP[id]?.label)
+      .filter((l): l is string => Boolean(l));
+    const userLabels = allowedUsers
       .map((id) => userNameById?.get(id))
       .filter((n): n is string => Boolean(n));
+    const combined = [...orgLabels, ...userLabels];
     labels.push(
-      names.length > 0
-        ? `개별 허용: ${names.slice(0, 3).join(', ')}${names.length > 3 ? ` 외 ${names.length - 3}명` : ''}`
-        : `개별 허용 ${allowCount}명`
+      combined.length > 0
+        ? `추가 허용: ${combined.slice(0, 3).join(', ')}${combined.length > 3 ? ` 외 ${combined.length - 3}건` : ''}`
+        : `추가 허용: 조직 ${allowedOrgs.length}개 · 사용자 ${allowedUsers.length}명`
     );
   }
 
-  if (blockCount > 0) {
-    const names = (doc.blockedUserIds ?? [])
+  if (blockedOrgs.length > 0 || blockedUsers.length > 0) {
+    const orgLabels = blockedOrgs
+      .map((id) => ORG_SCOPE_MAP[id]?.label)
+      .filter((l): l is string => Boolean(l));
+    const userLabels = blockedUsers
       .map((id) => userNameById?.get(id))
       .filter((n): n is string => Boolean(n));
+    const combined = [...orgLabels, ...userLabels];
     labels.push(
-      names.length > 0
-        ? `열람 차단: ${names.slice(0, 3).join(', ')}${names.length > 3 ? ` 외 ${names.length - 3}명` : ''}`
-        : `열람 차단 ${blockCount}명`
+      combined.length > 0
+        ? `열람 차단: ${combined.slice(0, 3).join(', ')}${combined.length > 3 ? ` 외 ${combined.length - 3}건` : ''}`
+        : `열람 차단: 조직 ${blockedOrgs.length}개 · 사용자 ${blockedUsers.length}명`
     );
   }
 

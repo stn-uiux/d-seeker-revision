@@ -5,6 +5,7 @@ import {
   AlertTriangle,
   Building2,
   Check,
+  Download,
   FileText,
   FolderKanban,
   FolderPlus,
@@ -14,7 +15,9 @@ import {
   Search,
   Shield,
   Trash2,
+  User,
   UserCheck,
+  Users,
   UserX,
   X,
 } from 'lucide-react';
@@ -26,9 +29,8 @@ import {
   getDocumentTypes,
 } from '../types/bedroom';
 import {
-  makeDeptScopeId,
-  makeTeamScopeId,
-  ORG_DEPARTMENT_TREE,
+  ORG_SCOPE_MAP,
+  ORG_SCOPE_OPTIONS,
   UserItem,
 } from '../data/users';
 import { matchesProjectQuery, ProjectItem } from '../data/projects';
@@ -36,9 +38,14 @@ import {
   DOCUMENT_VISIBILITY_MAP,
   DOCUMENT_VISIBILITY_OPTIONS,
   DocumentViewerContext,
+  getDocumentAllowedOrgScopes,
   getDocumentManagementCapabilities,
   inferDocumentVisibilityScope,
   isDocumentOwner,
+  isOrgScopeCoveredByDefaultScope,
+  isOrgScopeReachableForBlock,
+  isProtectedFromDocumentBlock,
+  isUserAllowedBeforeBlock,
   isUserCoveredByDefaultScope,
 } from '../utils/documentAccess';
 
@@ -48,6 +55,7 @@ import {
 interface DocumentActionMenuProps {
   doc: ArchiveDocument;
   viewer: DocumentViewerContext;
+  onDownload?: (doc: ArchiveDocument) => void;
   onEditInfo: (doc: ArchiveDocument) => void;
   onManageScope: (doc: ArchiveDocument) => void;
   onAddToUserFolder: (doc: ArchiveDocument) => void;
@@ -58,6 +66,7 @@ interface DocumentActionMenuProps {
 export const DocumentActionMenu: React.FC<DocumentActionMenuProps> = ({
   doc,
   viewer,
+  onDownload,
   onEditInfo,
   onManageScope,
   onAddToUserFolder,
@@ -90,7 +99,13 @@ export const DocumentActionMenu: React.FC<DocumentActionMenuProps> = ({
     const rect = triggerRef.current?.getBoundingClientRect();
     if (rect) {
       const menuW = 196;
-      const menuH = 188;
+      const visibleItemCount =
+        (onDownload ? 1 : 0) +
+        (capabilities.canAddToUserFolder ? 1 : 0) +
+        (capabilities.canEditInfo ? 1 : 0) +
+        (capabilities.canManageScope ? 1 : 0) +
+        (capabilities.canRequestDelete ? 1 : 0);
+      const menuH = Math.max(56, visibleItemCount * 36 + 24);
       const left = Math.max(
         10,
         Math.min(rect.right - menuW, window.innerWidth - menuW - 10)
@@ -169,132 +184,241 @@ export const DocumentActionMenu: React.FC<DocumentActionMenuProps> = ({
             style={{ top: menuPos.top, left: menuPos.left }}
             className="fixed z-[230] w-[196px] rounded-xl ds-modal-shell border border-ds-ink/18 shadow-2xl p-1.5 text-ds-ink flex flex-col gap-0.5"
           >
-            {/* 1. 문서 정보 수정 */}
-            <button
-              type="button"
-              role="menuitem"
-              disabled={!capabilities.canEditInfo}
-              title={
-                capabilities.canEditInfo
-                  ? '문서명, 문서 유형, 프로젝트를 수정합니다'
-                  : capabilities.deniedReason
-              }
-              onClick={() => {
-                setOpen(false);
-                if (capabilities.canEditInfo) onEditInfo(doc);
-              }}
-              className={`w-full px-2.5 py-2 rounded-lg text-left text-xs font-medium flex items-center justify-between gap-2 transition-colors ${
-                capabilities.canEditInfo
-                  ? 'text-ds-ink hover:bg-ds-ink/10 cursor-pointer'
-                  : 'text-ds-ink/35 cursor-not-allowed'
-              }`}
-            >
-              <span className="flex items-center gap-2 min-w-0">
-                <Pencil className="w-3.5 h-3.5 shrink-0" />
-                <span className="truncate">문서 정보 수정</span>
-              </span>
-              {!capabilities.canEditInfo && (
-                <Lock className="w-3 h-3 shrink-0 opacity-60" />
-              )}
-            </button>
+            {/* 다운로드 (열람 가능 사용자 공통) */}
+            {onDownload && (
+              <button
+                type="button"
+                role="menuitem"
+                title="문서 파일 다운로드"
+                onClick={() => {
+                  setOpen(false);
+                  onDownload(doc);
+                }}
+                className="w-full px-2.5 py-2 rounded-lg text-left text-xs font-medium flex items-center gap-2 text-ds-ink hover:bg-ds-ink/10 transition-colors cursor-pointer"
+              >
+                <Download className="w-3.5 h-3.5 shrink-0" />
+                <span className="truncate">다운로드</span>
+              </button>
+            )}
 
-            {/* 2. 열람 범위 관리 */}
-            <button
-              type="button"
-              role="menuitem"
-              disabled={!capabilities.canManageScope}
-              title={
-                capabilities.canManageScope
-                  ? '기본 열람 범위 및 개별 허용/차단 대상을 관리합니다'
-                  : capabilities.deniedReason
-              }
-              onClick={() => {
-                setOpen(false);
-                if (capabilities.canManageScope) onManageScope(doc);
-              }}
-              className={`w-full px-2.5 py-2 rounded-lg text-left text-xs font-medium flex items-center justify-between gap-2 transition-colors ${
-                capabilities.canManageScope
-                  ? 'text-ds-ink hover:bg-ds-ink/10 cursor-pointer'
-                  : 'text-ds-ink/35 cursor-not-allowed'
-              }`}
-            >
-              <span className="flex items-center gap-2 min-w-0">
-                <Shield className="w-3.5 h-3.5 shrink-0" />
-                <span className="truncate">열람 범위 관리</span>
-              </span>
-              {!capabilities.canManageScope && (
-                <Lock className="w-3 h-3 shrink-0 opacity-60" />
-              )}
-            </button>
-
-            {/* 3. 사용자 폴더에 추가 */}
-            <button
-              type="button"
-              role="menuitem"
-              disabled={!capabilities.canAddToUserFolder}
-              title="원본 이동·복제 없이 사용자 폴더에 링크를 추가합니다"
-              onClick={() => {
-                setOpen(false);
-                if (capabilities.canAddToUserFolder) onAddToUserFolder(doc);
-              }}
-              className={`w-full px-2.5 py-2 rounded-lg text-left text-xs font-medium flex items-center justify-between gap-2 transition-colors ${
-                capabilities.canAddToUserFolder
-                  ? 'text-ds-ink hover:bg-ds-ink/10 cursor-pointer'
-                  : 'text-ds-ink/35 cursor-not-allowed'
-              }`}
-            >
-              <span className="flex items-center gap-2 min-w-0">
+            {/* 사용자 폴더에 추가 (열람 가능 사용자 공통) */}
+            {capabilities.canAddToUserFolder && (
+              <button
+                type="button"
+                role="menuitem"
+                title="원본 이동·복제 없이 사용자 폴더에 링크를 추가합니다"
+                onClick={() => {
+                  setOpen(false);
+                  onAddToUserFolder(doc);
+                }}
+                className="w-full px-2.5 py-2 rounded-lg text-left text-xs font-medium flex items-center gap-2 text-ds-ink hover:bg-ds-ink/10 transition-colors cursor-pointer"
+              >
                 <FolderPlus className="w-3.5 h-3.5 shrink-0" />
                 <span className="truncate">사용자 폴더에 추가</span>
-              </span>
-            </button>
+              </button>
+            )}
 
-            <div className="my-1 border-t border-ds-ink/10" />
+            {/* 소유자/관리 권한자 전용 관리 항목 */}
+            {(capabilities.canEditInfo || capabilities.canManageScope) && (
+              <div className="my-1 border-t border-ds-ink/10" />
+            )}
 
-            {/* 4. 삭제 요청 */}
-            <button
-              type="button"
-              role="menuitem"
-              disabled={!capabilities.canRequestDelete || isDeleteLocked}
-              title={
-                isPendingDelete
-                  ? `이미 삭제 요청됨 (${doc.deleteRequest?.requestedAt})`
-                  : isApprovedDelete
-                    ? `삭제 승인 완료됨 (${doc.deleteRequest?.processedAt ?? doc.deleteRequest?.requestedAt})`
-                    : capabilities.canRequestDelete
-                      ? '사유를 입력해 삭제를 요청합니다 (즉시 삭제되지 않음)'
-                      : capabilities.deniedReason
-              }
-              onClick={() => {
-                setOpen(false);
-                if (capabilities.canRequestDelete && !isDeleteLocked) {
-                  onRequestDelete(doc);
-                }
-              }}
-              className={`w-full px-2.5 py-2 rounded-lg text-left text-xs font-medium flex items-center justify-between gap-2 transition-colors ${
-                !capabilities.canRequestDelete || isDeleteLocked
-                  ? 'text-ds-ink/35 cursor-not-allowed'
-                  : 'text-status-danger-text hover:bg-status-danger-soft cursor-pointer'
-              }`}
-            >
-              <span className="flex items-center gap-2 min-w-0">
-                <Trash2 className="w-3.5 h-3.5 shrink-0" />
-                <span className="truncate">
-                  {isPendingDelete
-                    ? '삭제 요청됨'
-                    : isApprovedDelete
-                      ? '삭제 승인됨'
-                      : '삭제 요청'}
-                </span>
-              </span>
-              {!capabilities.canRequestDelete && !isDeleteLocked && (
-                <Lock className="w-3 h-3 shrink-0 opacity-60" />
-              )}
-            </button>
+            {capabilities.canEditInfo && (
+              <button
+                type="button"
+                role="menuitem"
+                title="문서명, 문서 유형, 프로젝트를 수정합니다"
+                onClick={() => {
+                  setOpen(false);
+                  onEditInfo(doc);
+                }}
+                className="w-full px-2.5 py-2 rounded-lg text-left text-xs font-medium flex items-center gap-2 text-ds-ink hover:bg-ds-ink/10 transition-colors cursor-pointer"
+              >
+                <Pencil className="w-3.5 h-3.5 shrink-0" />
+                <span className="truncate">문서 정보 수정</span>
+              </button>
+            )}
+
+            {capabilities.canManageScope && (
+              <button
+                type="button"
+                role="menuitem"
+                title="기본 열람 범위 및 개별 허용/차단 대상을 관리합니다"
+                onClick={() => {
+                  setOpen(false);
+                  onManageScope(doc);
+                }}
+                className="w-full px-2.5 py-2 rounded-lg text-left text-xs font-medium flex items-center gap-2 text-ds-ink hover:bg-ds-ink/10 transition-colors cursor-pointer"
+              >
+                <Shield className="w-3.5 h-3.5 shrink-0" />
+                <span className="truncate">열람 범위 관리</span>
+              </button>
+            )}
+
+            {capabilities.canRequestDelete && (
+              <>
+                <div className="my-1 border-t border-ds-ink/10" />
+                <button
+                  type="button"
+                  role="menuitem"
+                  disabled={isDeleteLocked}
+                  title={
+                    isPendingDelete
+                      ? `이미 삭제 요청됨 (${doc.deleteRequest?.requestedAt})`
+                      : isApprovedDelete
+                        ? `삭제 승인 완료됨 (${doc.deleteRequest?.processedAt ?? doc.deleteRequest?.requestedAt})`
+                        : '사유를 입력해 삭제를 요청합니다 (즉시 삭제되지 않음)'
+                  }
+                  onClick={() => {
+                    setOpen(false);
+                    if (!isDeleteLocked) {
+                      onRequestDelete(doc);
+                    }
+                  }}
+                  className={`w-full px-2.5 py-2 rounded-lg text-left text-xs font-medium flex items-center justify-between gap-2 transition-colors ${
+                    isDeleteLocked
+                      ? 'text-ds-ink/35 cursor-not-allowed'
+                      : 'text-status-danger-text hover:bg-status-danger-soft cursor-pointer'
+                  }`}
+                >
+                  <span className="flex items-center gap-2 min-w-0">
+                    <Trash2 className="w-3.5 h-3.5 shrink-0" />
+                    <span className="truncate">
+                      {isPendingDelete
+                        ? '삭제 요청됨'
+                        : isApprovedDelete
+                          ? '삭제 승인됨'
+                          : '삭제 요청'}
+                    </span>
+                  </span>
+                </button>
+              </>
+            )}
           </div>,
           document.body
         )}
     </>
+  );
+};
+
+/* ============================================================================
+   1-B. INLINE ICON ACTIONS FOR LIST VIEW (AS-IS STYLE, PERMISSION-FILTERED)
+   ============================================================================ */
+interface DocumentInlineActionsProps {
+  doc: ArchiveDocument;
+  viewer: DocumentViewerContext;
+  onDownload?: (doc: ArchiveDocument) => void;
+  onEditInfo: (doc: ArchiveDocument) => void;
+  onManageScope: (doc: ArchiveDocument) => void;
+  onAddToUserFolder: (doc: ArchiveDocument) => void;
+  onRequestDelete: (doc: ArchiveDocument) => void;
+}
+
+export const DocumentInlineActions: React.FC<DocumentInlineActionsProps> = ({
+  doc,
+  viewer,
+  onDownload,
+  onEditInfo,
+  onManageScope,
+  onAddToUserFolder,
+  onRequestDelete,
+}) => {
+  const capabilities = useMemo(
+    () => getDocumentManagementCapabilities(doc, viewer),
+    [doc, viewer]
+  );
+
+  const isPendingDelete = doc.deleteRequest?.status === 'pending';
+  const isApprovedDelete = doc.deleteRequest?.status === 'approved';
+  const isDeleteLocked = isPendingDelete || isApprovedDelete;
+
+  const baseBtnClass =
+    'w-7 h-7 rounded-lg flex items-center justify-center text-ds-ink/55 hover:text-ds-ink hover:bg-ds-ink/12 transition-colors cursor-pointer shrink-0';
+
+  return (
+    <div
+      className="inline-flex items-center justify-end gap-0.5"
+      onClick={(e) => e.stopPropagation()}
+    >
+      {onDownload && (
+        <button
+          type="button"
+          title="다운로드"
+          aria-label={`${doc.title} 다운로드`}
+          onClick={() => onDownload(doc)}
+          className={baseBtnClass}
+        >
+          <Download className="w-3.5 h-3.5" />
+        </button>
+      )}
+
+      {capabilities.canAddToUserFolder && (
+        <button
+          type="button"
+          title="사용자 폴더에 추가"
+          aria-label={`${doc.title} 사용자 폴더에 추가`}
+          onClick={() => onAddToUserFolder(doc)}
+          className={baseBtnClass}
+        >
+          <FolderPlus className="w-3.5 h-3.5" />
+        </button>
+      )}
+
+      {capabilities.canManageScope && (
+        <button
+          type="button"
+          title="열람 범위 관리"
+          aria-label={`${doc.title} 열람 범위 관리`}
+          onClick={() => onManageScope(doc)}
+          className={baseBtnClass}
+        >
+          <Shield className="w-3.5 h-3.5" />
+        </button>
+      )}
+
+      {capabilities.canEditInfo && (
+        <button
+          type="button"
+          title="문서 정보 수정"
+          aria-label={`${doc.title} 문서 정보 수정`}
+          onClick={() => onEditInfo(doc)}
+          className={baseBtnClass}
+        >
+          <Pencil className="w-3.5 h-3.5" />
+        </button>
+      )}
+
+      {capabilities.canRequestDelete && (
+        <button
+          type="button"
+          disabled={isDeleteLocked}
+          title={
+            isPendingDelete
+              ? `삭제 요청됨 (${doc.deleteRequest?.requestedAt})`
+              : isApprovedDelete
+                ? `삭제 승인됨 (${doc.deleteRequest?.processedAt ?? doc.deleteRequest?.requestedAt})`
+                : '삭제 요청'
+          }
+          aria-label={
+            isPendingDelete
+              ? `${doc.title} 삭제 요청됨`
+              : isApprovedDelete
+                ? `${doc.title} 삭제 승인됨`
+                : `${doc.title} 삭제 요청`
+          }
+          onClick={() => {
+            if (!isDeleteLocked) onRequestDelete(doc);
+          }}
+          className={`w-7 h-7 rounded-lg flex items-center justify-center transition-colors shrink-0 ${
+            isDeleteLocked
+              ? 'text-ds-ink/25 cursor-not-allowed'
+              : 'text-ds-ink/55 hover:text-status-danger-text hover:bg-status-danger-soft cursor-pointer'
+          }`}
+        >
+          <Trash2 className="w-3.5 h-3.5" />
+        </button>
+      )}
+    </div>
   );
 };
 
@@ -390,7 +514,7 @@ export const DocumentInfoEditDrawer: React.FC<DocumentInfoEditDrawerProps> = ({
           onClick={onClose}
           onPointerDown={(e) => e.stopPropagation()}
           data-ui-chrome
-          className="fixed inset-0 z-[220] ds-modal-scrim flex justify-end"
+          className="fixed inset-0 z-[220] pointer-events-auto ds-modal-scrim flex justify-end"
         >
           <motion.aside
             initial={{ x: '100%' }}
@@ -688,6 +812,25 @@ export const DocumentInfoEditDrawer: React.FC<DocumentInfoEditDrawerProps> = ({
 /* ============================================================================
    3. DOCUMENT VIEWING SCOPE MANAGEMENT DRAWER (RIGHT SLIDE DRAWER, 3 SECTIONS)
    ============================================================================ */
+type ScopeTargetFilter = 'all' | 'division' | 'team' | 'user';
+
+const SCOPE_TARGET_FILTERS: Array<{ id: ScopeTargetFilter; label: string }> = [
+  { id: 'all', label: '전체' },
+  { id: 'division', label: '본부' },
+  { id: 'team', label: '팀/부서' },
+  { id: 'user', label: '사용자' },
+];
+
+interface PendingScopeChange {
+  nextScope: DocumentVisibilityScope;
+  nextAllowedOrgScopes: string[];
+  nextAllowedUserIds: string[];
+  nextBlockedOrgScopes: string[];
+  nextBlockedUserIds: string[];
+  removedAllowLabels: string[];
+  removedBlockLabels: string[];
+}
+
 interface DocumentScopeDrawerProps {
   doc: ArchiveDocument | null;
   users: UserItem[];
@@ -698,7 +841,9 @@ interface DocumentScopeDrawerProps {
       visibilityScope: DocumentVisibilityScope;
       minPermission: ArchiveDocument['minPermission'];
       viewOrgScopes: string[];
+      allowedOrgScopes: string[];
       allowedUserIds: string[];
+      blockedOrgScopes: string[];
       blockedUserIds: string[];
     }
   ) => void;
@@ -712,22 +857,35 @@ export const DocumentScopeDrawer: React.FC<DocumentScopeDrawerProps> = ({
 }) => {
   const [visibilityScope, setVisibilityScope] =
     useState<DocumentVisibilityScope>('company');
-  const [viewOrgScopes, setViewOrgScopes] = useState<string[]>([]);
-  const [orgSearch, setOrgSearch] = useState('');
+  const [allowedOrgScopes, setAllowedOrgScopes] = useState<string[]>([]);
   const [allowedUserIds, setAllowedUserIds] = useState<string[]>([]);
+  const [blockedOrgScopes, setBlockedOrgScopes] = useState<string[]>([]);
   const [blockedUserIds, setBlockedUserIds] = useState<string[]>([]);
+
+  const [allowFilter, setAllowFilter] = useState<ScopeTargetFilter>('all');
   const [allowSearch, setAllowSearch] = useState('');
+  const [blockFilter, setBlockFilter] = useState<ScopeTargetFilter>('all');
   const [blockSearch, setBlockSearch] = useState('');
+  const [pendingScopeChange, setPendingScopeChange] =
+    useState<PendingScopeChange | null>(null);
 
   useEffect(() => {
     if (!doc) return;
-    setVisibilityScope(inferDocumentVisibilityScope(doc));
-    setViewOrgScopes(doc.viewOrgScopes ?? []);
-    setOrgSearch('');
+    const initialScope = inferDocumentVisibilityScope(doc);
+    // Migrate legacy viewOrgScopes into allowedOrgScopes seamlessly
+    const migratedAllowedOrgs = getDocumentAllowedOrgScopes(doc).filter(
+      (id) => !isOrgScopeCoveredByDefaultScope({ ...doc, visibilityScope: initialScope }, id)
+    );
+    setVisibilityScope(initialScope);
+    setAllowedOrgScopes(migratedAllowedOrgs);
     setAllowedUserIds(doc.allowedUserIds ?? []);
+    setBlockedOrgScopes(doc.blockedOrgScopes ?? []);
     setBlockedUserIds(doc.blockedUserIds ?? []);
+    setAllowFilter('all');
     setAllowSearch('');
+    setBlockFilter('all');
     setBlockSearch('');
+    setPendingScopeChange(null);
   }, [doc]);
 
   useEffect(() => {
@@ -735,12 +893,16 @@ export const DocumentScopeDrawer: React.FC<DocumentScopeDrawerProps> = ({
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         e.stopPropagation();
-        onClose();
+        if (pendingScopeChange) {
+          setPendingScopeChange(null);
+        } else {
+          onClose();
+        }
       }
     };
     window.addEventListener('keydown', onKey, true);
     return () => window.removeEventListener('keydown', onKey, true);
-  }, [doc, onClose]);
+  }, [doc, pendingScopeChange, onClose]);
 
   const userById = useMemo(() => {
     const map = new Map<string, UserItem>();
@@ -748,25 +910,64 @@ export const DocumentScopeDrawer: React.FC<DocumentScopeDrawerProps> = ({
     return map;
   }, [users]);
 
-  // Simulated draft doc to accurately partition users into default-covered vs outside-default
-  const draftDoc = useMemo<ArchiveDocument | null>(() => {
+  // Draft doc representing pure Default Scope (before additional allow/block)
+  const draftBaseDoc = useMemo<ArchiveDocument | null>(() => {
     if (!doc) return null;
     return {
       ...doc,
       visibilityScope,
       minPermission: DOCUMENT_VISIBILITY_MAP[visibilityScope].minPermission,
-      viewOrgScopes,
+      viewOrgScopes: [],
+      allowedOrgScopes: [],
+      allowedUserIds: [],
+      blockedOrgScopes: [],
+      blockedUserIds: [],
     };
-  }, [doc, visibilityScope, viewOrgScopes]);
+  }, [doc, visibilityScope]);
 
-  // ② 열람 허용 대상 후보: 기본 열람 범위에 포함되지 않은 사용자
-  const allowCandidates = useMemo(() => {
-    if (!draftDoc) return [];
+  // Draft doc representing (Default Scope + Additional Allowed Orgs/Users)
+  const draftWithAllowsDoc = useMemo<ArchiveDocument | null>(() => {
+    if (!draftBaseDoc) return null;
+    return {
+      ...draftBaseDoc,
+      allowedOrgScopes,
+      allowedUserIds,
+    };
+  }, [draftBaseDoc, allowedOrgScopes, allowedUserIds]);
+
+  // ② 열람 허용 대상 후보: 기본 열람 범위에 포함되지 않은 조직 & 사용자 (직접 차단 대상 제외)
+  const allowOrgCandidates = useMemo(() => {
+    if (!draftBaseDoc || visibilityScope === 'company') return [];
+    if (allowFilter === 'user') return [];
+    const q = allowSearch.trim().toLowerCase();
+    return ORG_SCOPE_OPTIONS.filter((opt) => {
+      if (allowFilter === 'division' && opt.type !== '본부/실') return false;
+      if (allowFilter === 'team' && opt.type !== '팀') return false;
+      if (isOrgScopeCoveredByDefaultScope(draftBaseDoc, opt.id)) return false;
+      if (blockedOrgScopes.includes(opt.id)) return false;
+      if (
+        q &&
+        !(
+          opt.label.toLowerCase().includes(q) ||
+          opt.department.toLowerCase().includes(q) ||
+          (opt.team && opt.team.toLowerCase().includes(q))
+        )
+      ) {
+        return false;
+      }
+      return true;
+    });
+  }, [draftBaseDoc, visibilityScope, allowFilter, allowSearch, blockedOrgScopes]);
+
+  const allowUserCandidates = useMemo(() => {
+    if (!draftBaseDoc || visibilityScope === 'company') return [];
+    if (allowFilter === 'division' || allowFilter === 'team') return [];
     const q = allowSearch.trim().toLowerCase();
     const list: UserItem[] = [];
     for (const u of users) {
-      if (isDocumentOwner(draftDoc, u)) continue;
-      if (isUserCoveredByDefaultScope(draftDoc, u)) continue;
+      if (isDocumentOwner(draftBaseDoc, u)) continue;
+      if (isUserCoveredByDefaultScope(draftBaseDoc, u)) continue;
+      if (blockedUserIds.includes(u.id)) continue;
       if (
         q &&
         !(
@@ -782,16 +983,43 @@ export const DocumentScopeDrawer: React.FC<DocumentScopeDrawerProps> = ({
       if (list.length >= 40) break;
     }
     return list;
-  }, [draftDoc, users, allowSearch]);
+  }, [draftBaseDoc, visibilityScope, allowFilter, allowSearch, users, blockedUserIds]);
 
-  // ③ 열람 차단 대상 후보: 기본 열람 범위에 포함된 사용자 중 작성자 제외
-  const blockCandidates = useMemo(() => {
-    if (!draftDoc) return [];
+  // ③ 열람 차단 대상 후보: (기본 열람 범위 + 추가 허용)에 포함된 조직 & 사용자
+  // - 동일 대상의 직접 허용+차단 중복 방지 (단, 허용된 본부 내부의 팀·개인은 차단 가능)
+  // - 문서 작성자 및 필수 관리자(최고관리자/시스템운용자)는 차단 제외
+  const blockOrgCandidates = useMemo(() => {
+    if (!draftWithAllowsDoc) return [];
+    if (blockFilter === 'user') return [];
+    const q = blockSearch.trim().toLowerCase();
+    return ORG_SCOPE_OPTIONS.filter((opt) => {
+      if (blockFilter === 'division' && opt.type !== '본부/실') return false;
+      if (blockFilter === 'team' && opt.type !== '팀') return false;
+      if (!isOrgScopeReachableForBlock(draftWithAllowsDoc, opt.id)) return false;
+      if (allowedOrgScopes.includes(opt.id)) return false;
+      if (
+        q &&
+        !(
+          opt.label.toLowerCase().includes(q) ||
+          opt.department.toLowerCase().includes(q) ||
+          (opt.team && opt.team.toLowerCase().includes(q))
+        )
+      ) {
+        return false;
+      }
+      return true;
+    });
+  }, [draftWithAllowsDoc, blockFilter, blockSearch, allowedOrgScopes]);
+
+  const blockUserCandidates = useMemo(() => {
+    if (!draftWithAllowsDoc) return [];
+    if (blockFilter === 'division' || blockFilter === 'team') return [];
     const q = blockSearch.trim().toLowerCase();
     const list: UserItem[] = [];
     for (const u of users) {
-      if (isDocumentOwner(draftDoc, u)) continue;
-      if (!isUserCoveredByDefaultScope(draftDoc, u)) continue;
+      if (isProtectedFromDocumentBlock(draftWithAllowsDoc, u)) continue;
+      if (allowedUserIds.includes(u.id)) continue;
+      if (!isUserAllowedBeforeBlock(draftWithAllowsDoc, u)) continue;
       if (
         q &&
         !(
@@ -807,42 +1035,160 @@ export const DocumentScopeDrawer: React.FC<DocumentScopeDrawerProps> = ({
       if (list.length >= 40) break;
     }
     return list;
-  }, [draftDoc, users, blockSearch]);
+  }, [draftWithAllowsDoc, blockFilter, blockSearch, users, allowedUserIds]);
 
-  const filteredOrgTree = useMemo(() => {
-    const q = orgSearch.trim().toLowerCase();
-    if (!q) return ORG_DEPARTMENT_TREE;
-    return ORG_DEPARTMENT_TREE.map((node) => {
-      if (node.department.toLowerCase().includes(q)) return node;
-      const teams = node.teams.filter((t) => t.toLowerCase().includes(q));
-      return teams.length > 0 ? { department: node.department, teams } : null;
-    }).filter((n): n is (typeof ORG_DEPARTMENT_TREE)[number] => Boolean(n));
-  }, [orgSearch]);
+  const hasAnyBlockableTarget = useMemo(() => {
+    if (!draftWithAllowsDoc) return false;
+    const anyOrg = ORG_SCOPE_OPTIONS.some(
+      (opt) =>
+        isOrgScopeReachableForBlock(draftWithAllowsDoc, opt.id) &&
+        !allowedOrgScopes.includes(opt.id)
+    );
+    if (anyOrg) return true;
+    return users.some(
+      (u) =>
+        !isProtectedFromDocumentBlock(draftWithAllowsDoc, u) &&
+        !allowedUserIds.includes(u.id) &&
+        isUserAllowedBeforeBlock(draftWithAllowsDoc, u)
+    );
+  }, [draftWithAllowsDoc, allowedOrgScopes, allowedUserIds, users]);
 
-  // Mutual exclusivity: adding to allow removes from block; adding to block removes from allow
+  // Basic scope change with re-validation of existing allow/block exceptions
+  const handleSelectVisibilityScope = (nextScope: DocumentVisibilityScope) => {
+    if (!doc || nextScope === visibilityScope) return;
+
+    const nextBaseDoc: ArchiveDocument = {
+      ...doc,
+      visibilityScope: nextScope,
+      minPermission: DOCUMENT_VISIBILITY_MAP[nextScope].minPermission,
+      viewOrgScopes: [],
+      allowedOrgScopes: [],
+      allowedUserIds: [],
+      blockedOrgScopes: [],
+      blockedUserIds: [],
+    };
+
+    const nextAllowedOrgs = allowedOrgScopes.filter(
+      (id) => !isOrgScopeCoveredByDefaultScope(nextBaseDoc, id)
+    );
+    const nextAllowedUsers = allowedUserIds.filter((uid) => {
+      const u = userById.get(uid);
+      return u ? !isUserCoveredByDefaultScope(nextBaseDoc, u) : true;
+    });
+
+    const nextWithAllowsDoc: ArchiveDocument = {
+      ...nextBaseDoc,
+      allowedOrgScopes: nextAllowedOrgs,
+      allowedUserIds: nextAllowedUsers,
+    };
+
+    const nextBlockedOrgs = blockedOrgScopes.filter(
+      (id) =>
+        isOrgScopeReachableForBlock(nextWithAllowsDoc, id) &&
+        !nextAllowedOrgs.includes(id)
+    );
+    const nextBlockedUsers = blockedUserIds.filter((uid) => {
+      const u = userById.get(uid);
+      if (!u) return true;
+      if (isProtectedFromDocumentBlock(nextWithAllowsDoc, u)) return false;
+      if (nextAllowedUsers.includes(uid)) return false;
+      return isUserAllowedBeforeBlock(nextWithAllowsDoc, u);
+    });
+
+    const removedAllowOrgs = allowedOrgScopes
+      .filter((id) => !nextAllowedOrgs.includes(id))
+      .map((id) => ORG_SCOPE_MAP[id]?.label ?? id);
+    const removedAllowUsers = allowedUserIds
+      .filter((id) => !nextAllowedUsers.includes(id))
+      .map((id) => userById.get(id)?.name ?? id);
+    const removedBlockOrgs = blockedOrgScopes
+      .filter((id) => !nextBlockedOrgs.includes(id))
+      .map((id) => ORG_SCOPE_MAP[id]?.label ?? id);
+    const removedBlockUsers = blockedUserIds
+      .filter((id) => !nextBlockedUsers.includes(id))
+      .map((id) => userById.get(id)?.name ?? id);
+
+    const removedAllowLabels = [...removedAllowOrgs, ...removedAllowUsers];
+    const removedBlockLabels = [...removedBlockOrgs, ...removedBlockUsers];
+
+    if (removedAllowLabels.length > 0 || removedBlockLabels.length > 0) {
+      setPendingScopeChange({
+        nextScope,
+        nextAllowedOrgScopes: nextAllowedOrgs,
+        nextAllowedUserIds: nextAllowedUsers,
+        nextBlockedOrgScopes: nextBlockedOrgs,
+        nextBlockedUserIds: nextBlockedUsers,
+        removedAllowLabels,
+        removedBlockLabels,
+      });
+      return;
+    }
+
+    setVisibilityScope(nextScope);
+  };
+
+  const confirmPendingScopeChange = () => {
+    if (!pendingScopeChange) return;
+    setVisibilityScope(pendingScopeChange.nextScope);
+    setAllowedOrgScopes(pendingScopeChange.nextAllowedOrgScopes);
+    setAllowedUserIds(pendingScopeChange.nextAllowedUserIds);
+    setBlockedOrgScopes(pendingScopeChange.nextBlockedOrgScopes);
+    setBlockedUserIds(pendingScopeChange.nextBlockedUserIds);
+    setPendingScopeChange(null);
+  };
+
+  // Toggle handlers (prevent direct allow+block duplicate; prune unreachable blocks when removing allowed org)
+  const toggleAllowOrg = (scopeId: string) => {
+    if (!draftBaseDoc) return;
+    if (blockedOrgScopes.includes(scopeId)) return;
+    const isRemoving = allowedOrgScopes.includes(scopeId);
+    const nextAllowedOrgs = isRemoving
+      ? allowedOrgScopes.filter((id) => id !== scopeId)
+      : [...allowedOrgScopes, scopeId];
+    setAllowedOrgScopes(nextAllowedOrgs);
+
+    if (isRemoving) {
+      const nextDoc: ArchiveDocument = {
+        ...draftBaseDoc,
+        allowedOrgScopes: nextAllowedOrgs,
+        allowedUserIds,
+      };
+      setBlockedOrgScopes((prev) =>
+        prev.filter((id) => isOrgScopeReachableForBlock(nextDoc, id))
+      );
+      setBlockedUserIds((prev) =>
+        prev.filter((uid) => {
+          const u = userById.get(uid);
+          return u ? isUserAllowedBeforeBlock(nextDoc, u) : true;
+        })
+      );
+    }
+  };
+
   const toggleAllowUser = (userId: string) => {
+    if (blockedUserIds.includes(userId)) return;
     setAllowedUserIds((prev) =>
       prev.includes(userId)
         ? prev.filter((id) => id !== userId)
         : [...prev, userId]
     );
-    setBlockedUserIds((prev) => prev.filter((id) => id !== userId));
+  };
+
+  const toggleBlockOrg = (scopeId: string) => {
+    if (allowedOrgScopes.includes(scopeId)) return;
+    setBlockedOrgScopes((prev) =>
+      prev.includes(scopeId)
+        ? prev.filter((id) => id !== scopeId)
+        : [...prev, scopeId]
+    );
   };
 
   const toggleBlockUser = (userId: string) => {
+    if (allowedUserIds.includes(userId)) return;
     setBlockedUserIds((prev) =>
       prev.includes(userId)
         ? prev.filter((id) => id !== userId)
         : [...prev, userId]
-    );
-    setAllowedUserIds((prev) => prev.filter((id) => id !== userId));
-  };
-
-  const toggleOrgScope = (scopeId: string) => {
-    setViewOrgScopes((prev) =>
-      prev.includes(scopeId)
-        ? prev.filter((id) => id !== scopeId)
-        : [...prev, scopeId]
     );
   };
 
@@ -856,7 +1202,7 @@ export const DocumentScopeDrawer: React.FC<DocumentScopeDrawerProps> = ({
           onClick={onClose}
           onPointerDown={(e) => e.stopPropagation()}
           data-ui-chrome
-          className="fixed inset-0 z-[220] ds-modal-scrim flex justify-end"
+          className="fixed inset-0 z-[220] pointer-events-auto ds-modal-scrim flex justify-end"
         >
           <motion.aside
             initial={{ x: '100%' }}
@@ -867,7 +1213,7 @@ export const DocumentScopeDrawer: React.FC<DocumentScopeDrawerProps> = ({
             role="dialog"
             aria-modal="true"
             aria-label="문서 열람 범위 관리"
-            className="w-full max-w-[500px] h-full ds-modal-shell border-l border-ds-ink/16 shadow-2xl text-ds-ink flex flex-col overflow-hidden"
+            className="relative w-full max-w-[520px] h-full ds-modal-shell border-l border-ds-ink/16 shadow-2xl text-ds-ink flex flex-col overflow-hidden"
           >
             {/* Header */}
             <div className="px-5 py-4 border-b border-ds-ink/10 flex items-start justify-between gap-3 shrink-0">
@@ -904,7 +1250,7 @@ export const DocumentScopeDrawer: React.FC<DocumentScopeDrawerProps> = ({
                     <span>기본 열람 범위</span>
                   </h3>
                   <span className="text-[10.5px] text-ds-ink/50">
-                    문서 등록 공개 범위 정책 재사용
+                    문서 등록 공개 범위 정책과 동일
                   </span>
                 </div>
 
@@ -915,12 +1261,7 @@ export const DocumentScopeDrawer: React.FC<DocumentScopeDrawerProps> = ({
                       <button
                         key={opt.id}
                         type="button"
-                        onClick={() => {
-                          setVisibilityScope(opt.id);
-                          if (opt.id === 'company' || opt.id === 'personal') {
-                            setViewOrgScopes([]);
-                          }
-                        }}
+                        onClick={() => handleSelectVisibilityScope(opt.id)}
                         className={`rounded-xl p-2.5 text-left border transition-all cursor-pointer flex flex-col gap-0.5 ${
                           active
                             ? 'bg-ds-accent/14 border-ds-accent/50 shadow-xs'
@@ -942,199 +1283,214 @@ export const DocumentScopeDrawer: React.FC<DocumentScopeDrawerProps> = ({
                     );
                   })}
                 </div>
-
-                {/* Optional org-level scoping when 본부 / 팀 is selected */}
-                {(visibilityScope === 'division' ||
-                  visibilityScope === 'team') && (
-                  <div className="rounded-xl ds-surface-card border border-ds-ink/12 p-3 flex flex-col gap-2">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-[11px] font-semibold text-ds-ink/75 flex items-center gap-1.5">
-                        <Building2 className="w-3.5 h-3.5 text-ds-ink/55" />
-                        <span>대상 조직 추가 선택 ({viewOrgScopes.length}개)</span>
-                      </span>
-                      {viewOrgScopes.length > 0 && (
-                        <button
-                          type="button"
-                          onClick={() => setViewOrgScopes([])}
-                          className="text-[10.5px] text-ds-ink/55 hover:text-ds-ink cursor-pointer"
-                        >
-                          초기화
-                        </button>
-                      )}
-                    </div>
-                    <div className="flex items-center gap-2 px-2.5 h-8 rounded-lg ds-input">
-                      <Search className="w-3 h-3 text-ds-ink/45 shrink-0" />
-                      <input
-                        type="text"
-                        value={orgSearch}
-                        onChange={(e) => setOrgSearch(e.target.value)}
-                        placeholder="본부, 부서, 팀 검색"
-                        className="flex-1 min-w-0 bg-transparent text-[11.5px] text-ds-ink placeholder:text-ds-ink/45 focus:outline-none"
-                      />
-                    </div>
-                    <div className="max-h-[120px] overflow-y-auto mr-scroll flex flex-col gap-1 pr-0.5">
-                      {filteredOrgTree.map((node) => {
-                        const deptId = makeDeptScopeId(node.department);
-                        const deptChecked = viewOrgScopes.includes(deptId);
-                        return (
-                          <div key={node.department} className="flex flex-col gap-0.5">
-                            <label className="flex items-center gap-2 px-2 py-1 rounded-lg hover:bg-ds-ink/[0.06] cursor-pointer text-[11.5px]">
-                              <input
-                                type="checkbox"
-                                checked={deptChecked}
-                                onChange={() => toggleOrgScope(deptId)}
-                                className="w-3.5 h-3.5 accent-[var(--fd-accent)] cursor-pointer"
-                              />
-                              <span className="font-medium text-ds-ink truncate">
-                                {node.department}
-                              </span>
-                            </label>
-                            {node.teams.length > 0 && (
-                              <div className="ml-5 pl-2 border-l border-ds-ink/12 flex flex-wrap gap-1 py-0.5">
-                                {node.teams.map((team) => {
-                                  const teamId = makeTeamScopeId(
-                                    node.department,
-                                    team
-                                  );
-                                  const checked =
-                                    viewOrgScopes.includes(teamId);
-                                  return (
-                                    <button
-                                      key={teamId}
-                                      type="button"
-                                      onClick={() => toggleOrgScope(teamId)}
-                                      className={`px-2 py-0.5 rounded-md text-[10.5px] border transition-colors cursor-pointer ${
-                                        checked
-                                          ? 'bg-ds-accent/15 border-ds-accent/40 text-ds-ink font-medium'
-                                          : 'bg-ds-ink/[0.04] border-ds-ink/10 text-ds-ink/65 hover:text-ds-ink'
-                                      }`}
-                                    >
-                                      {team}
-                                    </button>
-                                  );
-                                })}
-                              </div>
-                            )}
-                          </div>
-                        );
-                      })}
-                    </div>
-                  </div>
-                )}
               </section>
 
-              {/* ② 열람 허용 대상 */}
-              <section className="flex flex-col gap-2 pt-3 border-t border-ds-ink/10">
+              {/* ② 열람 허용 대상 (초록색) */}
+              <section className="flex flex-col gap-2.5 pt-3 border-t border-ds-ink/10">
                 <div className="flex items-center justify-between gap-2">
                   <h3 className="text-xs font-bold text-ds-ink flex items-center gap-1.5">
-                    <span className="w-5 h-5 rounded-md bg-ds-accent/15 ds-accent-text text-[11px] flex items-center justify-center font-bold">
+                    <span className="w-5 h-5 rounded-md bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 text-[11px] flex items-center justify-center font-bold">
                       2
                     </span>
-                    <UserCheck className="w-3.5 h-3.5 ds-accent-icon" />
+                    <UserCheck className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
                     <span>열람 허용 대상</span>
                   </h3>
-                  <span className="text-[11px] ds-accent-text font-semibold tabular-nums">
-                    {allowedUserIds.length}명 선택
+                  <span className="text-[11px] text-emerald-600 dark:text-emerald-400 font-semibold tabular-nums">
+                    조직 {allowedOrgScopes.length}개 · 사용자 {allowedUserIds.length}명
                   </span>
                 </div>
                 <p className="text-[10.5px] text-ds-ink/55">
-                  기본 열람 범위에 포함되지 않은 사용자를 검색하여 개별 열람을 허용합니다.
+                  기본 열람 범위에 포함되지 않은 본부·팀 또는 사용자를 추가로 허용합니다.
                 </p>
 
-                {allowedUserIds.length > 0 && (
-                  <div className="flex flex-wrap gap-1.5">
-                    {allowedUserIds.map((id) => {
-                      const u = userById.get(id);
-                      if (!u) return null;
-                      return (
-                        <span
-                          key={id}
-                          className="inline-flex items-center gap-1 pl-2 pr-1 py-0.5 rounded-lg bg-ds-accent/14 border border-ds-accent/35 text-[11px] text-ds-ink"
-                        >
-                          <span className="font-medium">{u.name}</span>
-                          <span className="text-ds-ink/55 text-[10px]">
-                            {u.department}·{u.rank}
-                          </span>
-                          <button
-                            type="button"
-                            onClick={() => toggleAllowUser(id)}
-                            aria-label={`${u.name} 허용 해제`}
-                            className="w-4 h-4 rounded hover:bg-ds-ink/15 flex items-center justify-center cursor-pointer"
-                          >
-                            <X className="w-2.5 h-2.5" />
-                          </button>
-                        </span>
-                      );
-                    })}
+                {visibilityScope === 'company' ? (
+                  <div className="rounded-xl ds-surface-card border border-ds-ink/12 px-3.5 py-4 text-center text-[11.5px] text-ds-ink/55">
+                    전사 공개 상태이므로 모든 구성원이 기본 열람 범위에 포함되어 추가 허용 대상이 없습니다.
                   </div>
-                )}
+                ) : (
+                  <>
+                    {/* Selected Allow Badges */}
+                    {(allowedOrgScopes.length > 0 || allowedUserIds.length > 0) && (
+                      <div className="flex flex-wrap gap-1.5">
+                        {allowedOrgScopes.map((scopeId) => {
+                          const opt = ORG_SCOPE_MAP[scopeId];
+                          if (!opt) return null;
+                          return (
+                            <span
+                              key={`allow-org-${scopeId}`}
+                              className="inline-flex items-center gap-1 pl-2 pr-1 py-0.5 rounded-lg bg-emerald-500/12 border border-emerald-500/35 text-[11px] text-emerald-700 dark:text-emerald-300"
+                            >
+                              {opt.type === '본부/실' ? (
+                                <Building2 className="w-3 h-3 shrink-0" />
+                              ) : (
+                                <Users className="w-3 h-3 shrink-0" />
+                              )}
+                              <span className="font-medium">{opt.label}</span>
+                              <button
+                                type="button"
+                                onClick={() => toggleAllowOrg(scopeId)}
+                                aria-label={`${opt.label} 허용 해제`}
+                                className="w-4 h-4 rounded hover:bg-emerald-500/20 flex items-center justify-center cursor-pointer"
+                              >
+                                <X className="w-2.5 h-2.5" />
+                              </button>
+                            </span>
+                          );
+                        })}
+                        {allowedUserIds.map((id) => {
+                          const u = userById.get(id);
+                          if (!u) return null;
+                          return (
+                            <span
+                              key={`allow-usr-${id}`}
+                              className="inline-flex items-center gap-1 pl-2 pr-1 py-0.5 rounded-lg bg-emerald-500/12 border border-emerald-500/35 text-[11px] text-emerald-700 dark:text-emerald-300"
+                            >
+                              <User className="w-3 h-3 shrink-0" />
+                              <span className="font-medium">{u.name}</span>
+                              <span className="opacity-75 text-[10px]">
+                                {u.department}·{u.rank}
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() => toggleAllowUser(id)}
+                                aria-label={`${u.name} 허용 해제`}
+                                className="w-4 h-4 rounded hover:bg-emerald-500/20 flex items-center justify-center cursor-pointer"
+                              >
+                                <X className="w-2.5 h-2.5" />
+                              </button>
+                            </span>
+                          );
+                        })}
+                      </div>
+                    )}
 
-                <div className="flex items-center gap-2 px-3 h-8 rounded-xl ds-input">
-                  <Search className="w-3.5 h-3.5 text-ds-ink/45 shrink-0" />
-                  <input
-                    type="text"
-                    value={allowSearch}
-                    onChange={(e) => setAllowSearch(e.target.value)}
-                    placeholder="이름, 부서, 직급으로 열람 허용 사용자 검색"
-                    className="flex-1 min-w-0 bg-transparent text-xs text-ds-ink placeholder:text-ds-ink/45 focus:outline-none"
-                  />
-                  {allowSearch && (
-                    <button
-                      type="button"
-                      onClick={() => setAllowSearch('')}
-                      className="text-ds-ink/45 hover:text-ds-ink cursor-pointer"
-                    >
-                      <X className="w-3 h-3" />
-                    </button>
-                  )}
-                </div>
-
-                <div className="max-h-[136px] overflow-y-auto mr-scroll rounded-xl ds-surface-card border border-ds-ink/12 p-1.5 flex flex-col gap-0.5">
-                  {allowCandidates.length === 0 ? (
-                    <div className="py-4 text-center text-[11px] text-ds-ink/45">
-                      {visibilityScope === 'company'
-                        ? '전사 공개 상태이므로 모든 구성원이 기본 열람 범위에 포함됩니다.'
-                        : '추가 가능한 사용자가 없습니다.'}
+                    {/* Filter Pills: 전체 / 본부 / 팀/부서 / 사용자 */}
+                    <div className="flex items-center gap-1">
+                      {SCOPE_TARGET_FILTERS.map((f) => {
+                        const active = allowFilter === f.id;
+                        return (
+                          <button
+                            key={f.id}
+                            type="button"
+                            onClick={() => setAllowFilter(f.id)}
+                            className={`px-2.5 py-1 rounded-lg text-[11px] font-medium transition-colors cursor-pointer ${
+                              active
+                                ? 'bg-emerald-500/16 text-emerald-700 dark:text-emerald-300 border border-emerald-500/40 font-semibold'
+                                : 'bg-ds-ink/[0.04] hover:bg-ds-ink/[0.09] text-ds-ink/65 border border-ds-ink/10'
+                            }`}
+                          >
+                            {f.label}
+                          </button>
+                        );
+                      })}
                     </div>
-                  ) : (
-                    allowCandidates.map((u) => {
-                      const checked = allowedUserIds.includes(u.id);
-                      return (
-                        <label
-                          key={u.id}
-                          className={`flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg cursor-pointer transition-colors ${
-                            checked
-                              ? 'bg-ds-accent/14'
-                              : 'hover:bg-ds-ink/[0.06]'
-                          }`}
+
+                    {/* Unified Search */}
+                    <div className="flex items-center gap-2 px-3 h-8 rounded-xl ds-input">
+                      <Search className="w-3.5 h-3.5 text-ds-ink/45 shrink-0" />
+                      <input
+                        type="text"
+                        value={allowSearch}
+                        onChange={(e) => setAllowSearch(e.target.value)}
+                        placeholder="본부명, 팀명, 사용자명, 직급 검색"
+                        className="flex-1 min-w-0 bg-transparent text-xs text-ds-ink placeholder:text-ds-ink/45 focus:outline-none"
+                      />
+                      {allowSearch && (
+                        <button
+                          type="button"
+                          onClick={() => setAllowSearch('')}
+                          aria-label="검색어 지우기"
+                          className="text-ds-ink/45 hover:text-ds-ink cursor-pointer"
                         >
-                          <span className="flex items-center gap-2 min-w-0">
-                            <input
-                              type="checkbox"
-                              checked={checked}
-                              onChange={() => toggleAllowUser(u.id)}
-                              className="w-3.5 h-3.5 accent-[var(--fd-accent)] cursor-pointer shrink-0"
-                            />
-                            <span className="text-xs font-medium text-ds-ink truncate">
-                              {u.name}
-                            </span>
-                            <span className="text-[10.5px] text-ds-ink/55 truncate">
-                              {u.department}
-                              {u.team ? ` · ${u.team}` : ''}
-                            </span>
-                          </span>
-                          <span className="text-[10.5px] text-ds-ink/60 shrink-0">
-                            {u.rank}
-                          </span>
-                        </label>
-                      );
-                    })
-                  )}
-                </div>
+                          <X className="w-3 h-3" />
+                        </button>
+                      )}
+                    </div>
+
+                    {/* Candidate List */}
+                    <div className="max-h-[164px] overflow-y-auto mr-scroll rounded-xl ds-surface-card border border-ds-ink/12 p-1.5 flex flex-col gap-0.5">
+                      {allowOrgCandidates.length === 0 &&
+                      allowUserCandidates.length === 0 ? (
+                        <div className="py-4 text-center text-[11px] text-ds-ink/45">
+                          추가 허용 가능한 조직 또는 사용자가 없습니다.
+                        </div>
+                      ) : (
+                        <>
+                          {allowOrgCandidates.map((opt) => {
+                            const checked = allowedOrgScopes.includes(opt.id);
+                            return (
+                              <label
+                                key={`cand-allow-org-${opt.id}`}
+                                className={`flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg cursor-pointer transition-colors ${
+                                  checked
+                                    ? 'bg-emerald-500/14'
+                                    : 'hover:bg-ds-ink/[0.06]'
+                                }`}
+                              >
+                                <span className="flex items-center gap-2 min-w-0">
+                                  <input
+                                    type="checkbox"
+                                    checked={checked}
+                                    onChange={() => toggleAllowOrg(opt.id)}
+                                    className="w-3.5 h-3.5 accent-emerald-500 cursor-pointer shrink-0"
+                                  />
+                                  {opt.type === '본부/실' ? (
+                                    <Building2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                                  ) : (
+                                    <Users className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                                  )}
+                                  <span className="text-xs font-medium text-ds-ink truncate">
+                                    {opt.label}
+                                  </span>
+                                </span>
+                                <span className="text-[10px] px-1.5 py-0.5 rounded bg-ds-ink/[0.07] text-ds-ink/60 shrink-0">
+                                  {opt.type === '본부/실' ? '본부' : '팀/부서'}
+                                </span>
+                              </label>
+                            );
+                          })}
+                          {allowUserCandidates.map((u) => {
+                            const checked = allowedUserIds.includes(u.id);
+                            return (
+                              <label
+                                key={`cand-allow-usr-${u.id}`}
+                                className={`flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg cursor-pointer transition-colors ${
+                                  checked
+                                    ? 'bg-emerald-500/14'
+                                    : 'hover:bg-ds-ink/[0.06]'
+                                }`}
+                              >
+                                <span className="flex items-center gap-2 min-w-0">
+                                  <input
+                                    type="checkbox"
+                                    checked={checked}
+                                    onChange={() => toggleAllowUser(u.id)}
+                                    className="w-3.5 h-3.5 accent-emerald-500 cursor-pointer shrink-0"
+                                  />
+                                  <User className="w-3.5 h-3.5 text-ds-ink/50 shrink-0" />
+                                  <span className="text-xs font-medium text-ds-ink truncate">
+                                    {u.name}
+                                  </span>
+                                  <span className="text-[10.5px] text-ds-ink/55 truncate">
+                                    {u.department}
+                                    {u.team ? ` · ${u.team}` : ''}
+                                  </span>
+                                </span>
+                                <span className="text-[10.5px] text-ds-ink/60 shrink-0">
+                                  {u.rank}
+                                </span>
+                              </label>
+                            );
+                          })}
+                        </>
+                      )}
+                    </div>
+                  </>
+                )}
               </section>
 
-              {/* ③ 열람 차단 대상 */}
-              <section className="flex flex-col gap-2 pt-3 border-t border-ds-ink/10">
+              {/* ③ 열람 차단 대상 (붉은색) */}
+              <section className="flex flex-col gap-2.5 pt-3 border-t border-ds-ink/10">
                 <div className="flex items-center justify-between gap-2">
                   <h3 className="text-xs font-bold text-ds-ink flex items-center gap-1.5">
                     <span className="w-5 h-5 rounded-md bg-status-danger-soft text-status-danger-text text-[11px] flex items-center justify-center font-bold">
@@ -1144,110 +1500,206 @@ export const DocumentScopeDrawer: React.FC<DocumentScopeDrawerProps> = ({
                     <span>열람 차단 대상</span>
                   </h3>
                   <span className="text-[11px] text-status-danger-text font-semibold tabular-nums">
-                    {blockedUserIds.length}명 차단
+                    조직 {blockedOrgScopes.length}개 · 사용자 {blockedUserIds.length}명
                   </span>
                 </div>
                 <p className="text-[10.5px] text-ds-ink/55">
-                  기본 열람 범위에 포함된 사용자 중 특정 사용자의 열람을 차단합니다. 문서 작성자({doc.author})는 차단할 수 없습니다.
+                  기본 열람 범위 또는 추가 허용 조직에 포함된 대상 중 열람을 제한합니다. 작성자({doc.author})와 필수 관리자는 차단에서 제외됩니다.
                 </p>
 
-                {blockedUserIds.length > 0 && (
-                  <div className="flex flex-wrap gap-1.5">
-                    {blockedUserIds.map((id) => {
-                      const u = userById.get(id);
-                      if (!u) return null;
-                      return (
-                        <span
-                          key={id}
-                          className="inline-flex items-center gap-1 pl-2 pr-1 py-0.5 rounded-lg bg-status-danger-soft border border-status-danger-border text-[11px] text-status-danger-text"
-                        >
-                          <span className="font-medium">{u.name}</span>
-                          <span className="opacity-75 text-[10px]">
-                            {u.department}·{u.rank}
-                          </span>
-                          <button
-                            type="button"
-                            onClick={() => toggleBlockUser(id)}
-                            aria-label={`${u.name} 차단 해제`}
-                            className="w-4 h-4 rounded hover:bg-ds-ink/15 flex items-center justify-center cursor-pointer"
-                          >
-                            <X className="w-2.5 h-2.5" />
-                          </button>
-                        </span>
-                      );
-                    })}
+                {!hasAnyBlockableTarget &&
+                blockedOrgScopes.length === 0 &&
+                blockedUserIds.length === 0 ? (
+                  <div className="rounded-xl ds-surface-card border border-ds-ink/12 px-3.5 py-4 text-center text-[11.5px] text-ds-ink/55">
+                    현재 차단할 수 있는 열람 대상이 없습니다.
                   </div>
-                )}
+                ) : (
+                  <>
+                    {/* Selected Block Badges */}
+                    {(blockedOrgScopes.length > 0 || blockedUserIds.length > 0) && (
+                      <div className="flex flex-wrap gap-1.5">
+                        {blockedOrgScopes.map((scopeId) => {
+                          const opt = ORG_SCOPE_MAP[scopeId];
+                          if (!opt) return null;
+                          return (
+                            <span
+                              key={`block-org-${scopeId}`}
+                              className="inline-flex items-center gap-1 pl-2 pr-1 py-0.5 rounded-lg bg-status-danger-soft border border-status-danger-border text-[11px] text-status-danger-text"
+                            >
+                              {opt.type === '본부/실' ? (
+                                <Building2 className="w-3 h-3 shrink-0" />
+                              ) : (
+                                <Users className="w-3 h-3 shrink-0" />
+                              )}
+                              <span className="font-medium">{opt.label}</span>
+                              <button
+                                type="button"
+                                onClick={() => toggleBlockOrg(scopeId)}
+                                aria-label={`${opt.label} 차단 해제`}
+                                className="w-4 h-4 rounded hover:bg-rose-500/20 flex items-center justify-center cursor-pointer"
+                              >
+                                <X className="w-2.5 h-2.5" />
+                              </button>
+                            </span>
+                          );
+                        })}
+                        {blockedUserIds.map((id) => {
+                          const u = userById.get(id);
+                          if (!u) return null;
+                          return (
+                            <span
+                              key={`block-usr-${id}`}
+                              className="inline-flex items-center gap-1 pl-2 pr-1 py-0.5 rounded-lg bg-status-danger-soft border border-status-danger-border text-[11px] text-status-danger-text"
+                            >
+                              <User className="w-3 h-3 shrink-0" />
+                              <span className="font-medium">{u.name}</span>
+                              <span className="opacity-75 text-[10px]">
+                                {u.department}·{u.rank}
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() => toggleBlockUser(id)}
+                                aria-label={`${u.name} 차단 해제`}
+                                className="w-4 h-4 rounded hover:bg-rose-500/20 flex items-center justify-center cursor-pointer"
+                              >
+                                <X className="w-2.5 h-2.5" />
+                              </button>
+                            </span>
+                          );
+                        })}
+                      </div>
+                    )}
 
-                <div className="flex items-center gap-2 px-3 h-8 rounded-xl ds-input">
-                  <Search className="w-3.5 h-3.5 text-ds-ink/45 shrink-0" />
-                  <input
-                    type="text"
-                    value={blockSearch}
-                    onChange={(e) => setBlockSearch(e.target.value)}
-                    placeholder="이름, 부서, 직급으로 열람 차단 사용자 검색"
-                    className="flex-1 min-w-0 bg-transparent text-xs text-ds-ink placeholder:text-ds-ink/45 focus:outline-none"
-                  />
-                  {blockSearch && (
-                    <button
-                      type="button"
-                      onClick={() => setBlockSearch('')}
-                      className="text-ds-ink/45 hover:text-ds-ink cursor-pointer"
-                    >
-                      <X className="w-3 h-3" />
-                    </button>
-                  )}
-                </div>
-
-                <div className="max-h-[136px] overflow-y-auto mr-scroll rounded-xl ds-surface-card border border-ds-ink/12 p-1.5 flex flex-col gap-0.5">
-                  {blockCandidates.length === 0 ? (
-                    <div className="py-4 text-center text-[11px] text-ds-ink/45">
-                      {visibilityScope === 'personal'
-                        ? '개인 비공개 문서에는 차단할 기본 열람 대상이 없습니다.'
-                        : '차단 가능한 사용자가 없습니다.'}
+                    {/* Filter Pills: 전체 / 본부 / 팀/부서 / 사용자 */}
+                    <div className="flex items-center gap-1">
+                      {SCOPE_TARGET_FILTERS.map((f) => {
+                        const active = blockFilter === f.id;
+                        return (
+                          <button
+                            key={f.id}
+                            type="button"
+                            onClick={() => setBlockFilter(f.id)}
+                            className={`px-2.5 py-1 rounded-lg text-[11px] font-medium transition-colors cursor-pointer ${
+                              active
+                                ? 'bg-status-danger-soft text-status-danger-text border border-status-danger-border font-semibold'
+                                : 'bg-ds-ink/[0.04] hover:bg-ds-ink/[0.09] text-ds-ink/65 border border-ds-ink/10'
+                            }`}
+                          >
+                            {f.label}
+                          </button>
+                        );
+                      })}
                     </div>
-                  ) : (
-                    blockCandidates.map((u) => {
-                      const checked = blockedUserIds.includes(u.id);
-                      return (
-                        <label
-                          key={u.id}
-                          className={`flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg cursor-pointer transition-colors ${
-                            checked
-                              ? 'bg-status-danger-soft'
-                              : 'hover:bg-ds-ink/[0.06]'
-                          }`}
+
+                    {/* Unified Search */}
+                    <div className="flex items-center gap-2 px-3 h-8 rounded-xl ds-input">
+                      <Search className="w-3.5 h-3.5 text-ds-ink/45 shrink-0" />
+                      <input
+                        type="text"
+                        value={blockSearch}
+                        onChange={(e) => setBlockSearch(e.target.value)}
+                        placeholder="본부명, 팀명, 사용자명, 직급 검색"
+                        className="flex-1 min-w-0 bg-transparent text-xs text-ds-ink placeholder:text-ds-ink/45 focus:outline-none"
+                      />
+                      {blockSearch && (
+                        <button
+                          type="button"
+                          onClick={() => setBlockSearch('')}
+                          aria-label="검색어 지우기"
+                          className="text-ds-ink/45 hover:text-ds-ink cursor-pointer"
                         >
-                          <span className="flex items-center gap-2 min-w-0">
-                            <input
-                              type="checkbox"
-                              checked={checked}
-                              onChange={() => toggleBlockUser(u.id)}
-                              className="w-3.5 h-3.5 accent-rose-500 cursor-pointer shrink-0"
-                            />
-                            <span className="text-xs font-medium text-ds-ink truncate">
-                              {u.name}
-                            </span>
-                            <span className="text-[10.5px] text-ds-ink/55 truncate">
-                              {u.department}
-                              {u.team ? ` · ${u.team}` : ''}
-                            </span>
-                          </span>
-                          <span className="text-[10.5px] text-ds-ink/60 shrink-0">
-                            {u.rank}
-                          </span>
-                        </label>
-                      );
-                    })
-                  )}
-                </div>
+                          <X className="w-3 h-3" />
+                        </button>
+                      )}
+                    </div>
+
+                    {/* Candidate List */}
+                    <div className="max-h-[164px] overflow-y-auto mr-scroll rounded-xl ds-surface-card border border-ds-ink/12 p-1.5 flex flex-col gap-0.5">
+                      {blockOrgCandidates.length === 0 &&
+                      blockUserCandidates.length === 0 ? (
+                        <div className="py-4 text-center text-[11px] text-ds-ink/45">
+                          조건에 맞는 차단 가능 대상이 없습니다.
+                        </div>
+                      ) : (
+                        <>
+                          {blockOrgCandidates.map((opt) => {
+                            const checked = blockedOrgScopes.includes(opt.id);
+                            return (
+                              <label
+                                key={`cand-block-org-${opt.id}`}
+                                className={`flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg cursor-pointer transition-colors ${
+                                  checked
+                                    ? 'bg-status-danger-soft'
+                                    : 'hover:bg-ds-ink/[0.06]'
+                                }`}
+                              >
+                                <span className="flex items-center gap-2 min-w-0">
+                                  <input
+                                    type="checkbox"
+                                    checked={checked}
+                                    onChange={() => toggleBlockOrg(opt.id)}
+                                    className="w-3.5 h-3.5 accent-rose-500 cursor-pointer shrink-0"
+                                  />
+                                  {opt.type === '본부/실' ? (
+                                    <Building2 className="w-3.5 h-3.5 text-status-danger-text shrink-0" />
+                                  ) : (
+                                    <Users className="w-3.5 h-3.5 text-status-danger-text shrink-0" />
+                                  )}
+                                  <span className="text-xs font-medium text-ds-ink truncate">
+                                    {opt.label}
+                                  </span>
+                                </span>
+                                <span className="text-[10px] px-1.5 py-0.5 rounded bg-ds-ink/[0.07] text-ds-ink/60 shrink-0">
+                                  {opt.type === '본부/실' ? '본부' : '팀/부서'}
+                                </span>
+                              </label>
+                            );
+                          })}
+                          {blockUserCandidates.map((u) => {
+                            const checked = blockedUserIds.includes(u.id);
+                            return (
+                              <label
+                                key={`cand-block-usr-${u.id}`}
+                                className={`flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg cursor-pointer transition-colors ${
+                                  checked
+                                    ? 'bg-status-danger-soft'
+                                    : 'hover:bg-ds-ink/[0.06]'
+                                }`}
+                              >
+                                <span className="flex items-center gap-2 min-w-0">
+                                  <input
+                                    type="checkbox"
+                                    checked={checked}
+                                    onChange={() => toggleBlockUser(u.id)}
+                                    className="w-3.5 h-3.5 accent-rose-500 cursor-pointer shrink-0"
+                                  />
+                                  <User className="w-3.5 h-3.5 text-ds-ink/50 shrink-0" />
+                                  <span className="text-xs font-medium text-ds-ink truncate">
+                                    {u.name}
+                                  </span>
+                                  <span className="text-[10.5px] text-ds-ink/55 truncate">
+                                    {u.department}
+                                    {u.team ? ` · ${u.team}` : ''}
+                                  </span>
+                                </span>
+                                <span className="text-[10.5px] text-ds-ink/60 shrink-0">
+                                  {u.rank}
+                                </span>
+                              </label>
+                            );
+                          })}
+                        </>
+                      )}
+                    </div>
+                  </>
+                )}
               </section>
             </div>
 
             {/* Footer */}
             <div className="px-5 py-3.5 border-t border-ds-ink/10 flex items-center justify-between gap-2 shrink-0">
               <span className="text-[10.5px] text-ds-ink/50">
-                허용·차단 대상은 중복 지정되지 않습니다.
+                최종 열람 = (기본 + 허용) - 차단 · 차단 우선
               </span>
               <div className="flex items-center gap-2">
                 <button
@@ -1261,22 +1713,27 @@ export const DocumentScopeDrawer: React.FC<DocumentScopeDrawerProps> = ({
                   type="button"
                   onClick={() => {
                     if (!doc) return;
-                    // Guarantee mutual exclusivity and never block author
-                    const cleanBlocked = blockedUserIds.filter((id) => {
+                    const cleanBlockedUsers = blockedUserIds.filter((id) => {
                       const u = userById.get(id);
-                      return u ? !isDocumentOwner(doc, u) : true;
+                      return u ? !isProtectedFromDocumentBlock(doc, u) : true;
                     });
-                    const blockedSet = new Set(cleanBlocked);
-                    const cleanAllowed = allowedUserIds.filter(
-                      (id) => !blockedSet.has(id)
+                    const blockedUserSet = new Set(cleanBlockedUsers);
+                    const blockedOrgSet = new Set(blockedOrgScopes);
+                    const cleanAllowedUsers = allowedUserIds.filter(
+                      (id) => !blockedUserSet.has(id)
+                    );
+                    const cleanAllowedOrgs = allowedOrgScopes.filter(
+                      (id) => !blockedOrgSet.has(id)
                     );
                     onSave(doc.id, {
                       visibilityScope,
                       minPermission:
                         DOCUMENT_VISIBILITY_MAP[visibilityScope].minPermission,
-                      viewOrgScopes,
-                      allowedUserIds: cleanAllowed,
-                      blockedUserIds: cleanBlocked,
+                      viewOrgScopes: [],
+                      allowedOrgScopes: cleanAllowedOrgs,
+                      allowedUserIds: cleanAllowedUsers,
+                      blockedOrgScopes,
+                      blockedUserIds: cleanBlockedUsers,
                     });
                   }}
                   className="h-9 px-5 rounded-xl ds-btn-accent text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
@@ -1286,6 +1743,81 @@ export const DocumentScopeDrawer: React.FC<DocumentScopeDrawerProps> = ({
                 </button>
               </div>
             </div>
+
+            {/* Confirmation Overlay when changing Basic Scope removes/adjusts existing Allow/Block entries */}
+            {pendingScopeChange && (
+              <div
+                role="alertdialog"
+                aria-modal="true"
+                aria-label="기본 열람 범위 변경 확인"
+                className="absolute inset-0 z-30 bg-black/45 backdrop-blur-[2px] flex items-center justify-center p-5"
+              >
+                <div className="w-full max-w-[380px] rounded-2xl ds-modal-shell border border-ds-ink/18 shadow-2xl p-5 flex flex-col gap-3.5">
+                  <div className="flex items-start gap-2.5">
+                    <span className="w-8 h-8 rounded-xl bg-amber-500/15 text-amber-500 flex items-center justify-center shrink-0">
+                      <AlertTriangle className="w-4 h-4" />
+                    </span>
+                    <div className="min-w-0">
+                      <h4 className="text-sm font-bold text-ds-ink">
+                        기본 열람 범위 변경 확인
+                      </h4>
+                      <p className="text-xs text-ds-ink/65 mt-1 leading-relaxed">
+                        <strong className="text-ds-ink">
+                          {DOCUMENT_VISIBILITY_MAP[pendingScopeChange.nextScope].title}
+                        </strong>
+                        (으)로 변경하면 아래 기존 예외 설정이 자동으로 정리됩니다.
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="rounded-xl ds-surface-card border border-ds-ink/12 p-3 flex flex-col gap-2 text-[11.5px]">
+                    {pendingScopeChange.removedAllowLabels.length > 0 && (
+                      <div className="flex flex-col gap-0.5">
+                        <span className="font-semibold text-emerald-600 dark:text-emerald-400">
+                          허용 대상 해제 ({pendingScopeChange.removedAllowLabels.length}건 · 기본 범위 포함)
+                        </span>
+                        <span className="text-ds-ink/70 truncate">
+                          {pendingScopeChange.removedAllowLabels.slice(0, 4).join(', ')}
+                          {pendingScopeChange.removedAllowLabels.length > 4
+                            ? ` 외 ${pendingScopeChange.removedAllowLabels.length - 4}건`
+                            : ''}
+                        </span>
+                      </div>
+                    )}
+                    {pendingScopeChange.removedBlockLabels.length > 0 && (
+                      <div className="flex flex-col gap-0.5">
+                        <span className="font-semibold text-status-danger-text">
+                          차단 대상 해제 ({pendingScopeChange.removedBlockLabels.length}건 · 열람 대상 외)
+                        </span>
+                        <span className="text-ds-ink/70 truncate">
+                          {pendingScopeChange.removedBlockLabels.slice(0, 4).join(', ')}
+                          {pendingScopeChange.removedBlockLabels.length > 4
+                            ? ` 외 ${pendingScopeChange.removedBlockLabels.length - 4}건`
+                            : ''}
+                        </span>
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="flex items-center justify-end gap-2 pt-1">
+                    <button
+                      type="button"
+                      onClick={() => setPendingScopeChange(null)}
+                      className="h-8 px-3.5 rounded-xl ds-btn-ghost text-xs font-medium cursor-pointer"
+                    >
+                      취소
+                    </button>
+                    <button
+                      type="button"
+                      onClick={confirmPendingScopeChange}
+                      className="h-8 px-4 rounded-xl ds-btn-accent text-xs font-semibold cursor-pointer"
+                    >
+                      변경 적용
+                    </button>
+                  </div>
+                </div>
+              </div>
+            )}
           </motion.aside>
         </motion.div>
       )}
@@ -1379,7 +1911,7 @@ export const AddToUserFolderModal: React.FC<AddToUserFolderModalProps> = ({
           onClick={onClose}
           onPointerDown={(e) => e.stopPropagation()}
           data-ui-chrome
-          className="fixed inset-0 z-[220] ds-modal-scrim flex items-center justify-center p-4"
+          className="fixed inset-0 z-[220] pointer-events-auto ds-modal-scrim flex items-center justify-center p-4"
         >
           <motion.div
             initial={{ opacity: 0, scale: 0.96, y: 12 }}
@@ -1529,7 +2061,7 @@ export const DeleteRequestModal: React.FC<DeleteRequestModalProps> = ({
           onClick={onClose}
           onPointerDown={(e) => e.stopPropagation()}
           data-ui-chrome
-          className="fixed inset-0 z-[220] ds-modal-scrim flex items-center justify-center p-4"
+          className="fixed inset-0 z-[220] pointer-events-auto ds-modal-scrim flex items-center justify-center p-4"
         >
           <motion.form
             initial={{ opacity: 0, scale: 0.96, y: 12 }}
