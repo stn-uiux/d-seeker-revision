@@ -1,6 +1,8 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
+  AlertCircle,
+  ArrowRight,
   Building2,
   Calendar,
   Check,
@@ -19,6 +21,8 @@ import {
 } from 'lucide-react';
 import {
   AUTHORIZED_PROJECTS,
+  formatIsoRangeToDotPeriod,
+  getWeeklyBusinessRangeIso,
   getWeeklyTemplateById,
   ReportAttachedFile,
   SAMPLE_WEEKLY_REFERENCE_FILES,
@@ -75,28 +79,16 @@ const FLOW_STEPS: Array<{
   { id: 5, label: '편집', Icon: PenLine },
 ];
 
-function formatIsoToDotPeriod(startIso: string, endIso: string): string {
-  if (!startIso || !endIso) return '';
-  const [sy, sm, sd] = startIso.split('-');
-  const [ey, em, ed] = endIso.split('-');
-  if (!sy || !sm || !sd || !ey || !em || !ed) return '';
-  if (sy === ey) {
-    return `${sy}.${sm}.${sd} ~ ${em}.${ed}`;
-  }
-  return `${sy}.${sm}.${sd} ~ ${ey}.${em}.${ed}`;
-}
+type WeeklyPeriodMode = 'this-week' | 'last-week' | 'custom';
 
-function getWeekRangeIso(offsetWeeks: 0 | -1): { start: string; end: string } {
-  const baseMonday = new Date(2026, 11, 7);
-  baseMonday.setDate(baseMonday.getDate() + offsetWeeks * 7);
-  const sunday = new Date(baseMonday);
-  sunday.setDate(baseMonday.getDate() + 6);
-
-  const fmt = (d: Date) =>
-    `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(
-      d.getDate()
-    ).padStart(2, '0')}`;
-  return { start: fmt(baseMonday), end: fmt(sunday) };
+function getInclusiveDayCount(startIso: string, endIso: string): number | null {
+  if (!startIso || !endIso || endIso < startIso) return null;
+  const [sy, sm, sd] = startIso.split('-').map(Number);
+  const [ey, em, ed] = endIso.split('-').map(Number);
+  if (!sy || !sm || !sd || !ey || !em || !ed) return null;
+  const startUtc = Date.UTC(sy, sm - 1, sd);
+  const endUtc = Date.UTC(ey, em - 1, ed);
+  return Math.floor((endUtc - startUtc) / (1000 * 60 * 60 * 24)) + 1;
 }
 
 function formatFileSize(bytes: number): string {
@@ -234,6 +226,66 @@ export const WeeklyReportStepper: React.FC<WeeklyReportStepperProps> = ({
     }, 220);
   };
 
+  const currentWeekRange = useMemo(() => getWeeklyBusinessRangeIso(0), []);
+  const lastWeekRange = useMemo(() => getWeeklyBusinessRangeIso(-1), []);
+
+  const [periodMode, setPeriodMode] = useState<WeeklyPeriodMode>(() => {
+    if (
+      draft.periodStart === lastWeekRange.start &&
+      draft.periodEnd === lastWeekRange.end
+    ) {
+      return 'last-week';
+    }
+    if (
+      !draft.periodStart &&
+      !draft.periodEnd
+    ) {
+      return 'this-week';
+    }
+    if (
+      draft.periodStart === currentWeekRange.start &&
+      draft.periodEnd === currentWeekRange.end
+    ) {
+      return 'this-week';
+    }
+    return 'custom';
+  });
+
+  // Sync mode when draft is reset externally (e.g. "처음부터 다시")
+  useEffect(() => {
+    if (
+      draft.periodStart === currentWeekRange.start &&
+      draft.periodEnd === currentWeekRange.end &&
+      periodMode !== 'custom'
+    ) {
+      setPeriodMode('this-week');
+    } else if (
+      draft.periodStart === lastWeekRange.start &&
+      draft.periodEnd === lastWeekRange.end &&
+      periodMode !== 'custom'
+    ) {
+      setPeriodMode('last-week');
+    }
+  }, [
+    draft.periodStart,
+    draft.periodEnd,
+    currentWeekRange.start,
+    currentWeekRange.end,
+    lastWeekRange.start,
+    lastWeekRange.end,
+    periodMode,
+  ]);
+
+  const isPeriodMissing = !draft.periodStart || !draft.periodEnd;
+  const isPeriodInverted =
+    Boolean(draft.periodStart && draft.periodEnd) &&
+    draft.periodEnd < draft.periodStart;
+  const isPeriodValid = !isPeriodMissing && !isPeriodInverted;
+  const selectedDayCount = getInclusiveDayCount(
+    draft.periodStart,
+    draft.periodEnd
+  );
+
   const selectedTemplate = draft.templateId
     ? getWeeklyTemplateById(draft.templateId)
     : null;
@@ -241,7 +293,7 @@ export const WeeklyReportStepper: React.FC<WeeklyReportStepperProps> = ({
   const isStepDone = (id: WeeklyStepId): boolean => {
     if (id === 1) return Boolean(draft.project.trim());
     if (id === 2) return Boolean(draft.templateId);
-    if (id === 3) return Boolean(draft.period.trim());
+    if (id === 3) return isPeriodValid && Boolean(draft.period.trim());
     if (id === 4) return step === 5 || draft.attachedFiles.length > 0;
     return Boolean(
       draft.summary.trim() || draft.achievements.some((a) => a.trim())
@@ -290,38 +342,51 @@ export const WeeklyReportStepper: React.FC<WeeklyReportStepperProps> = ({
     scheduleAutoAdvance(3);
   };
 
-  // Step 3 quick week selection -> auto-advances to Step 4
-  const handleApplyQuickWeek = (offset: 0 | -1) => {
-    const { start, end } = getWeekRangeIso(offset);
-    const formatted = formatIsoToDotPeriod(start, end);
-    onUpdateDraft((prev) => ({
-      ...prev,
-      periodStart: start,
-      periodEnd: end,
-      period: formatted,
-    }));
-    scheduleAutoAdvance(4);
+  // Sync period into draft (and update parenthesized period in title if already present)
+  const applyPeriodUpdate = (nextStart: string, nextEnd: string) => {
+    const valid = Boolean(nextStart && nextEnd && nextEnd >= nextStart);
+    const formatted = valid
+      ? formatIsoRangeToDotPeriod(nextStart, nextEnd)
+      : '';
+
+    onUpdateDraft((prev) => {
+      let nextTitle = prev.title;
+      if (
+        formatted &&
+        prev.period.trim() &&
+        prev.title.includes(`(${prev.period.trim()})`)
+      ) {
+        nextTitle = prev.title.replace(
+          `(${prev.period.trim()})`,
+          `(${formatted})`
+        );
+      }
+      return {
+        ...prev,
+        periodStart: nextStart,
+        periodEnd: nextEnd,
+        period: formatted,
+        title: nextTitle,
+      };
+    });
   };
 
-  // Step 3 direct date picker -> auto-advances once end date completes a valid range
+  // Step 3 segmented selector: 이번 주 / 지난주 / 직접 지정
+  const handleSelectPeriodMode = (mode: WeeklyPeriodMode) => {
+    setPeriodMode(mode);
+    if (mode === 'this-week') {
+      applyPeriodUpdate(currentWeekRange.start, currentWeekRange.end);
+    } else if (mode === 'last-week') {
+      applyPeriodUpdate(lastWeekRange.start, lastWeekRange.end);
+    }
+  };
+
+  // Step 3 direct date picker
   const handleDateChange = (which: 'start' | 'end', value: string) => {
+    setPeriodMode('custom');
     const nextStart = which === 'start' ? value : draft.periodStart;
     const nextEnd = which === 'end' ? value : draft.periodEnd;
-    const formatted =
-      nextStart && nextEnd
-        ? formatIsoToDotPeriod(nextStart, nextEnd)
-        : draft.period;
-
-    onUpdateDraft((prev) => ({
-      ...prev,
-      periodStart: nextStart,
-      periodEnd: nextEnd,
-      period: formatted,
-    }));
-
-    if (nextStart && nextEnd && nextStart <= nextEnd && which === 'end') {
-      scheduleAutoAdvance(4);
-    }
+    applyPeriodUpdate(nextStart, nextEnd);
   };
 
   const handleFilesSelected = (fileList: FileList | null) => {
@@ -360,14 +425,14 @@ export const WeeklyReportStepper: React.FC<WeeklyReportStepperProps> = ({
     }));
   };
 
-  const currentWeekRange = getWeekRangeIso(0);
-  const lastWeekRange = getWeekRangeIso(-1);
-  const isThisWeekActive =
-    draft.periodStart === currentWeekRange.start &&
-    draft.periodEnd === currentWeekRange.end;
-  const isLastWeekActive =
-    draft.periodStart === lastWeekRange.start &&
-    draft.periodEnd === lastWeekRange.end;
+  const thisWeekFormatted = formatIsoRangeToDotPeriod(
+    currentWeekRange.start,
+    currentWeekRange.end
+  );
+  const lastWeekFormatted = formatIsoRangeToDotPeriod(
+    lastWeekRange.start,
+    lastWeekRange.end
+  );
 
   return (
     <div className="relative flex flex-col gap-6 flex-1 min-h-0">
@@ -709,72 +774,165 @@ export const WeeklyReportStepper: React.FC<WeeklyReportStepperProps> = ({
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: -6 }}
               transition={{ duration: 0.18 }}
-              className="flex flex-col gap-6"
+              className="flex flex-col gap-5"
             >
               <div className="flex flex-col gap-1">
                 <h3 className="font-display text-lg font-bold tracking-tight text-ds-ink">
                   보고 기간을 선택하세요
                 </h3>
                 <p className="text-xs text-ds-ink/55">
-                  기간을 선택하면 자동으로 자료 첨부 단계로 이동합니다.
+                  기본 업무일(월~금) 기준으로 자동 설정되며, 직접 지정 시 원하는 기간을 자유롭게 선택할 수 있습니다.
                 </p>
               </div>
 
-              {/* Clean Quick-Select Week Cards */}
-              <div className="grid grid-cols-2 gap-3">
-                <button
-                  type="button"
-                  onClick={() => handleApplyQuickWeek(0)}
-                  className={`rounded-2xl p-4 text-left flex flex-col gap-1 cursor-pointer ${
-                    isThisWeekActive
-                      ? 'ds-surface-card-active'
-                      : 'ds-surface-card'
-                  }`}
-                >
-                  <span className="text-sm font-bold text-ds-ink">이번 주</span>
-                  <span className="text-xs text-ds-ink/55 tabular-nums">
-                    2026.12.07 ~ 12.13
-                  </span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => handleApplyQuickWeek(-1)}
-                  className={`rounded-2xl p-4 text-left flex flex-col gap-1 cursor-pointer ${
-                    isLastWeekActive
-                      ? 'ds-surface-card-active'
-                      : 'ds-surface-card'
-                  }`}
-                >
-                  <span className="text-sm font-bold text-ds-ink">지난주</span>
-                  <span className="text-xs text-ds-ink/55 tabular-nums">
-                    2026.11.30 ~ 12.06
-                  </span>
-                </button>
+              {/* Segmented Period Selector: 이번 주 / 지난주 / 직접 지정 */}
+              <div
+                role="tablist"
+                aria-label="보고 기간 선택 방식"
+                className="grid grid-cols-3 gap-1.5 p-1.5 rounded-2xl ds-surface-card"
+              >
+                {(
+                  [
+                    { id: 'this-week', label: '이번 주' },
+                    { id: 'last-week', label: '지난주' },
+                    { id: 'custom', label: '직접 지정' },
+                  ] as const
+                ).map((option) => {
+                  const active = periodMode === option.id;
+                  return (
+                    <button
+                      key={option.id}
+                      type="button"
+                      role="tab"
+                      aria-selected={active}
+                      onClick={() => handleSelectPeriodMode(option.id)}
+                      className={`h-10 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+                        active
+                          ? 'ds-btn-accent shadow-xs'
+                          : 'text-ds-ink/65 hover:text-ds-ink hover:bg-ds-ink/6'
+                      }`}
+                    >
+                      {option.label}
+                    </button>
+                  );
+                })}
               </div>
 
-              {/* Direct Custom Range */}
-              <div className="flex flex-col gap-3 pt-2 border-t border-ds-ink/10">
-                <span className="text-xs font-semibold text-ds-ink/60">
-                  직접 기간 지정
-                </span>
-                <div className="grid grid-cols-1 sm:grid-cols-[1fr_auto_1fr] items-center gap-2.5">
-                  <input
-                    type="date"
-                    aria-label="시작일"
-                    value={draft.periodStart}
-                    onChange={(e) => handleDateChange('start', e.target.value)}
-                    className="w-full h-10 rounded-xl ds-input px-3.5 text-xs font-medium text-ds-ink tabular-nums focus:outline-none"
-                  />
-                  <span className="text-xs text-ds-ink/40 text-center">~</span>
-                  <input
-                    type="date"
-                    aria-label="종료일"
-                    value={draft.periodEnd}
-                    onChange={(e) => handleDateChange('end', e.target.value)}
-                    className="w-full h-10 rounded-xl ds-input px-3.5 text-xs font-medium text-ds-ink tabular-nums focus:outline-none"
-                  />
+              {/* Selected Period Summary */}
+              <div className="rounded-2xl p-4 ds-surface-card flex flex-col gap-2">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[11px] font-semibold text-ds-ink/55 flex items-center gap-1.5">
+                    <Calendar className="w-3.5 h-3.5 ds-accent-icon" />
+                    선택된 보고 기간
+                  </span>
+                  {selectedDayCount !== null && (
+                    <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-ds-ink/8 text-ds-ink/70 tabular-nums">
+                      총 {selectedDayCount}일
+                    </span>
+                  )}
                 </div>
+
+                {isPeriodValid ? (
+                  <p className="text-sm font-bold text-ds-ink tabular-nums tracking-tight">
+                    {formatIsoRangeToDotPeriod(draft.periodStart, draft.periodEnd)}
+                  </p>
+                ) : (
+                  <p className="text-xs font-medium text-ds-ink/45">
+                    유효한 시작일과 종료일을 선택해 주세요.
+                  </p>
+                )}
+
+                {periodMode === 'this-week' && (
+                  <p className="text-[11px] text-ds-ink/50 tabular-nums">
+                    이번 주 업무일(월~금) 기준 자동 적용 · {thisWeekFormatted}
+                  </p>
+                )}
+                {periodMode === 'last-week' && (
+                  <p className="text-[11px] text-ds-ink/50 tabular-nums">
+                    지난주 업무일(월~금) 기준 자동 적용 · {lastWeekFormatted}
+                  </p>
+                )}
+              </div>
+
+              {/* Custom Date Range Picker */}
+              {periodMode === 'custom' && (
+                <div className="flex flex-col gap-3 rounded-2xl p-4 ds-surface-card">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-semibold text-ds-ink/75">
+                      직접 기간 지정
+                    </span>
+                    <span className="text-[11px] text-ds-ink/45">
+                      7일 외 기간도 자유롭게 선택 가능
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-[1fr_auto_1fr] items-center gap-2.5">
+                    <label className="flex flex-col gap-1">
+                      <span className="text-[11px] font-medium text-ds-ink/55">
+                        시작일
+                      </span>
+                      <input
+                        type="date"
+                        aria-label="시작일"
+                        value={draft.periodStart}
+                        onChange={(e) => handleDateChange('start', e.target.value)}
+                        className="w-full h-10 rounded-xl ds-input px-3.5 text-xs font-medium text-ds-ink tabular-nums focus:outline-none"
+                      />
+                    </label>
+                    <span className="text-xs text-ds-ink/40 text-center sm:pt-4">
+                      ~
+                    </span>
+                    <label className="flex flex-col gap-1">
+                      <span className="text-[11px] font-medium text-ds-ink/55">
+                        종료일
+                      </span>
+                      <input
+                        type="date"
+                        aria-label="종료일"
+                        min={draft.periodStart || undefined}
+                        value={draft.periodEnd}
+                        onChange={(e) => handleDateChange('end', e.target.value)}
+                        className="w-full h-10 rounded-xl ds-input px-3.5 text-xs font-medium text-ds-ink tabular-nums focus:outline-none"
+                      />
+                    </label>
+                  </div>
+
+                  {isPeriodMissing && (
+                    <div
+                      role="alert"
+                      className="flex items-center gap-1.5 text-xs font-medium text-amber-600 dark:text-amber-400"
+                    >
+                      <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                      <span>시작일과 종료일을 모두 선택해 주세요.</span>
+                    </div>
+                  )}
+
+                  {isPeriodInverted && (
+                    <div
+                      role="alert"
+                      className="flex items-center gap-1.5 text-xs font-medium text-rose-600 dark:text-rose-400"
+                    >
+                      <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                      <span>종료일은 시작일보다 빠를 수 없습니다. 날짜를 다시 선택해 주세요.</span>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {/* Next Step Button */}
+              <div className="flex items-center justify-end pt-1">
+                <button
+                  type="button"
+                  disabled={!isPeriodValid}
+                  onClick={() => onStepChange(4)}
+                  className={`h-10 px-5 rounded-full text-xs font-bold flex items-center gap-1.5 transition-all ${
+                    isPeriodValid
+                      ? 'ds-btn-accent cursor-pointer shadow-xs'
+                      : 'bg-ds-ink/10 text-ds-ink/35 cursor-not-allowed'
+                  }`}
+                >
+                  <span>다음: 자료 첨부</span>
+                  <ArrowRight className="w-3.5 h-3.5" />
+                </button>
               </div>
             </motion.div>
           )}
@@ -878,22 +1036,53 @@ export const WeeklyReportStepper: React.FC<WeeklyReportStepperProps> = ({
                 </div>
               )}
 
+              {!isPeriodValid && (
+                <div
+                  role="alert"
+                  className="rounded-xl p-3 border border-rose-500/25 bg-rose-500/8 flex items-center justify-between gap-3"
+                >
+                  <span className="text-xs font-medium text-rose-600 dark:text-rose-400 flex items-center gap-1.5">
+                    <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                    {isPeriodInverted
+                      ? '종료일이 시작일보다 빠릅니다. 보고 기간을 다시 설정해 주세요.'
+                      : '보고 기간이 선택되지 않았습니다. 기간을 먼저 설정해 주세요.'}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => onStepChange(3)}
+                    className="text-xs font-bold text-rose-600 dark:text-rose-300 hover:underline shrink-0 cursor-pointer"
+                  >
+                    기간 설정
+                  </button>
+                </div>
+              )}
+
               {/* Primary Action Bar */}
               <div className="flex flex-wrap items-center gap-2.5 pt-2">
                 {draft.attachedFiles.length > 0 ? (
                   <>
                     <button
                       type="button"
+                      disabled={!isPeriodValid}
                       onClick={() => onGenerateDraft(true)}
-                      className="h-10 px-5 rounded-full ds-btn-accent text-xs font-bold flex items-center gap-1.5 cursor-pointer shadow-xs"
+                      className={`h-10 px-5 rounded-full text-xs font-bold flex items-center gap-1.5 ${
+                        isPeriodValid
+                          ? 'ds-btn-accent cursor-pointer shadow-xs'
+                          : 'bg-ds-ink/10 text-ds-ink/35 cursor-not-allowed'
+                      }`}
                     >
                       <Sparkles className="w-3.5 h-3.5" />
                       <span>첨부 자료로 초안 만들기</span>
                     </button>
                     <button
                       type="button"
+                      disabled={!isPeriodValid}
                       onClick={() => onGenerateDraft(false)}
-                      className="h-10 px-4 rounded-full ds-btn-ghost text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
+                      className={`h-10 px-4 rounded-full text-xs font-semibold flex items-center gap-1.5 ${
+                        isPeriodValid
+                          ? 'ds-btn-ghost cursor-pointer'
+                          : 'bg-ds-ink/5 text-ds-ink/30 cursor-not-allowed'
+                      }`}
                     >
                       <span>자료 없이 만들기</span>
                     </button>
@@ -901,8 +1090,13 @@ export const WeeklyReportStepper: React.FC<WeeklyReportStepperProps> = ({
                 ) : (
                   <button
                     type="button"
+                    disabled={!isPeriodValid}
                     onClick={() => onGenerateDraft(false)}
-                    className="h-10 px-5 rounded-full ds-btn-accent text-xs font-bold flex items-center gap-1.5 cursor-pointer shadow-xs"
+                    className={`h-10 px-5 rounded-full text-xs font-bold flex items-center gap-1.5 ${
+                      isPeriodValid
+                        ? 'ds-btn-accent cursor-pointer shadow-xs'
+                        : 'bg-ds-ink/10 text-ds-ink/35 cursor-not-allowed'
+                    }`}
                   >
                     <FolderOpen className="w-3.5 h-3.5" />
                     <span>자료 없이 초안 만들기</span>
@@ -937,6 +1131,25 @@ export const WeeklyReportStepper: React.FC<WeeklyReportStepperProps> = ({
                     className="h-10 rounded-xl ds-input px-3.5 text-sm font-medium text-ds-ink focus:outline-none"
                   />
                 </label>
+
+                <div className="sm:col-span-2 flex items-center justify-between gap-3 rounded-xl ds-surface-card px-3.5 py-2.5">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <Calendar className="w-3.5 h-3.5 ds-accent-icon shrink-0" />
+                    <span className="text-xs font-semibold text-ds-ink/65 shrink-0">
+                      보고 기간
+                    </span>
+                    <span className="text-xs font-bold text-ds-ink tabular-nums truncate">
+                      {draft.period || '기간 미지정'}
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => onStepChange(3)}
+                    className="text-[11px] font-semibold text-ds-ink/65 hover:text-ds-ink px-2.5 py-1 rounded-lg hover:bg-ds-ink/8 transition-colors shrink-0 cursor-pointer"
+                  >
+                    기간 변경
+                  </button>
+                </div>
 
                 <label className="flex flex-col gap-1.5">
                   <span className="text-xs font-semibold text-ds-ink/70">

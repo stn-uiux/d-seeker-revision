@@ -17,7 +17,9 @@ import {
 } from 'lucide-react';
 import {
   buildWeeklyDraftContent,
+  formatIsoRangeToDotPeriod,
   getDefaultReportPeriod,
+  getWeeklyBusinessRangeIso,
   getWeeklyTemplateById,
   ReportAttachedFile,
   ReportModalLaunchMode,
@@ -76,13 +78,14 @@ function parsePeriodToIsoBounds(period: string): { start: string; end: string } 
 
 function createEmptyDraft(type: ReportType): DraftFormState {
   if (type === 'weekly') {
+    const thisWeek = getWeeklyBusinessRangeIso(0);
     return {
       id: null,
       title: '',
       type: 'weekly',
-      period: '',
-      periodStart: '',
-      periodEnd: '',
+      period: formatIsoRangeToDotPeriod(thisWeek.start, thisWeek.end),
+      periodStart: thisWeek.start,
+      periodEnd: thisWeek.end,
       status: '작성 중',
       author: '안현정',
       department: 'UI/UX 디자인팀',
@@ -261,11 +264,25 @@ export const ReportWriterModal: React.FC<ReportWriterModalProps> = ({
   };
 
   const handleGenerateWeeklyDraft = (useFiles: boolean) => {
+    // Guard against invalid or incomplete custom date range
+    if (
+      draft.type === 'weekly' &&
+      (!draft.periodStart ||
+        !draft.periodEnd ||
+        draft.periodEnd < draft.periodStart)
+    ) {
+      setWeeklyStep(3);
+      return;
+    }
     setDraft((prev) => {
       const resolvedProject = prev.project.trim() || 'K-water FA망 구축 사업';
       const resolvedTemplate = prev.templateId ?? 'kwater-fa';
-      const resolvedPeriod = prev.period.trim() || getDefaultReportPeriod('weekly');
-      const bounds = parsePeriodToIsoBounds(resolvedPeriod);
+      const resolvedStart =
+        prev.periodStart || getWeeklyBusinessRangeIso(0).start;
+      const resolvedEnd = prev.periodEnd || getWeeklyBusinessRangeIso(0).end;
+      const resolvedPeriod =
+        formatIsoRangeToDotPeriod(resolvedStart, resolvedEnd) ||
+        getDefaultReportPeriod('weekly');
       const filesForGen = useFiles ? prev.attachedFiles : [];
 
       const generated = buildWeeklyDraftContent({
@@ -280,8 +297,8 @@ export const ReportWriterModal: React.FC<ReportWriterModalProps> = ({
         project: resolvedProject,
         templateId: resolvedTemplate,
         period: resolvedPeriod,
-        periodStart: prev.periodStart || bounds.start,
-        periodEnd: prev.periodEnd || bounds.end,
+        periodStart: resolvedStart,
+        periodEnd: resolvedEnd,
         title: generated.title,
         department: generated.department,
         summary: generated.summary,

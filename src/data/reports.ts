@@ -170,9 +170,11 @@ export function buildWeeklyDraftContent(params: {
   const hasFiles = params.files.length > 0;
   const fileNames = params.files.map((f) => f.name).join(', ');
 
+  const periodSuffix = params.period.trim() ? ` (${params.period.trim()})` : '';
+
   if (projectName.includes('FA망')) {
     return {
-      title: `${projectName} 주간 업무보고`,
+      title: `${projectName} 주간 업무보고${periodSuffix}`,
       department: matchedProject?.department ?? '네트워크 구축팀',
       summary: hasFiles
         ? `첨부 자료(${fileNames})를 반영하여 ${params.period} 기준 K-water FA망 현장 설비 연동 및 광전송 구간 개통 진척률을 정리했습니다. 전체 공정률은 계획 대비 100.4%로 정상 추진 중입니다.`
@@ -197,7 +199,7 @@ export function buildWeeklyDraftContent(params: {
 
   if (projectName.includes('초고속')) {
     return {
-      title: `${projectName} 주간보고`,
+      title: `${projectName} 주간보고${periodSuffix}`,
       department: matchedProject?.department ?? '공공회선사업팀',
       summary: hasFiles
         ? `첨부 자료(${fileNames}) 기반으로 ${params.period} 회선 개통 현황과 국사별 절체 일정을 반영했습니다. 1차 대상 28개 사업장 중 26개소 개통 완료(92.8%) 상태입니다.`
@@ -219,7 +221,7 @@ export function buildWeeklyDraftContent(params: {
 
   if (projectName.includes('국가정보통신망')) {
     return {
-      title: `${projectName} 주간보고`,
+      title: `${projectName} 주간보고${periodSuffix}`,
       department: matchedProject?.department ?? '국가망 PM팀',
       summary: hasFiles
         ? `첨부 자료(${fileNames})를 바탕으로 ${params.period} 백본전송망 거점 국사 구축 진도와 KT PM 주간 관리 지표를 자동 반영했습니다.`
@@ -240,7 +242,7 @@ export function buildWeeklyDraftContent(params: {
   }
 
   return {
-    title: `${projectName} 주간보고`,
+    title: `${projectName} 주간보고${periodSuffix}`,
     department: matchedProject?.department ?? 'UI/UX 디자인팀',
     summary: hasFiles
       ? `${template.shortLabel} 기준으로 첨부 자료(${fileNames})의 주요 진행 사항을 반영해 ${params.period} 주간보고 초안을 구성했습니다.`
@@ -381,9 +383,50 @@ export const INITIAL_WORK_REPORTS: WorkReport[] = [
   },
 ];
 
+/** Format YYYY-MM-DD bounds to uniform YYYY.MM.DD ~ YYYY.MM.DD */
+export function formatIsoRangeToDotPeriod(
+  startIso: string,
+  endIso: string
+): string {
+  if (!startIso || !endIso) return '';
+  const [sy, sm, sd] = startIso.split('-');
+  const [ey, em, ed] = endIso.split('-');
+  if (!sy || !sm || !sd || !ey || !em || !ed) return '';
+  return `${sy}.${sm}.${sd} ~ ${ey}.${em}.${ed}`;
+}
+
+/**
+ * Dynamically calculates Monday–Friday business week bounds from referenceDate (default: today).
+ * Safely handles month-end and year-end rollovers.
+ */
+export function getWeeklyBusinessRangeIso(
+  offsetWeeks: 0 | -1,
+  referenceDate: Date = new Date()
+): { start: string; end: string } {
+  const base = new Date(
+    referenceDate.getFullYear(),
+    referenceDate.getMonth(),
+    referenceDate.getDate()
+  );
+  const day = base.getDay(); // 0=Sun, 1=Mon, ..., 6=Sat
+  const diffToMonday = day === 0 ? -6 : 1 - day;
+  const monday = new Date(base);
+  monday.setDate(base.getDate() + diffToMonday + offsetWeeks * 7);
+
+  const friday = new Date(monday);
+  friday.setDate(monday.getDate() + 4);
+
+  const fmt = (d: Date) =>
+    `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(
+      d.getDate()
+    ).padStart(2, '0')}`;
+  return { start: fmt(monday), end: fmt(friday) };
+}
+
 export function getDefaultReportPeriod(type: ReportType): string {
   if (type === 'monthly') {
     return '2026.12.01 ~ 12.31';
   }
-  return '2026.12.07 ~ 12.13';
+  const { start, end } = getWeeklyBusinessRangeIso(0);
+  return formatIsoRangeToDotPeriod(start, end);
 }
