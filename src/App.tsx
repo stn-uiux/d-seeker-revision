@@ -35,11 +35,14 @@ import {
   BoardWidgetState,
   CustomFolderNode,
   DocumentFileFormat,
+  DocumentDeleteRequest,
+  DocumentDeleteRequestRecord,
   DocumentFolderKey,
   INITIAL_BEDROOM_STATE,
   INITIAL_BOARD_STATE,
   INITIAL_CUSTOM_FOLDERS,
   INITIAL_SEARCH_FILTER,
+  INITIAL_DELETE_REQUESTS,
   ROOM_COLOR_THEMES,
   SAMPLE_ARCHIVE_DOCS,
   ScreenAnchorId,
@@ -104,6 +107,7 @@ import {
 } from './data/users';
 import {
   canUserAccessDocument,
+  canApproveDocumentDeleteRequests,
   DocumentViewerContext,
   getDocumentManagementCapabilities,
 } from './utils/documentAccess';
@@ -147,6 +151,7 @@ function clamp(v: number, min: number, max: number): number {
 }
 
 const SYSTEM_ROLE_STORAGE_KEY = 'dseeker_current_system_role_v1';
+const DELETE_REQUESTS_STORAGE_KEY = 'dseeker_delete_requests_v1';
 const USERS_OVERRIDES_STORAGE_KEY = 'dseeker_users_overrides_v1';
 const CUSTOM_USERS_STORAGE_KEY = 'dseeker_custom_users_v1';
 const PROJECT_ADMINS_STORAGE_KEY = 'dseeker_project_admins_v1';
@@ -425,6 +430,17 @@ export default function App() {
   } | null>(null);
   const [documents, setDocuments] = useState<ArchiveDocument[]>(() => {
     const baseDocs = [
+  const [deleteRequests, setDeleteRequests] = useState<
+    DocumentDeleteRequestRecord[]
+  >(() => {
+    const saved = readJsonStorage<DocumentDeleteRequestRecord[] | null>(
+      DELETE_REQUESTS_STORAGE_KEY,
+      null
+    );
+    if (Array.isArray(saved)) return saved;
+    return INITIAL_DELETE_REQUESTS;
+  });
+
       ...SAMPLE_ARCHIVE_DOCS,
       ...buildSlideArchiveDocuments(INITIAL_SLIDES),
     ];
@@ -432,11 +448,51 @@ export default function App() {
       DOCS_OVERRIDES_STORAGE_KEY,
       {}
     );
-    return baseDocs.map((doc) =>
-      overrides[doc.id] ? { ...doc, ...overrides[doc.id] } : doc
+    const savedRequests = readJsonStorage<DocumentDeleteRequestRecord[] | null>(
+      DELETE_REQUESTS_STORAGE_KEY,
+      null
     );
   });
   const [customFolders, setCustomFolders] = useState<CustomFolderNode[]>(
+    const activeRequests = Array.isArray(savedRequests)
+      ? savedRequests
+      : INITIAL_DELETE_REQUESTS;
+
+    // Map latest delete request per document so card/list badges stay synchronized on load
+    const latestReqByDocId = new Map<string, DocumentDeleteRequestRecord>();
+    for (const req of [...activeRequests].sort(
+      (a, b) => b.requestedAtMs - a.requestedAtMs
+    )) {
+      if (!latestReqByDocId.has(req.docId)) {
+        latestReqByDocId.set(req.docId, req);
+      }
+    }
+
+    return baseDocs.map((doc) => {
+      const merged = overrides[doc.id] ? { ...doc, ...overrides[doc.id] } : doc;
+      if (!merged.deleteRequest) {
+        const latestReq = latestReqByDocId.get(doc.id);
+        if (latestReq) {
+          return {
+            ...merged,
+            deleteRequest: {
+              requestId: latestReq.id,
+              reason: latestReq.reason,
+              requestedBy: latestReq.requestedBy,
+              requestedById: latestReq.requestedById,
+              requesterDepartment: latestReq.requesterDepartment,
+              requestedAt: latestReq.requestedAt,
+              status: latestReq.status,
+              processedAt: latestReq.processedAt,
+              processedBy: latestReq.processedBy,
+              processedById: latestReq.processedById,
+              rejectReason: latestReq.rejectReason,
+            },
+          };
+        }
+      }
+      return merged;
+    });
     INITIAL_CUSTOM_FOLDERS
   );
   const [selectedDocument, setSelectedDocument] =
@@ -721,27 +777,208 @@ export default function App() {
       const target = documents.find((d) => d.id === docId);
       if (!target) return;
       const caps = getDocumentManagementCapabilities(target, viewerContext);
-      if (!caps.canRequestDelete || target.deleteRequest) return;
+      // Prevent duplicate delete requests when already pending or approved
+      const hasActiveRequest =
+        target.deleteRequest?.status === 'pending' ||
+        target.deleteRequest?.status === 'approved' ||
+        deleteRequests.some(
+          (r) =>
+            r.docId === docId &&
+            (r.status === 'pending' || r.status === 'approved')
+        );
+      if (!caps.canRequestDelete || hasActiveRequest) return;
 
-      const deleteRequest = {
-        reason: trimmedReason,
-        requestedBy: currentUserRecord.name,
-        requestedById: currentUserRecord.id,
-        requestedAt: formatCurrentTimestamp(),
-        status: 'pending' as const,
-      };
+      const nowTs = formatCurrentTimestamp();
+      const nowMs = Date.now();
+      const requestId = `delreq-${nowMs}-${Math.random().toString(36).slice(2, 7)}`;
+
+      const newRecord: DocumentDeleteRequestRecord = {
+        id: requestId,
+        docId: target.id,
+        docTitle: target.title,
+        docFileFormat: target.fileFormat,
+        docProject: target.project,
+  const syncDocumentDeleteRequestState = useCallback(
+    (docId: string, nextDeleteRequest: DocumentDeleteRequest) => {
       setDocuments((prev) =>
-        prev.map((d) => (d.id === docId ? { ...d, deleteRequest } : d))
+        prev.map((d) =>
+          d.id === docId ? { ...d, deleteRequest: nextDeleteRequest } : d
+        )
       );
       const prevOverrides = readJsonStorage<
         Record<string, DocumentOverridePatch>
       >(DOCS_OVERRIDES_STORAGE_KEY, {});
       writeJsonStorage(DOCS_OVERRIDES_STORAGE_KEY, {
         ...prevOverrides,
-        [docId]: { ...(prevOverrides[docId] ?? {}), deleteRequest },
+        [docId]: {
+          ...(prevOverrides[docId] ?? {}),
+          deleteRequest: nextDeleteRequest,
+        },
       });
     },
-    [documents, viewerContext, currentUserRecord.id, currentUserRecord.name]
+    []
+  );
+
+        reason: trimmedReason,
+        requestedBy: currentUserRecord.name,
+        requestedById: currentUserRecord.id,
+        requesterDepartment: currentUserRecord.department,
+        requesterTeam: currentUserRecord.team,
+        requestedAt: nowTs,
+        requestedAtMs: nowMs,
+        status: 'pending',
+      };
+
+      const nextRequests = [newRecord, ...deleteRequests];
+      setDeleteRequests(nextRequests);
+      writeJsonStorage(DELETE_REQUESTS_STORAGE_KEY, nextRequests);
+
+      syncDocumentDeleteRequestState(docId, {
+        requestId,
+        reason: trimmedReason,
+        requestedBy: currentUserRecord.name,
+        requestedById: currentUserRecord.id,
+        requesterDepartment: currentUserRecord.department,
+        requestedAt: nowTs,
+        status: 'pending',
+      });
+    },
+    [
+      documents,
+      deleteRequests,
+      viewerContext,
+      currentUserRecord.id,
+      currentUserRecord.name,
+      currentUserRecord.department,
+      currentUserRecord.team,
+      syncDocumentDeleteRequestState,
+    ]
+  );
+
+  const handleCancelDeleteRequest = useCallback(
+    (requestId: string) => {
+      const target = deleteRequests.find((r) => r.id === requestId);
+      if (!target) return;
+      // Only the requester can cancel their own pending request
+      if (
+        target.status !== 'pending' ||
+        target.requestedById !== viewerContext.userId
+      ) {
+        return;
+      }
+
+      const processedAt = formatCurrentTimestamp();
+      const nextRequests: DocumentDeleteRequestRecord[] = deleteRequests.map(
+        (r) =>
+          r.id === requestId
+            ? {
+                ...r,
+                status: 'cancelled',
+                processedAt,
+                processedBy: viewerContext.userName,
+                processedById: viewerContext.userId,
+              }
+            : r
+      );
+      setDeleteRequests(nextRequests);
+      writeJsonStorage(DELETE_REQUESTS_STORAGE_KEY, nextRequests);
+
+      // Original document is preserved; status updated to cancelled so it is no longer locked as pending
+      syncDocumentDeleteRequestState(target.docId, {
+        requestId: target.id,
+        reason: target.reason,
+        requestedBy: target.requestedBy,
+        requestedById: target.requestedById,
+        requesterDepartment: target.requesterDepartment,
+        requestedAt: target.requestedAt,
+        status: 'cancelled',
+        processedAt,
+        processedBy: viewerContext.userName,
+        processedById: viewerContext.userId,
+      });
+    },
+    [deleteRequests, viewerContext, syncDocumentDeleteRequestState]
+  );
+
+  const handleApproveDeleteRequest = useCallback(
+    (requestId: string) => {
+      if (!canApproveDocumentDeleteRequests(viewerContext)) return;
+      const target = deleteRequests.find((r) => r.id === requestId);
+      if (!target || target.status !== 'pending') return;
+
+      const processedAt = formatCurrentTimestamp();
+      const nextRequests: DocumentDeleteRequestRecord[] = deleteRequests.map(
+        (r) =>
+          r.id === requestId
+            ? {
+                ...r,
+                status: 'approved',
+                processedAt,
+                processedBy: viewerContext.userName,
+                processedById: viewerContext.userId,
+              }
+            : r
+      );
+      setDeleteRequests(nextRequests);
+      writeJsonStorage(DELETE_REQUESTS_STORAGE_KEY, nextRequests);
+
+      // Do NOT permanently delete the original file — record approved status only
+      syncDocumentDeleteRequestState(target.docId, {
+        requestId: target.id,
+        reason: target.reason,
+        requestedBy: target.requestedBy,
+        requestedById: target.requestedById,
+        requesterDepartment: target.requesterDepartment,
+        requestedAt: target.requestedAt,
+        status: 'approved',
+        processedAt,
+        processedBy: viewerContext.userName,
+        processedById: viewerContext.userId,
+      });
+    },
+    [deleteRequests, viewerContext, syncDocumentDeleteRequestState]
+  );
+
+  const handleRejectDeleteRequest = useCallback(
+    (requestId: string, rejectReason: string) => {
+      if (!canApproveDocumentDeleteRequests(viewerContext)) return;
+      const trimmedRejectReason = rejectReason.trim();
+      if (!trimmedRejectReason) return;
+      const target = deleteRequests.find((r) => r.id === requestId);
+      if (!target || target.status !== 'pending') return;
+
+      const processedAt = formatCurrentTimestamp();
+      const nextRequests: DocumentDeleteRequestRecord[] = deleteRequests.map(
+        (r) =>
+          r.id === requestId
+            ? {
+                ...r,
+                status: 'rejected',
+                rejectReason: trimmedRejectReason,
+                processedAt,
+                processedBy: viewerContext.userName,
+                processedById: viewerContext.userId,
+              }
+            : r
+      );
+      setDeleteRequests(nextRequests);
+      writeJsonStorage(DELETE_REQUESTS_STORAGE_KEY, nextRequests);
+
+      syncDocumentDeleteRequestState(target.docId, {
+        requestId: target.id,
+        reason: target.reason,
+        requestedBy: target.requestedBy,
+        requestedById: target.requestedById,
+        requesterDepartment: target.requesterDepartment,
+        requestedAt: target.requestedAt,
+        status: 'rejected',
+        rejectReason: trimmedRejectReason,
+        processedAt,
+        processedBy: viewerContext.userName,
+        processedById: viewerContext.userId,
+      });
+    },
+    [deleteRequests, viewerContext, syncDocumentDeleteRequestState]
   );
   const [slides, setSlides] = useState<SlideItem[]>(INITIAL_SLIDES);
   const [selectedSlideIds, setSelectedSlideIds] = useState<string[]>([]);
@@ -3889,6 +4126,10 @@ export default function App() {
           if (!wasAdmin && isNowAdmin) {
             const coAdmin = (updatedProject.projectAdmins ?? []).find(
               (m) => m.id !== CURRENT_USER_PROJECT_ADMIN.id
+        deleteRequests={deleteRequests}
+        onCancelDeleteRequest={handleCancelDeleteRequest}
+        onApproveDeleteRequest={handleApproveDeleteRequest}
+        onRejectDeleteRequest={handleRejectDeleteRequest}
             );
             triggerProjectAdminOrbAlert(
               updatedProject,

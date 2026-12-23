@@ -245,6 +245,19 @@ export function getDocumentManagementCapabilities(
   };
 }
 
+/**
+ * Conservative approval policy check for Document Delete Request Approval tab.
+ * Reuses existing system management authority (최고관리자 / 시스템운용자) only;
+ * never arbitrarily grants approval rights to 팀원 / 팀장 / 본부장.
+ */
+export function canApproveDocumentDeleteRequests(
+  viewer: Pick<DocumentViewerContext, 'systemRole'>
+): boolean {
+  return (
+    viewer.systemRole === '최고관리자' || viewer.systemRole === '시스템운용자'
+  );
+}
+
 export interface LabelSummary {
   primaryLabel: string;
   remainingCount: number;

@@ -163,12 +163,132 @@ export interface DocumentExtractedInfo {
 
 export type DocumentVisibilityScope = 'company' | 'division' | 'team' | 'personal';
 
+export type DocumentDeleteRequestStatus =
+  | 'pending'
+  | 'approved'
+  | 'rejected'
+  | 'cancelled';
+
 export interface DocumentDeleteRequest {
+  requestId?: string;
   reason: string;
   requestedBy: string;
+  requestedById?: string;
+  requesterDepartment?: string;
   requestedAt: string; // YYYY-MM-DD HH:mm
-  status: 'pending';
+  status: DocumentDeleteRequestStatus;
+  processedAt?: string;
+  processedBy?: string;
+  processedById?: string;
+  rejectReason?: string;
 }
+
+export interface DocumentDeleteRequestRecord {
+  id: string;
+  docId: string;
+  docTitle: string;
+  docFileFormat?: DocumentFileFormat;
+  docProject?: string;
+  reason: string;
+  requestedBy: string;
+  requestedById: string;
+  requesterDepartment: string;
+  requesterTeam?: string;
+  requestedAt: string; // YYYY-MM-DD HH:mm
+  requestedAtMs: number;
+  status: DocumentDeleteRequestStatus;
+  processedAt?: string;
+  processedBy?: string;
+  processedById?: string;
+  rejectReason?: string;
+}
+
+export const INITIAL_DELETE_REQUESTS: DocumentDeleteRequestRecord[] = [
+  {
+    id: 'delreq-seed-1',
+    docId: 'doc-2',
+    docTitle: '주간 공간 UI 설계 회의록',
+    docFileFormat: 'DOCX',
+    docProject: 'D-Seeker 공간 UX 고도화',
+    reason: '최종 확정본(v2)으로 대체되어 구버전 회의록 정리 요청합니다.',
+    requestedBy: '안현정',
+    requestedById: 'current-user',
+    requesterDepartment: 'AX 연구소',
+    requesterTeam: 'AI팀',
+    requestedAt: '2026-12-22 15:20',
+    requestedAtMs: new Date('2026-12-22T15:20:00').getTime(),
+    status: 'pending',
+  },
+  {
+    id: 'delreq-seed-2',
+    docId: 'doc-4',
+    docTitle: '스마트 조명 제어 모듈 시험성적서',
+    docFileFormat: 'PDF',
+    docProject: '2026 스마트 공간 구축',
+    reason: '중복 등록된 초안 문서로 삭제 요청합니다.',
+    requestedBy: '안현정',
+    requestedById: 'current-user',
+    requesterDepartment: 'AX 연구소',
+    requesterTeam: 'AI팀',
+    requestedAt: '2026-12-19 11:05',
+    requestedAtMs: new Date('2026-12-19T11:05:00').getTime(),
+    status: 'rejected',
+    processedAt: '2026-12-19 14:40',
+    processedBy: '김도현',
+    processedById: 'user-admin-1',
+    rejectReason:
+      '품질검증팀 감사 보관 대상 문서입니다. v2 등록 후에도 원본 시험성적서는 보존해야 합니다.',
+  },
+  {
+    id: 'delreq-seed-3',
+    docId: 'doc-5',
+    docTitle: '4분기 장비 납품 견적서 및 물품내역서',
+    docFileFormat: 'XLSX',
+    docProject: '데이터센터 코어망 증설',
+    reason: '단가 수정 전 임시 견적 파일 정리 요청',
+    requestedBy: '안현정',
+    requestedById: 'current-user',
+    requesterDepartment: 'AX 연구소',
+    requesterTeam: 'AI팀',
+    requestedAt: '2026-12-16 09:30',
+    requestedAtMs: new Date('2026-12-16T09:30:00').getTime(),
+    status: 'cancelled',
+    processedAt: '2026-12-16 10:12',
+    processedBy: '안현정',
+    processedById: 'current-user',
+  },
+  {
+    id: 'delreq-seed-4',
+    docId: 'doc-3',
+    docTitle: '서버실 상면도 및 랙 실장도 최종본',
+    docFileFormat: 'PDF',
+    docProject: '데이터센터 코어망 증설',
+    reason: '리비전 통합 완료 후 구 상면도 정리 요청드립니다.',
+    requestedBy: '이준호',
+    requestedById: 'user-infra-1',
+    requesterDepartment: '인프라수행팀',
+    requestedAt: '2026-12-23 09:45',
+    requestedAtMs: new Date('2026-12-23T09:45:00').getTime(),
+    status: 'pending',
+  },
+  {
+    id: 'delreq-seed-5',
+    docId: 'doc-1',
+    docTitle: '2026 스마트 공간 네트워크 망 구성도 v3',
+    docFileFormat: 'PDF',
+    docProject: '2026 스마트 공간 구축',
+    reason: '오래된 임시 버전 이력 정리 완료 요청',
+    requestedBy: '김도현',
+    requestedById: 'user-ict-1',
+    requesterDepartment: 'ICT수행팀',
+    requestedAt: '2026-12-14 16:10',
+    requestedAtMs: new Date('2026-12-14T16:10:00').getTime(),
+    status: 'approved',
+    processedAt: '2026-12-15 09:05',
+    processedBy: '박서연',
+    processedById: 'user-sys-1',
+  },
+];
 
 export interface ArchiveDocument {
   id: string;

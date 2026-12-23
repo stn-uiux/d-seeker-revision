@@ -22,6 +22,7 @@ import {
   Search,
   Shield,
   Star,
+  Trash2,
   Upload,
   X,
 } from 'lucide-react';
@@ -29,6 +30,7 @@ import {
   ArchiveDocument,
   CustomFolderNode,
   DOCUMENT_TYPES,
+  DocumentDeleteRequestRecord,
   DocumentFileFormat,
   DocumentFolderKey,
   DocumentVisibilityScope,
@@ -62,6 +64,7 @@ import {
   DocumentInfoEditDrawer,
   DocumentScopeDrawer,
 } from './DocumentManagementDrawers';
+import { DeleteRequestManagementPanel } from './DeleteRequestManagementPanel';
 
 const DOCS_VIEW_MODE_STORAGE_KEY = 'dseeker_docs_view_mode_v1';
 
@@ -143,6 +146,10 @@ interface FolderBrowserModalProps {
   ) => void;
   onLinkDocumentToFolder: (docId: string, targetFolderId: string) => void;
   onRequestDeleteDocument: (docId: string, reason: string) => void;
+  deleteRequests: DocumentDeleteRequestRecord[];
+  onCancelDeleteRequest: (requestId: string) => void;
+  onApproveDeleteRequest: (requestId: string) => void;
+  onRejectDeleteRequest: (requestId: string, rejectReason: string) => void;
   hasDocumentDetailOpen?: boolean;
 }
 
@@ -177,6 +184,10 @@ export const FolderBrowserModal: React.FC<FolderBrowserModalProps> = ({
   onUpdateDocument,
   onLinkDocumentToFolder,
   onRequestDeleteDocument,
+  deleteRequests,
+  onCancelDeleteRequest,
+  onApproveDeleteRequest,
+  onRejectDeleteRequest,
   hasDocumentDetailOpen = false,
 }) => {
   // Stack of entered parent folder IDs (empty [] = at root level)
@@ -187,6 +198,20 @@ export const FolderBrowserModal: React.FC<FolderBrowserModalProps> = ({
 
   // Fullscreen expansion toggle
   const [isFullscreen, setIsFullscreen] = useState(false);
+
+  // Right-pane mode: standard document list vs. 삭제 요청 관리
+  const [isDeleteRequestsView, setIsDeleteRequestsView] = useState(false);
+
+  const myPendingDeleteCount = useMemo(
+    () =>
+      deleteRequests.filter(
+        (req) =>
+          req.status === 'pending' &&
+          (req.requestedById === viewerContext.userId ||
+            (!req.requestedById && req.requestedBy === viewerContext.userName))
+      ).length,
+    [deleteRequests, viewerContext.userId, viewerContext.userName]
+  );
 
   // Card View / List View mode (default: 'card', persisted in localStorage)
   const [viewMode, setViewMode] = useState<DocsViewMode>(() => {
@@ -278,6 +303,7 @@ export const FolderBrowserModal: React.FC<FolderBrowserModalProps> = ({
   useEffect(() => {
     if (!activeFolder) return;
     setIsFullscreen(false);
+    setIsDeleteRequestsView(false);
     setAddingFolder(false);
     setNewFolderName('');
     setHoveredId(null);
@@ -809,6 +835,7 @@ export const FolderBrowserModal: React.FC<FolderBrowserModalProps> = ({
 
   // Handle clicking a folder in the active horizontal deck
   const handleFolderClick = (folder: ResolvedFolder) => {
+    setIsDeleteRequestsView(false);
     setAddingFolder(false);
 
     // If this folder has subfolders (like 사용자 폴더, 전체 폴더, 문서 유형별, 개인 업무 자료...)
@@ -991,11 +1018,13 @@ export const FolderBrowserModal: React.FC<FolderBrowserModalProps> = ({
                   {/* Active Folder Title + Permission Scope */}
                   <div className="flex items-center gap-2 sm:gap-2.5 mt-0.5 flex-wrap">
                     <h2 className="font-display text-[15px] sm:text-[17px] font-semibold text-ds-ink tracking-tight truncate">
-                      {viewingTitle}
+                      {isDeleteRequestsView ? '삭제 요청 관리' : viewingTitle}
                     </h2>
-                    <span className="text-[11px] sm:text-[11.5px] text-ds-ink/60 tabular-nums">
-                      문서 {viewingDocs.length}건
-                    </span>
+                    {!isDeleteRequestsView && (
+                      <span className="text-[11px] sm:text-[11.5px] text-ds-ink/60 tabular-nums">
+                        문서 {viewingDocs.length}건
+                      </span>
+                    )}
                     <span className="hidden sm:inline-flex items-center gap-1.5 text-[11px] text-ds-ink/62">
                       <span
                         className="w-2 h-2 rounded-full shrink-0"
@@ -1014,6 +1043,26 @@ export const FolderBrowserModal: React.FC<FolderBrowserModalProps> = ({
               </div>
 
               <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+                {/* Mobile shortcut to 삭제 요청 관리 (desktop uses left sidebar footer menu) */}
+                <button
+                  type="button"
+                  onClick={() => setIsDeleteRequestsView((prev) => !prev)}
+                  aria-pressed={isDeleteRequestsView}
+                  title="삭제 요청 관리"
+                  className={`md:hidden relative w-8 h-8 rounded-xl border flex items-center justify-center transition-colors cursor-pointer shrink-0 ${
+                    isDeleteRequestsView
+                      ? 'ds-accent-badge border-ds-accent'
+                      : 'bg-ds-ink/10 hover:bg-ds-ink/20 border-ds-ink/14 text-ds-ink/85'
+                  }`}
+                >
+                  <Trash2 className="w-4 h-4" />
+                  {myPendingDeleteCount > 0 && (
+                    <span className="absolute -top-1 -right-1 min-w-[16px] h-4 px-1 rounded-full ds-badge-warning text-[9.5px] font-bold tabular-nums flex items-center justify-center">
+                      {myPendingDeleteCount}
+                    </span>
+                  )}
+                </button>
+
                 {/* Inline Folder Search Input (preserved across Card/List switches) */}
                 <div className="hidden lg:flex items-center gap-1.5 px-2.5 h-8 sm:h-9 w-[200px] xl:w-[230px] rounded-xl ds-input">
                   <Search className="w-3.5 h-3.5 text-ds-ink/45 shrink-0" />
@@ -1142,12 +1191,58 @@ export const FolderBrowserModal: React.FC<FolderBrowserModalProps> = ({
                 categories={radialCategories}
                 selectionMode={typeSelectionMode}
                 selectedTypes={selectedCategoryTypes}
-                onToggleType={handleToggleCategoryType}
-                onSelectAll={handleSelectAllTypes}
-                onSelectNone={handleSelectNoTypes}
+                onToggleType={(typeName) => {
+                  setIsDeleteRequestsView(false);
+                  handleToggleCategoryType(typeName);
+                }}
+                onSelectAll={() => {
+                  setIsDeleteRequestsView(false);
+                  handleSelectAllTypes();
+                }}
+                onSelectNone={() => {
+                  setIsDeleteRequestsView(false);
+                  handleSelectNoTypes();
+                }}
                 focusRequest={radialFocusRequest}
+                footerSlot={
+                  <button
+                    type="button"
+                    onClick={() => setIsDeleteRequestsView((prev) => !prev)}
+                    aria-pressed={isDeleteRequestsView}
+                    className={`w-full px-3 py-2.5 rounded-xl border text-left text-xs font-semibold flex items-center justify-between gap-2 transition-all cursor-pointer ${
+                      isDeleteRequestsView
+                        ? 'ds-accent-badge border-ds-accent shadow-sm'
+                        : 'bg-ds-ink/[0.04] hover:bg-ds-ink/[0.1] border-ds-border-subtle text-ds-ink/85 hover:text-ds-ink'
+                    }`}
+                  >
+                    <span className="flex items-center gap-2 min-w-0">
+                      <Trash2 className="w-4 h-4 shrink-0" />
+                      <span className="truncate">삭제 요청 관리</span>
+                    </span>
+                    {myPendingDeleteCount > 0 && (
+                      <span
+                        aria-label={`승인 대기 ${myPendingDeleteCount}건`}
+                        className="min-w-[20px] h-5 px-1.5 rounded-full ds-badge-warning text-[10.5px] font-bold tabular-nums inline-flex items-center justify-center shrink-0"
+                      >
+                        {myPendingDeleteCount}
+                      </span>
+                    )}
+                  </button>
+                }
               />
 
+              {isDeleteRequestsView ? (
+                <DeleteRequestManagementPanel
+                  requests={deleteRequests}
+                  documents={documents}
+                  viewerContext={viewerContext}
+                  onCancelRequest={onCancelDeleteRequest}
+                  onApproveRequest={onApproveDeleteRequest}
+                  onRejectRequest={onRejectDeleteRequest}
+                  onBackToDocs={() => setIsDeleteRequestsView(false)}
+                  onActionFeedback={showActionFeedback}
+                />
+              ) : (
               <div className="flex-1 min-w-0 min-h-0 flex flex-col overflow-hidden">
                 {/* Mobile-only 1-row Quick Type Filter Strip + Bottom Sheet */}
                 <MobileTypeFilterBar
@@ -1296,6 +1391,8 @@ export const FolderBrowserModal: React.FC<FolderBrowserModalProps> = ({
                           );
                           const isPendingDelete =
                             doc.deleteRequest?.status === 'pending';
+                          const isApprovedDelete =
+                            doc.deleteRequest?.status === 'approved';
 
                           return (
                             <div
@@ -1346,6 +1443,11 @@ export const FolderBrowserModal: React.FC<FolderBrowserModalProps> = ({
                                       {isPendingDelete && (
                                         <span className="px-1.5 py-0.5 rounded bg-status-danger-soft text-status-danger-text text-[9.5px] font-semibold">
                                           삭제 요청됨
+                                        </span>
+                                      )}
+                                      {isApprovedDelete && (
+                                        <span className="px-1.5 py-0.5 rounded ds-badge-success text-[9.5px] font-semibold">
+                                          삭제 승인됨
                                         </span>
                                       )}
                                     </div>
@@ -1514,6 +1616,8 @@ export const FolderBrowserModal: React.FC<FolderBrowserModalProps> = ({
                               );
                               const isPendingDelete =
                                 doc.deleteRequest?.status === 'pending';
+                              const isApprovedDelete =
+                                doc.deleteRequest?.status === 'approved';
 
                               return (
                                 <tr
@@ -1565,6 +1669,11 @@ export const FolderBrowserModal: React.FC<FolderBrowserModalProps> = ({
                                           {isPendingDelete && (
                                             <span className="px-1.5 py-0.5 rounded bg-status-danger-soft text-status-danger-text text-[9.5px] font-semibold shrink-0">
                                               삭제 요청됨
+                                            </span>
+                                          )}
+                                          {isApprovedDelete && (
+                                            <span className="px-1.5 py-0.5 rounded ds-badge-success text-[9.5px] font-semibold shrink-0">
+                                              삭제 승인됨
                                             </span>
                                           )}
                                         </div>
@@ -1741,6 +1850,7 @@ export const FolderBrowserModal: React.FC<FolderBrowserModalProps> = ({
                   )}
                 </div>
               </div>
+              )}
             </div>
           </motion.section>
 

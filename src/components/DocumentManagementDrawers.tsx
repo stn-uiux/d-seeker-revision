@@ -78,6 +78,8 @@ export const DocumentActionMenu: React.FC<DocumentActionMenuProps> = ({
   );
 
   const isPendingDelete = doc.deleteRequest?.status === 'pending';
+  const isApprovedDelete = doc.deleteRequest?.status === 'approved';
+  const isDeleteLocked = isPendingDelete || isApprovedDelete;
 
   const openMenu = (e: React.MouseEvent) => {
     e.stopPropagation();
@@ -253,22 +255,24 @@ export const DocumentActionMenu: React.FC<DocumentActionMenuProps> = ({
             <button
               type="button"
               role="menuitem"
-              disabled={!capabilities.canRequestDelete || isPendingDelete}
+              disabled={!capabilities.canRequestDelete || isDeleteLocked}
               title={
                 isPendingDelete
                   ? `이미 삭제 요청됨 (${doc.deleteRequest?.requestedAt})`
-                  : capabilities.canRequestDelete
-                    ? '사유를 입력해 삭제를 요청합니다 (즉시 삭제되지 않음)'
-                    : capabilities.deniedReason
+                  : isApprovedDelete
+                    ? `삭제 승인 완료됨 (${doc.deleteRequest?.processedAt ?? doc.deleteRequest?.requestedAt})`
+                    : capabilities.canRequestDelete
+                      ? '사유를 입력해 삭제를 요청합니다 (즉시 삭제되지 않음)'
+                      : capabilities.deniedReason
               }
               onClick={() => {
                 setOpen(false);
-                if (capabilities.canRequestDelete && !isPendingDelete) {
+                if (capabilities.canRequestDelete && !isDeleteLocked) {
                   onRequestDelete(doc);
                 }
               }}
               className={`w-full px-2.5 py-2 rounded-lg text-left text-xs font-medium flex items-center justify-between gap-2 transition-colors ${
-                !capabilities.canRequestDelete || isPendingDelete
+                !capabilities.canRequestDelete || isDeleteLocked
                   ? 'text-ds-ink/35 cursor-not-allowed'
                   : 'text-status-danger-text hover:bg-status-danger-soft cursor-pointer'
               }`}
@@ -276,10 +280,14 @@ export const DocumentActionMenu: React.FC<DocumentActionMenuProps> = ({
               <span className="flex items-center gap-2 min-w-0">
                 <Trash2 className="w-3.5 h-3.5 shrink-0" />
                 <span className="truncate">
-                  {isPendingDelete ? '삭제 요청됨' : '삭제 요청'}
+                  {isPendingDelete
+                    ? '삭제 요청됨'
+                    : isApprovedDelete
+                      ? '삭제 승인됨'
+                      : '삭제 요청'}
                 </span>
               </span>
-              {!capabilities.canRequestDelete && !isPendingDelete && (
+              {!capabilities.canRequestDelete && !isDeleteLocked && (
                 <Lock className="w-3 h-3 shrink-0 opacity-60" />
               )}
             </button>
@@ -1498,7 +1506,9 @@ export const DeleteRequestModal: React.FC<DeleteRequestModalProps> = ({
     return () => window.removeEventListener('keydown', onKey, true);
   }, [doc, onClose]);
 
-  const isAlreadyPending = doc?.deleteRequest?.status === 'pending';
+  const isAlreadyPending =
+    doc?.deleteRequest?.status === 'pending' ||
+    doc?.deleteRequest?.status === 'approved';
 
   return (
     <AnimatePresence>

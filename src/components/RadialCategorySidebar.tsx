@@ -16,6 +16,8 @@ interface RadialCategorySidebarProps {
   onSelectAll: () => void;
   onSelectNone: () => void;
   focusRequest?: { name: string; seq: number } | null;
+  /** Optional footer slot pinned to the bottom of the left sidebar (e.g. 삭제 요청 관리) */
+  footerSlot?: React.ReactNode;
 }
 
 function clamp(v: number, min: number, max: number): number {
@@ -34,6 +36,7 @@ export const RadialCategorySidebar: React.FC<RadialCategorySidebarProps> = ({
   onSelectAll,
   onSelectNone,
   focusRequest,
+  footerSlot,
 }) => {
   const N = categories.length;
   const uid = useId().replace(/:/g, '');
@@ -760,6 +763,12 @@ export const RadialCategorySidebar: React.FC<RadialCategorySidebarProps> = ({
           <span>클릭 복수 선택</span>
         </div>
       </div>
+
+      {footerSlot && (
+        <div className="shrink-0 px-3 py-2.5 border-t border-ds-border-subtle bg-ds-ink/[0.025]">
+          {footerSlot}
+        </div>
+      )}
     </aside>
   );
 };
