@@ -1,5 +1,5 @@
 import React, { useId } from 'react';
-import { Building2, Crown, Settings, Users } from 'lucide-react';
+import { Building2, Crown, ShieldCheck, Users } from 'lucide-react';
 import { RANK_CONFIG_MAP, SystemRole, UserRank } from '../data/users';
 
 interface SystemRoleIconProps {
@@ -13,7 +13,7 @@ interface SystemRoleIconProps {
  * - 팀원: no icon (null)
  * - 팀장: Users
  * - 본부장: Building2
- * - 시스템운용자: Settings
+ * - 시스템운용자: ShieldCheck
  * - 최고관리자: Crown
  */
 export const SystemRoleIcon: React.FC<SystemRoleIconProps> = ({
@@ -25,7 +25,7 @@ export const SystemRoleIcon: React.FC<SystemRoleIconProps> = ({
     case '최고관리자':
       return <Crown className={className} style={style} aria-hidden="true" />;
     case '시스템운용자':
-      return <Settings className={className} style={style} aria-hidden="true" />;
+      return <ShieldCheck className={className} style={style} aria-hidden="true" />;
     case '본부장':
       return <Building2 className={className} style={style} aria-hidden="true" />;
     case '팀장':
@@ -100,7 +100,7 @@ export const RoleOrbCrest: React.FC<RoleOrbCrestProps> = ({
         );
 
       case '시스템운용자':
-        // Precision solid 8-tooth machined gear matching the reference crystal badge
+        // Sculpted pearl-white shield with crisp checkmark cutout (ShieldCheck)
         return (
           <svg
             width={iconPx}
@@ -120,8 +120,7 @@ export const RoleOrbCrest: React.FC<RoleOrbCrestProps> = ({
             <path
               fillRule="evenodd"
               clipRule="evenodd"
-              d="M10.45 2.4C10.56 1.88 11.02 1.5 11.55 1.5H12.45C12.98 1.5 13.44 1.88 13.55 2.4L13.94 4.26C14.53 4.44 15.08 4.68 15.6 4.98L17.18 3.92C17.63 3.62 18.23 3.68 18.61 4.06L19.25 4.7C19.63 5.08 19.69 5.68 19.39 6.13L18.33 7.71C18.63 8.23 18.87 8.78 19.05 9.37L20.91 9.76C21.43 9.87 21.81 10.33 21.81 10.86V11.76C21.81 12.29 21.43 12.75 20.91 12.86L19.05 13.25C18.87 13.84 18.63 14.39 18.33 14.91L19.39 16.49C19.69 16.94 19.63 17.54 19.25 17.92L18.61 18.56C18.23 18.94 17.63 19 17.18 18.7L15.6 17.64C15.08 17.94 14.53 18.18 13.94 18.36L13.55 20.22C13.44 20.74 12.98 21.12 12.45 21.12H11.55C11.02 21.12 10.56 20.74 10.45 20.22L10.06 18.36C9.47 18.18 8.92 17.94 8.4 17.64L6.82 18.7C6.37 19 5.77 18.94 5.39 18.56L4.75 17.92C4.37 17.54 4.31 16.94 4.61 16.49L5.67 14.91C5.37 14.39 5.13 13.84 4.95 13.25L3.09 12.86C2.57 12.75 2.19 12.29 2.19 11.76V10.86C2.19 10.33 2.57 9.87 3.09 9.76L4.95 9.37C5.13 8.78 5.37 8.23 5.67 7.71L4.61 6.13C4.31 5.68 4.37 5.08 4.75 4.7L5.39 4.06C5.77 3.68 6.37 3.62 6.82 3.92L8.4 4.98C8.92 4.68 9.47 4.44 10.06 4.26L10.45 2.4ZM12 15.1C14.09 15.1 15.79 13.4 15.79 11.31C15.79 9.22 14.09 7.52 12 7.52C9.91 7.52 8.21 9.22 8.21 11.31C8.21 13.4 9.91 15.1 12 15.1Z"
-              transform="translate(0, 0.7)"
+              d="M12 2.4C11.72 2.4 11.44 2.46 11.18 2.58L4.95 5.36C4.22 5.69 3.75 6.41 3.75 7.21V11.8C3.75 16.58 7.08 20.66 11.55 21.84C11.85 21.92 12.15 21.92 12.45 21.84C16.92 20.66 20.25 16.58 20.25 11.8V7.21C20.25 6.41 19.78 5.69 19.05 5.36L12.82 2.58C12.56 2.46 12.28 2.4 12 2.4ZM16.22 9.48C16.61 9.09 16.61 8.46 16.22 8.07C15.83 7.68 15.2 7.68 14.81 8.07L10.85 12.03L9.19 10.37C8.8 9.98 8.17 9.98 7.78 10.37C7.39 10.76 7.39 11.39 7.78 11.78L10.15 14.15C10.54 14.54 11.17 14.54 11.56 14.15L16.22 9.48Z"
               fill={`url(#${glyphGradId})`}
             />
           </svg>
@@ -250,7 +249,7 @@ export const SystemRoleBadge: React.FC<SystemRoleBadgeProps> = ({
   return (
     <span
       title={title}
-      className={`inline-flex items-center whitespace-nowrap font-semibold leading-none ${
+      className={`inline-flex items-center whitespace-nowrap font-semibold leading-none select-none ${
         isXs
           ? 'gap-1 px-1.5 py-0.5 rounded-md text-[10px]'
           : 'gap-1.5 px-2 py-1 rounded-lg text-[11px]'
