@@ -1135,3 +1135,16 @@ input[type='range'].mr-slider::-moz-range-thumb {
   box-shadow: 0 8px 20px -8px var(--ds-accent-glow);
 }
 
+
+/* Dashboard Mode: dock full-screen module workspaces cleanly to the right of the left icon sidebar */
+.ds-dashboard-module-host > .fixed.inset-0 {
+  left: 74px !important;
+  width: auto !important;
+  right: 0 !important;
+}
+
+@media (min-width: 640px) {
+  .ds-dashboard-module-host > .fixed.inset-0 {
+    left: 82px !important;
+  }
+}

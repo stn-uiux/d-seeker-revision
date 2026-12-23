@@ -619,49 +619,57 @@ export const TriWallRoomStage: React.FC<TriWallRoomStageProps> = React.memo(({
   return (
     <div className="fixed inset-0 overflow-hidden bg-ds-base">
       {/* ==================================================================== */}
-      {/* LAYER 1: STEADY FULL-BLEED PHOTOREALISTIC SMART BEDROOM BACKDROP     */}
+      {/* LAYER 1: SPATIAL PHOTO BACKDROP (Spatial) OR CLEAN THEME SURFACE (Dashboard) */}
       {/* ==================================================================== */}
       <div className="absolute inset-0 w-full h-full">
-        {!bedImgFailed ? (
-          <img
-            src={resolvedBackdropSrc}
-            alt="Spatial workspace architectural room backdrop"
-            referrerPolicy="no-referrer"
-            onError={() => setBedImgFailed(true)}
-            className="w-full h-full object-cover object-center will-change-transform"
+        {viewMode === 'dashboard' ? (
+          <div
+            aria-hidden="true"
+            className="w-full h-full bg-ds-base transition-colors duration-500"
             style={{
-              transformOrigin: '50% 50%',
-              transform: isLoggedIn
-                ? backdropTransformLoggedIn
-                : backdropTransformLoggedOut,
-              transition:
-                'filter 500ms ease-out, transform 920ms cubic-bezier(0.22, 1, 0.36, 1)',
-              filter: `brightness(${roomBrightness.toFixed(2)}) contrast(1.04) saturate(1.02)`,
+              backgroundImage: `radial-gradient(ellipse 90% 70% at 15% 0%, ${theme.wallPrimary}28 0%, transparent 65%), radial-gradient(ellipse 75% 65% at 88% 100%, ${theme.accentSlider}18 0%, transparent 65%)`,
             }}
           />
+        ) : !bedImgFailed ? (
+          <>
+            <img
+              src={resolvedBackdropSrc}
+              alt="Spatial workspace architectural room backdrop"
+              referrerPolicy="no-referrer"
+              onError={() => setBedImgFailed(true)}
+              className="w-full h-full object-cover object-center will-change-transform"
+              style={{
+                transformOrigin: '50% 50%',
+                transform: isLoggedIn
+                  ? backdropTransformLoggedIn
+                  : backdropTransformLoggedOut,
+                transition:
+                  'filter 500ms ease-out, transform 920ms cubic-bezier(0.22, 1, 0.36, 1)',
+                filter: `brightness(${roomBrightness.toFixed(2)}) contrast(1.04) saturate(1.02)`,
+              }}
+            />
+            {/* Subtle ambient color mood wash driven by the top Color Wheel & Light Brightness */}
+            <div
+              aria-hidden="true"
+              className="absolute inset-0 pointer-events-none transition-opacity duration-500"
+              style={{
+                background: `radial-gradient(ellipse 80% 60% at 50% 25%, ${theme.wallPrimary}55 0%, transparent 75%)`,
+                opacity: state.lightOn ? 0.2 + lightLevel * 0.4 : 0.1,
+                mixBlendMode: 'soft-light',
+              }}
+            />
+            {/* Whisper-light neutral edge vignette only so bright server room stays crisp & clear */}
+            <div
+              aria-hidden="true"
+              className="absolute inset-0 pointer-events-none"
+              style={{
+                background: `radial-gradient(circle at 50% 48%, ${alpha(FOUNDATION_COLORS.black, 0)} 0%, ${alpha(FOUNDATION_COLORS.black, 0.08)} 68%, ${alpha(FOUNDATION_COLORS.black, 0.28)} 100%)`,
+              }}
+            />
+          </>
         ) : (
           <div className="w-full h-full bg-ds-base" />
         )}
-
-        {/* Subtle ambient color mood wash driven by the top Color Wheel & Light Brightness */}
-        <div
-          aria-hidden="true"
-          className="absolute inset-0 pointer-events-none transition-opacity duration-500"
-          style={{
-            background: `radial-gradient(ellipse 80% 60% at 50% 25%, ${theme.wallPrimary}55 0%, transparent 75%)`,
-            opacity: state.lightOn ? 0.2 + lightLevel * 0.4 : 0.1,
-            mixBlendMode: 'soft-light',
-          }}
-        />
-
-        {/* Whisper-light neutral edge vignette only so bright server room stays crisp & clear */}
-        <div
-          aria-hidden="true"
-          className="absolute inset-0 pointer-events-none"
-          style={{
-            background: `radial-gradient(circle at 50% 48%, ${alpha(FOUNDATION_COLORS.black, 0)} 0%, ${alpha(FOUNDATION_COLORS.black, 0.08)} 68%, ${alpha(FOUNDATION_COLORS.black, 0.28)} 100%)`,
-          }}
-        />
       </div>
 
       {/* ==================================================================== */}
@@ -721,6 +729,8 @@ export const TriWallRoomStage: React.FC<TriWallRoomStageProps> = React.memo(({
               onScroll={handleDashboardScroll}
               onDragOver={handleDashboardDragOver}
               className={`relative z-10 w-full h-full overflow-y-auto mr-scroll transition-all duration-300 ${
+                isLoggedIn ? 'pl-[74px] sm:pl-[82px]' : ''
+              } ${
                 isReceded
                   ? 'pointer-events-none opacity-25 scale-[0.985]'
                   : 'pointer-events-auto opacity-100 scale-100'

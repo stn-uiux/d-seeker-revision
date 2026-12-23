@@ -63,6 +63,10 @@ import { AnimatePresence, motion } from 'motion/react';
 import { CARD_RIBBON_WIDTH } from './components/SpatialCardRibbon';
 import { TriWallRoomStage } from './components/TriWallRoomStage';
 import { WidgetManagementSection } from './components/WidgetManagementSection';
+import {
+  DashboardIconSidebar,
+  DashboardSidebarModuleId,
+} from './components/DashboardIconSidebar';
 import { PermissionOrb } from './components/PermissionOrb';
 import {
   AgentAlertPayload,
@@ -1809,6 +1813,55 @@ export default function App() {
       .map((w) => w.id);
   }, [isDashboardEditing, dashboardEditDraft, accessibleWidgetIds]);
 
+  const activeDashboardModule: DashboardSidebarModuleId = useMemo(() => {
+    if (isIntegratedSearchOpen) return 'integrated-search';
+    if (activeFolder) return 'docs-folder';
+    if (isBoardExplorerOpen) return 'board';
+    if (isProjectShuffleOpen) return 'projects';
+    if (isPartnerGalleryOpen) return 'partners';
+    if (isUserHierarchyOpen) return 'users';
+    if (isDocAutoGenOpen) return 'doc-autogen';
+    if (isReportWriterOpen) return 'report-writer';
+    return 'home';
+  }, [
+    isIntegratedSearchOpen,
+    activeFolder,
+    isBoardExplorerOpen,
+    isProjectShuffleOpen,
+    isPartnerGalleryOpen,
+    isUserHierarchyOpen,
+    isDocAutoGenOpen,
+    isReportWriterOpen,
+  ]);
+
+  const handleSelectDashboardModule = useCallback(
+    (moduleId: DashboardSidebarModuleId) => {
+      setOpenPopover(null);
+      setIsDashboardEditing(false);
+      setDashboardEditDraft(null);
+      setSelectedDocument(null);
+      setIsRecentDocsOpen(false);
+      setActiveFolder(null);
+      setIsIntegratedSearchOpen(false);
+      setIsBoardExplorerOpen(false);
+      setIsProjectShuffleOpen(false);
+      setIsPartnerGalleryOpen(false);
+      setIsUserHierarchyOpen(false);
+      setIsDocAutoGenOpen(false);
+      setIsReportWriterOpen(false);
+
+      if (moduleId === 'integrated-search') setIsIntegratedSearchOpen(true);
+      else if (moduleId === 'docs-folder') setActiveFolder('all');
+      else if (moduleId === 'board') setIsBoardExplorerOpen(true);
+      else if (moduleId === 'projects') setIsProjectShuffleOpen(true);
+      else if (moduleId === 'partners') setIsPartnerGalleryOpen(true);
+      else if (moduleId === 'users') setIsUserHierarchyOpen(true);
+      else if (moduleId === 'doc-autogen') setIsDocAutoGenOpen(true);
+      else if (moduleId === 'report-writer') setIsReportWriterOpen(true);
+    },
+    []
+  );
+
   const handleConfirmResetLayout = useCallback(() => {
     if (!resetConfirmContext) return;
     const { source, mode } = resetConfirmContext;
@@ -3399,11 +3452,20 @@ export default function App() {
           : 105),
   };
 
-  const defaultOrbPos = isChatOpen
-    ? defaultChatOrbPos
-    : isOrbDockedTopRight
-      ? defaultDockedOrbPos
-      : defaultIdleOrbPos;
+  const defaultDashboardNavOrbPos = {
+    x: isMobileViewport ? -29 : -25,
+    y: viewport.h - 108,
+  };
+
+  const isOrbInDashboardNav = mainViewMode === 'dashboard' && isLoggedIn;
+
+  const defaultOrbPos = isOrbInDashboardNav
+    ? defaultDashboardNavOrbPos
+    : isChatOpen
+      ? defaultChatOrbPos
+      : isOrbDockedTopRight
+        ? defaultDockedOrbPos
+        : defaultIdleOrbPos;
 
   const activeOrbPos = orbPos
     ? clampOrbPos(orbPos.x, orbPos.y, viewport.w, viewport.h)
@@ -4518,26 +4580,39 @@ export default function App() {
 
             <div className="h-px bg-ds-ink/12" />
 
-            {/* Section 2: Independent Background Switcher */}
+            {/* Section 2: Independent Background Switcher (Muted in Dashboard Mode) */}
             <div className="flex flex-col gap-2.5">
               <div className="flex items-center justify-between gap-2">
                 <span className="flex items-center gap-1.5 text-[11px] font-semibold text-ds-ink/80">
                   <ImageIcon className="w-3.5 h-3.5 ds-accent-icon shrink-0" />
                   <span>배경만 따로 변경</span>
                 </span>
-                <button
-                  type="button"
-                  onClick={() => setBgSelection('theme')}
-                  className={`px-2.5 py-1 rounded-full text-[10.5px] font-semibold flex items-center gap-1 transition-all cursor-pointer ${
-                    bgSelection === 'theme' ? 'ds-btn-accent' : 'ds-btn-ghost'
-                  }`}
-                >
-                  <Link2 className="w-3 h-3" />
-                  <span>테마 연동</span>
-                </button>
+                {mainViewMode === 'dashboard' ? (
+                  <span className="px-2 py-0.5 rounded-full bg-ds-ink/[0.08] text-[10px] font-medium text-ds-ink/55">
+                    테마 배경색 자동 적용
+                  </span>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => setBgSelection('theme')}
+                    className={`px-2.5 py-1 rounded-full text-[10.5px] font-semibold flex items-center gap-1 transition-all cursor-pointer ${
+                      bgSelection === 'theme' ? 'ds-btn-accent' : 'ds-btn-ghost'
+                    }`}
+                  >
+                    <Link2 className="w-3 h-3" />
+                    <span>테마 연동</span>
+                  </button>
+                )}
               </div>
 
-              <div className="grid grid-cols-3 gap-2">
+              <div
+                aria-disabled={mainViewMode === 'dashboard'}
+                className={`grid grid-cols-3 gap-2 transition-opacity ${
+                  mainViewMode === 'dashboard'
+                    ? 'opacity-40 pointer-events-none select-none grayscale-[35%]'
+                    : ''
+                }`}
+              >
                 {SPATIAL_DESIGN_THEMES.map((theme) => {
                   const isSelectedBg = bgSelection === theme.id;
                   const isLinkedBg =
@@ -4823,6 +4898,7 @@ export default function App() {
       <footer
         data-ui-chrome
         className={`fixed bottom-3.5 sm:bottom-6 inset-x-0 z-40 grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 sm:gap-3.5 px-2.5 sm:px-4 pointer-events-none transition-all duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+          mainViewMode === 'dashboard' ||
           activeFolder ||
           isPartnerGalleryOpen ||
           isProjectShuffleOpen ||
@@ -4947,6 +5023,23 @@ export default function App() {
         </div>
       </footer>
 
+      {/* ==================== DASHBOARD MODE PERSISTENT LEFT ICON SIDEBAR ==================== */}
+      {isLoggedIn && mainViewMode === 'dashboard' && (
+        <DashboardIconSidebar
+          activeModule={activeDashboardModule}
+          accessibleWidgetIds={accessibleWidgetIds}
+          onSelectModule={handleSelectDashboardModule}
+        />
+      )}
+
+      {/* ==================== MODULE WORKSPACE OVERLAYS (Docked beside Left Sidebar in Dashboard Mode) ==================== */}
+      <div
+        className={
+          isLoggedIn && mainViewMode === 'dashboard'
+            ? 'ds-dashboard-module-host'
+            : undefined
+        }
+      >
       {/* ==================== 3D FANNED FOLDER CABINET OVERLAY ==================== */}
       <FolderBrowserModal
         activeFolder={activeFolder}
@@ -5138,6 +5231,7 @@ export default function App() {
         onToggleBoardBookmark={handleToggleBoardBookmark}
         onOpenBoardPost={handleOpenBoardPost}
         onAddBoardComment={handleAddBoardComment}
+        isFullscreenWorkspace={mainViewMode === 'dashboard'}
       />
 
       {/* ==================== QUICK UPLOAD REGISTRATION SETTINGS MODAL ==================== */}
@@ -5222,6 +5316,7 @@ export default function App() {
         }
         onClose={() => setIsReportWriterOpen(false)}
       />
+      </div>
 
       {/* ==================== NON-DESTRUCTIVE AI CHATBOT OVERLAY (MINI FLOATING <-> EXPANDED POPUP) ==================== */}
       <AIChatModal
@@ -5306,7 +5401,8 @@ export default function App() {
           isOrbVisible && visibleToastAlert && !isChatOpen
         );
         const isToastUrgent = visibleToastAlert?.urgency === 'urgent';
-        const placeToastBeside = isOrbDockedTopRight || activeOrbPos.y < 140;
+        const placeToastBeside =
+          isOrbInDashboardNav || isOrbDockedTopRight || activeOrbPos.y < 140;
         const toastOnRightSide = activeOrbAnchorCenter.x < viewport.w * 0.45;
 
         return (
@@ -5314,7 +5410,7 @@ export default function App() {
             data-ui-chrome
             initial={false}
             onPointerDown={(e) => {
-              if (isOrbVisible) {
+              if (isOrbVisible && !isOrbInDashboardNav) {
                 handleStartOrbDrag(e);
               }
             }}
@@ -5326,7 +5422,14 @@ export default function App() {
                     scale: 0.85,
                     opacity: 0,
                   }
-                : isChatOpen
+                : isOrbInDashboardNav
+                  ? {
+                      x: defaultDashboardNavOrbPos.x,
+                      y: defaultDashboardNavOrbPos.y,
+                      scale: isMobileViewport ? 0.6 : 0.66,
+                      opacity: 1,
+                    }
+                  : isChatOpen
                   ? {
                       x: activeOrbPos.x,
                       y: activeOrbPos.y,
