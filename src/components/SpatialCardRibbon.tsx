@@ -10,6 +10,7 @@ import {
   Eye,
   FileText,
   Folder,
+  GripVertical,
   Layers,
   ListFilter,
   Maximize2,
@@ -30,11 +31,15 @@ import {
   BoardCategory,
   BoardWidgetState,
   canBoardCategoryBeAnonymous,
+  DASHBOARD_SIZE_META,
+  DashboardWidgetSize,
   DOCUMENT_TYPES,
   DatePresetId,
   DocumentFolderKey,
   getBoardPostDisplayAuthor,
   getDocumentTypes,
+  MAIN_WIDGET_REGISTRY,
+  MainViewMode,
   matchesBoardPostQuery,
   PERMISSION_LEVELS,
   ROOM_COLOR_THEMES,
@@ -1095,6 +1100,23 @@ interface SpatialCardRibbonProps {
   docGenQuickQuery: string;
   onChangeDocGenQuickQuery: (q: string) => void;
   isPaused?: boolean;
+  /** 'spatial' keeps existing 3D horizontal ribbon untouched; 'dashboard' renders 12-col responsive grid */
+  layoutMode?: MainViewMode;
+  /** Ordered list of visible widget IDs for the active view mode */
+  visibleWidgetIds?: ScreenAnchorId[];
+  /** Per-widget dashboard grid size (S/M/L/XL) */
+  dashboardWidgetSizes?: Partial<Record<ScreenAnchorId, DashboardWidgetSize>>;
+  /** Whether dashboard direct edit mode is active */
+  isDashboardEditing?: boolean;
+  onReorderDashboardWidgets?: (
+    fromId: ScreenAnchorId,
+    toId: ScreenAnchorId
+  ) => void;
+  onMoveDashboardWidget?: (id: ScreenAnchorId, direction: -1 | 1) => void;
+  onResizeDashboardWidget?: (
+    id: ScreenAnchorId,
+    size: DashboardWidgetSize
+  ) => void;
 }
 
 function formatDateYMD(d: Date): string {
@@ -1167,7 +1189,251 @@ export const SpatialCardRibbon: React.FC<SpatialCardRibbonProps> = React.memo(({
   docGenQuickQuery,
   onChangeDocGenQuickQuery,
   isPaused = false,
+  layoutMode = 'spatial',
+  visibleWidgetIds,
+  dashboardWidgetSizes,
+  isDashboardEditing = false,
+  onReorderDashboardWidgets,
+  onMoveDashboardWidget,
+  onResizeDashboardWidget,
 }) => {
+  const isDashboard = layoutMode === 'dashboard';
+  const [draggingWidgetId, setDraggingWidgetId] =
+    useState<ScreenAnchorId | null>(null);
+  const [dragOverWidgetId, setDragOverWidgetId] =
+    useState<ScreenAnchorId | null>(null);
+
+  useEffect(() => {
+    if (!isDashboardEditing) {
+      setDraggingWidgetId(null);
+      setDragOverWidgetId(null);
+    }
+  }, [isDashboardEditing]);
+
+  const orderedWidgetIds: ScreenAnchorId[] = useMemo(() => {
+    if (visibleWidgetIds && visibleWidgetIds.length > 0) {
+      return visibleWidgetIds;
+    }
+    return MAIN_WIDGET_REGISTRY.map((w) => w.id);
+  }, [visibleWidgetIds]);
+
+  const widgetMetaById = useMemo(
+    () => new Map(MAIN_WIDGET_REGISTRY.map((w) => [w.id, w])),
+    []
+  );
+
+  const dynamicRibbonWidth = useMemo(() => {
+    const cardsTotal = orderedWidgetIds.reduce(
+      (sum, id) => sum + (widgetMetaById.get(id)?.spatialWidth ?? 310),
+      0
+    );
+    return cardsTotal + Math.max(0, orderedWidgetIds.length - 1) * 20;
+  }, [orderedWidgetIds, widgetMetaById]);
+
+  const ALL_SIZES: DashboardWidgetSize[] = ['S', 'M', 'L', 'XL'];
+
+  const wrapWidget = (
+    anchorId: ScreenAnchorId,
+    _fallbackSpanClass: string,
+    node: React.ReactNode
+  ) => {
+    if (!isDashboard) {
+      return <React.Fragment key={anchorId}>{node}</React.Fragment>;
+    }
+
+    const meta = widgetMetaById.get(anchorId);
+    const allowedSizes = meta?.allowedDashboardSizes ?? ['M', 'L', 'XL'];
+    const rawSize = dashboardWidgetSizes?.[anchorId];
+    const resolvedSize: DashboardWidgetSize =
+      rawSize && allowedSizes.includes(rawSize)
+        ? rawSize
+        : meta?.defaultDashboardSize ?? 'M';
+    const spanClass = DASHBOARD_SIZE_META[resolvedSize].spanClass;
+    const heightClass = meta?.dashboardHeightClass ?? 'h-[420px]';
+    const widgetIdx = orderedWidgetIds.indexOf(anchorId);
+    const isDragging = draggingWidgetId === anchorId;
+    const isDropTarget =
+      isDashboardEditing &&
+      draggingWidgetId !== null &&
+      draggingWidgetId !== anchorId &&
+      dragOverWidgetId === anchorId;
+
+    return (
+      <div
+        key={anchorId}
+        data-dashboard-widget={anchorId}
+        draggable={isDashboardEditing}
+        onDragStart={(e) => {
+          if (!isDashboardEditing) {
+            e.preventDefault();
+            return;
+          }
+          setDraggingWidgetId(anchorId);
+          setDragOverWidgetId(null);
+          e.dataTransfer.effectAllowed = 'move';
+          try {
+            e.dataTransfer.setData('text/plain', anchorId);
+          } catch {
+            // ignore dataTransfer restrictions
+          }
+        }}
+        onDragOver={(e) => {
+          if (!isDashboardEditing || !draggingWidgetId) return;
+          e.preventDefault();
+          e.dataTransfer.dropEffect = 'move';
+          if (draggingWidgetId !== anchorId && dragOverWidgetId !== anchorId) {
+            setDragOverWidgetId(anchorId);
+          }
+        }}
+        onDragLeave={(e) => {
+          if (!isDashboardEditing) return;
+          if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
+            setDragOverWidgetId((prev) => (prev === anchorId ? null : prev));
+          }
+        }}
+        onDrop={(e) => {
+          if (!isDashboardEditing) return;
+          e.preventDefault();
+          const sourceId =
+            draggingWidgetId ??
+            (e.dataTransfer.getData('text/plain') as ScreenAnchorId);
+          if (sourceId && sourceId !== anchorId) {
+            onReorderDashboardWidgets?.(sourceId, anchorId);
+          }
+          setDraggingWidgetId(null);
+          setDragOverWidgetId(null);
+        }}
+        onDragEnd={() => {
+          setDraggingWidgetId(null);
+          setDragOverWidgetId(null);
+        }}
+        className={`relative min-w-0 scroll-mt-[88px] sm:scroll-mt-[100px] transition-all duration-200 ${spanClass} ${heightClass} ${
+          isDashboardEditing
+            ? 'rounded-[26px] border-2 border-dashed border-ds-accent/45 p-1'
+            : ''
+        } ${isDragging ? 'opacity-45 scale-[0.985]' : 'opacity-100'} ${
+          isDropTarget ? 'ring-2 ring-ds-accent border-ds-accent' : ''
+        }`}
+      >
+        <div className="relative w-full h-full [&>*]:!w-full [&>*]:!h-full">
+          {node}
+
+          {/* Edit Mode Interaction Shield (prevents accidental clicks inside widget) */}
+          {isDashboardEditing && (
+            <div
+              aria-hidden="true"
+              className="absolute inset-0 z-20 rounded-3xl bg-ds-base/[0.08] cursor-grab active:cursor-grabbing"
+            />
+          )}
+
+          {/* Translucent Drop Preview Overlay */}
+          {isDropTarget && (
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-0 z-25 rounded-3xl bg-ds-accent/18 border-2 border-dashed border-ds-accent flex items-center justify-center backdrop-blur-[2px]"
+            >
+              <span className="px-3 py-1.5 rounded-full ds-modal-shell border border-ds-accent/40 text-xs font-semibold ds-accent-text shadow-md">
+                여기에 배치
+              </span>
+            </div>
+          )}
+
+          {/* Edit Mode Top Control Bar (Drag Handle + Keyboard/Button Move + Size Selector) */}
+          {isDashboardEditing && (
+            <div
+              onPointerDown={(e) => e.stopPropagation()}
+              className="absolute top-2.5 inset-x-2.5 z-30 flex flex-wrap items-center justify-between gap-1.5 px-2.5 py-1.5 rounded-2xl ds-modal-shell border border-ds-border shadow-lg"
+            >
+              <div className="flex items-center gap-1.5 min-w-0">
+                <button
+                  type="button"
+                  onKeyDown={(e) => {
+                    if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') {
+                      e.preventDefault();
+                      onMoveDashboardWidget?.(anchorId, -1);
+                    } else if (
+                      e.key === 'ArrowRight' ||
+                      e.key === 'ArrowDown'
+                    ) {
+                      e.preventDefault();
+                      onMoveDashboardWidget?.(anchorId, 1);
+                    }
+                  }}
+                  aria-label={`${meta?.labelKo ?? anchorId} 드래그 핸들 (방향키로 순서 이동)`}
+                  title="드래그 또는 방향키로 순서 이동"
+                  className="w-6 h-6 rounded-lg bg-ds-ink/[0.08] hover:bg-ds-ink/[0.16] flex items-center justify-center text-ds-ink/80 cursor-grab active:cursor-grabbing shrink-0"
+                >
+                  <GripVertical className="w-3.5 h-3.5" />
+                </button>
+                <span className="text-[11.5px] font-semibold text-ds-ink truncate">
+                  {meta?.labelKo ?? anchorId}
+                </span>
+
+                {/* Accessible Move Left / Right Buttons */}
+                <div className="inline-flex items-center gap-0.5 ml-0.5 shrink-0">
+                  <button
+                    type="button"
+                    disabled={widgetIdx <= 0}
+                    onClick={() => onMoveDashboardWidget?.(anchorId, -1)}
+                    aria-label={`${meta?.labelKo ?? anchorId} 앞으로 이동`}
+                    title="앞으로 이동"
+                    className="w-5 h-5 rounded-md bg-ds-ink/[0.07] hover:bg-ds-ink/[0.16] disabled:opacity-30 disabled:cursor-not-allowed flex items-center justify-center text-ds-ink cursor-pointer"
+                  >
+                    <ChevronLeft className="w-3 h-3" />
+                  </button>
+                  <button
+                    type="button"
+                    disabled={widgetIdx >= orderedWidgetIds.length - 1}
+                    onClick={() => onMoveDashboardWidget?.(anchorId, 1)}
+                    aria-label={`${meta?.labelKo ?? anchorId} 뒤로 이동`}
+                    title="뒤로 이동"
+                    className="w-5 h-5 rounded-md bg-ds-ink/[0.07] hover:bg-ds-ink/[0.16] disabled:opacity-30 disabled:cursor-not-allowed flex items-center justify-center text-ds-ink cursor-pointer"
+                  >
+                    <ChevronRight className="w-3 h-3" />
+                  </button>
+                </div>
+              </div>
+
+              {/* Size Selector (S / M / L / XL with per-widget constraints) */}
+              <div
+                role="group"
+                aria-label={`${meta?.labelKo ?? anchorId} 크기 선택`}
+                className="inline-flex items-center gap-0.5 p-0.5 rounded-lg bg-ds-ink/[0.07] border border-ds-ink/10 shrink-0"
+              >
+                {ALL_SIZES.map((sz) => {
+                  const allowed = allowedSizes.includes(sz);
+                  const active = resolvedSize === sz;
+                  return (
+                    <button
+                      key={sz}
+                      type="button"
+                      disabled={!allowed}
+                      aria-pressed={active}
+                      title={
+                        allowed
+                          ? `${sz} (${DASHBOARD_SIZE_META[sz].colsLabel})`
+                          : '콘텐츠 잘림 방지를 위해 이 크기는 지원하지 않습니다.'
+                      }
+                      onClick={() => onResizeDashboardWidget?.(anchorId, sz)}
+                      className={`min-w-[24px] h-5 px-1.5 rounded-md text-[10px] font-bold transition-all ${
+                        active
+                          ? 'ds-btn-accent shadow-sm'
+                          : allowed
+                            ? 'text-ds-ink/70 hover:text-ds-ink hover:bg-ds-ink/12 cursor-pointer'
+                            : 'text-ds-ink/25 cursor-not-allowed line-through'
+                      }`}
+                    >
+                      {sz}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+        </div>
+      </div>
+    );
+  };
   const [isDragOverUpload, setIsDragOverUpload] = useState(false);
 
   const theme =
@@ -1185,13 +1451,12 @@ export const SpatialCardRibbon: React.FC<SpatialCardRibbonProps> = React.memo(({
     }
   };
 
-  return (
-    <div
-      className="flex items-stretch gap-5 select-none"
-      style={{ width: `${CARD_RIBBON_WIDTH}px`, height: '420px' }}
-    >
-      {/* ==================== 1. SEARCH & DOCUMENT FILTER WIDGET CARD (460px) ==================== */}
-      <section className="mr-glass-card w-[460px] h-full shrink-0 rounded-3xl p-5 flex flex-col gap-2.5 text-ds-ink">
+  const widgetNodes: Record<ScreenAnchorId, React.ReactNode> = {
+      /* ==================== 1. SEARCH & DOCUMENT FILTER WIDGET CARD (460px) ==================== */
+      search: wrapWidget(
+        'search',
+        'md:col-span-12 h-[400px]',
+        <section className="mr-glass-card w-[460px] h-full shrink-0 rounded-3xl p-5 flex flex-col gap-2.5 text-ds-ink">
         {/* Widget Header: Title + Open Full-Screen Button */}
         <div
           className="flex items-center justify-between gap-2 shrink-0"
@@ -1628,9 +1893,13 @@ export const SpatialCardRibbon: React.FC<SpatialCardRibbonProps> = React.memo(({
           );
         })()}
       </section>
+      ),
 
-      {/* ==================== 7. QUICK UPLOAD + DOCUMENT FOLDER VERTICAL STACK (300px) ==================== */}
-      {(() => {
+      /* ==================== 7. QUICK UPLOAD + DOCUMENT FOLDER VERTICAL STACK (300px) ==================== */
+      docs: wrapWidget(
+        'docs',
+        'md:col-span-6 h-[430px]',
+        (() => {
         const accessibleDocs = documents.filter((d) =>
           viewerContext
             ? canUserAccessDocument(d, viewerContext)
@@ -1919,10 +2188,14 @@ export const SpatialCardRibbon: React.FC<SpatialCardRibbonProps> = React.memo(({
             </section>
           </div>
         );
-      })()}
+      })()
+      ),
 
-      {/* ==================== 8. BULLETIN BOARD WIDGET CARD (460px) ==================== */}
-      {(() => {
+      /* ==================== 8. BULLETIN BOARD WIDGET CARD (460px) ==================== */
+      board: wrapWidget(
+        'board',
+        'md:col-span-6 h-[430px]',
+        (() => {
         const currentNotice =
           BOARD_NOTICE_SLIDES[
             boardState.noticeIndex % BOARD_NOTICE_SLIDES.length
@@ -2739,58 +3012,95 @@ export const SpatialCardRibbon: React.FC<SpatialCardRibbonProps> = React.memo(({
             )}
           </section>
         );
-      })()}
+      })()
+      ),
 
-      {/* ==================== 9. MINIMAL FLOATING SPHERES PARTNER WIDGET (310px) ==================== */}
-      <MiniPartnerOrbitWidget
-        partners={partners}
-        favoritePartnerIds={favoritePartnerIds}
-        favOnly={partnerWidgetFavOnly}
-        onToggleFavOnly={onTogglePartnerWidgetFavOnly}
-        theme={theme}
-        onOpen={onOpenPartnerGallery}
-        stopDrag={stopDrag}
-        isPaused={isPaused}
-      />
+      /* ==================== 9. MINIMAL FLOATING SPHERES PARTNER WIDGET (310px) ==================== */
+      partners: wrapWidget(
+        'partners',
+        'md:col-span-6 xl:col-span-4 h-[410px]',
+        <MiniPartnerOrbitWidget
+          partners={partners}
+          favoritePartnerIds={favoritePartnerIds}
+          favOnly={partnerWidgetFavOnly}
+          onToggleFavOnly={onTogglePartnerWidgetFavOnly}
+          theme={theme}
+          onOpen={onOpenPartnerGallery}
+          stopDrag={stopDrag}
+          isPaused={isPaused}
+        />
+      ),
 
-      {/* ==================== 10. RECENT 5 PROJECT CARD SHUFFLE WIDGET (310px) ==================== */}
-      <MiniProjectShuffleWidget
-        projects={projects}
-        favoriteProjectIds={favoriteProjectIds}
-        favOnly={projectWidgetFavOnly}
-        onToggleFavOnly={onToggleProjectWidgetFavOnly}
-        theme={theme}
-        onOpen={onOpenProjectShuffle}
-        stopDrag={stopDrag}
-        isPaused={isPaused}
-      />
+      /* ==================== 10. RECENT 5 PROJECT CARD SHUFFLE WIDGET (310px) ==================== */
+      projects: wrapWidget(
+        'projects',
+        'md:col-span-6 xl:col-span-4 h-[410px]',
+        <MiniProjectShuffleWidget
+          projects={projects}
+          favoriteProjectIds={favoriteProjectIds}
+          favOnly={projectWidgetFavOnly}
+          onToggleFavOnly={onToggleProjectWidgetFavOnly}
+          theme={theme}
+          onOpen={onOpenProjectShuffle}
+          stopDrag={stopDrag}
+          isPaused={isPaused}
+        />
+      ),
 
-      {/* ==================== 11. SPINNING LUMINOUS ORBS USER WIDGET (310px) ==================== */}
-      <MiniUserOrbsWidget
-        users={users}
-        onOpen={onOpenUserHierarchy}
-        stopDrag={stopDrag}
-      />
+      /* ==================== 11. SPINNING LUMINOUS ORBS USER WIDGET (310px) ==================== */
+      users: wrapWidget(
+        'users',
+        'md:col-span-12 xl:col-span-4 h-[410px]',
+        <MiniUserOrbsWidget
+          users={users}
+          onOpen={onOpenUserHierarchy}
+          stopDrag={stopDrag}
+        />
+      ),
 
-      {/* ==================== 12. DOCUMENT AUTO-GENERATION WIDGET (340px) ==================== */}
-      <MiniDocAutoGenWidget
-        slides={slides}
-        selectedSlideIds={selectedSlideIds}
-        miniTab={docGenMiniTab}
-        onChangeMiniTab={onChangeDocGenMiniTab}
-        quickQuery={docGenQuickQuery}
-        onChangeQuickQuery={onChangeDocGenQuickQuery}
-        onOpen={onOpenDocAutoGen}
-        stopDrag={stopDrag}
-        wallKey={wallKey}
-      />
+      /* ==================== 12. DOCUMENT AUTO-GENERATION WIDGET (340px) ==================== */
+      docgen: wrapWidget(
+        'docgen',
+        'md:col-span-6 xl:col-span-5 h-[420px]',
+        <MiniDocAutoGenWidget
+          slides={slides}
+          selectedSlideIds={selectedSlideIds}
+          miniTab={docGenMiniTab}
+          onChangeMiniTab={onChangeDocGenMiniTab}
+          quickQuery={docGenQuickQuery}
+          onChangeQuickQuery={onChangeDocGenQuickQuery}
+          onOpen={onOpenDocAutoGen}
+          stopDrag={stopDrag}
+          wallKey={wallKey}
+        />
+      ),
 
-      {/* ==================== 13. REPORT WRITER WIDGET (460px) ==================== */}
-      <MiniReportWriterWidget
-        reports={reports}
-        onOpenReportWriter={onOpenReportWriter}
-        stopDrag={stopDrag}
-      />
+      /* ==================== 13. REPORT WRITER WIDGET (460px) ==================== */
+      reports: wrapWidget(
+        'reports',
+        'md:col-span-6 xl:col-span-7 h-[420px]',
+        <MiniReportWriterWidget
+          reports={reports}
+          onOpenReportWriter={onOpenReportWriter}
+          stopDrag={stopDrag}
+        />
+      ),
+  };
+
+  return (
+    <div
+      className={
+        isDashboard
+          ? 'grid grid-cols-1 md:grid-cols-12 grid-flow-dense gap-4 sm:gap-5 w-full max-w-[1440px] mx-auto select-none'
+          : 'flex items-stretch gap-5 select-none'
+      }
+      style={
+        isDashboard
+          ? undefined
+          : { width: `${dynamicRibbonWidth}px`, height: '420px' }
+      }
+    >
+      {orderedWidgetIds.map((id) => widgetNodes[id])}
     </div>
   );
 });

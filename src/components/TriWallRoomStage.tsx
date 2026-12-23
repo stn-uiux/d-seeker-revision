@@ -1,11 +1,14 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { Check, RotateCcw, SlidersHorizontal, X } from 'lucide-react';
 import {
   ArchiveDocument,
   BEDROOM_SCENE_IMAGE,
   BedroomState,
   BoardCategory,
   BoardWidgetState,
+  DashboardWidgetSize,
   DocumentFolderKey,
+  MainViewMode,
   ROOM_COLOR_THEMES,
   ScreenAnchorId,
   SearchFilterState,
@@ -82,6 +85,28 @@ interface TriWallRoomStageProps {
   backdropSrc?: string;
   backdropTransformLoggedIn?: string;
   backdropTransformLoggedOut?: string;
+  /** Main view mode: 'spatial' (existing 3D ribbon) or 'dashboard' (12-col responsive grid) */
+  viewMode?: MainViewMode;
+  /** Ordered visible widget IDs for the active view mode */
+  visibleWidgetIds?: ScreenAnchorId[];
+  /** Dashboard per-widget sizes */
+  dashboardWidgetSizes?: Partial<Record<ScreenAnchorId, DashboardWidgetSize>>;
+  /** Dashboard direct edit mode state & handlers */
+  isDashboardEditing?: boolean;
+  onEnterDashboardEdit?: () => void;
+  onCancelDashboardEdit?: () => void;
+  onCompleteDashboardEdit?: () => void;
+  onRequestResetDashboard?: () => void;
+  onReorderDashboardWidgets?: (
+    fromId: ScreenAnchorId,
+    toId: ScreenAnchorId
+  ) => void;
+  onMoveDashboardWidget?: (id: ScreenAnchorId, direction: -1 | 1) => void;
+  onResizeDashboardWidget?: (
+    id: ScreenAnchorId,
+    size: DashboardWidgetSize
+  ) => void;
+  onDashboardActiveAnchorChange?: (anchorId: ScreenAnchorId) => void;
 }
 
 export const TriWallRoomStage: React.FC<TriWallRoomStageProps> = React.memo(({
@@ -135,6 +160,18 @@ export const TriWallRoomStage: React.FC<TriWallRoomStageProps> = React.memo(({
   backdropSrc,
   backdropTransformLoggedIn = 'translateY(-5%) scale(1.14)',
   backdropTransformLoggedOut = 'translateY(-5%) scale(1.12)',
+  viewMode = 'spatial',
+  visibleWidgetIds,
+  dashboardWidgetSizes,
+  isDashboardEditing = false,
+  onEnterDashboardEdit,
+  onCancelDashboardEdit,
+  onCompleteDashboardEdit,
+  onRequestResetDashboard,
+  onReorderDashboardWidgets,
+  onMoveDashboardWidget,
+  onResizeDashboardWidget,
+  onDashboardActiveAnchorChange,
 }) => {
   const [bedImgFailed, setBedImgFailed] = useState(false);
   const [isDepthAnimating, setIsDepthAnimating] = useState(false);
@@ -565,6 +602,12 @@ export const TriWallRoomStage: React.FC<TriWallRoomStageProps> = React.memo(({
     docGenQuickQuery,
     onChangeDocGenQuickQuery: setDocGenQuickQuery,
     isPaused: isReceded,
+    visibleWidgetIds,
+    dashboardWidgetSizes,
+    isDashboardEditing,
+    onReorderDashboardWidgets,
+    onMoveDashboardWidget,
+    onResizeDashboardWidget,
   };
 
   return (
@@ -618,8 +661,127 @@ export const TriWallRoomStage: React.FC<TriWallRoomStageProps> = React.memo(({
       {/* ==================================================================== */}
       {/* LAYER 2: SEAMLESS 3-WALL BENDING SPATIAL UI RIBBON (DESKTOP/TABLET)  */}
       {/* OR RESPONSIVE SCALED TOUCH CAROUSEL (MOBILE < 768px)                 */}
+      {/* OR 12-COLUMN RESPONSIVE DASHBOARD GRID (viewMode === 'dashboard')    */}
       {/* ==================================================================== */}
       {(() => {
+        if (viewMode === 'dashboard') {
+          const handleDashboardScroll = (
+            e: React.UIEvent<HTMLDivElement>
+          ) => {
+            if (!onDashboardActiveAnchorChange) return;
+            const container = e.currentTarget;
+            const containerTop = container.getBoundingClientRect().top + 110;
+            const nodes = container.querySelectorAll<HTMLElement>(
+              '[data-dashboard-widget]'
+            );
+            let bestId: ScreenAnchorId | null = null;
+            let bestDist = Infinity;
+            nodes.forEach((node) => {
+              const id = node.dataset.dashboardWidget as
+                | ScreenAnchorId
+                | undefined;
+              if (!id) return;
+              const dist = Math.abs(
+                node.getBoundingClientRect().top - containerTop
+              );
+              if (dist < bestDist) {
+                bestDist = dist;
+                bestId = id;
+              }
+            });
+            if (bestId) {
+              onDashboardActiveAnchorChange(bestId);
+            }
+          };
+
+          const handleDashboardDragOver = (
+            e: React.DragEvent<HTMLDivElement>
+          ) => {
+            if (!isDashboardEditing) return;
+            const container = e.currentTarget;
+            const rect = container.getBoundingClientRect();
+            const edgeThreshold = 120;
+            if (e.clientY > rect.bottom - edgeThreshold) {
+              container.scrollBy({ top: 22, behavior: 'auto' });
+            } else if (e.clientY < rect.top + edgeThreshold) {
+              container.scrollBy({ top: -22, behavior: 'auto' });
+            }
+          };
+
+          return (
+            <div
+              data-dashboard-scroll-container
+              data-scroll-area
+              onScroll={handleDashboardScroll}
+              onDragOver={handleDashboardDragOver}
+              className={`relative z-10 w-full h-full overflow-y-auto mr-scroll transition-all duration-300 ${
+                isReceded
+                  ? 'pointer-events-none opacity-25 scale-[0.985]'
+                  : 'pointer-events-auto opacity-100 scale-100'
+              }`}
+            >
+              <div className="pt-[76px] sm:pt-[92px] pb-[132px] sm:pb-[156px] px-3.5 sm:px-6 lg:px-8">
+                {/* Dashboard Mode Top Toolbar (위젯 편집 / 편집 중 액션 바) */}
+                <div className="w-full max-w-[1440px] mx-auto mb-3 sm:mb-4 flex flex-wrap items-center justify-between gap-2">
+                  {isDashboardEditing ? (
+                    <>
+                      <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full mr-glass-pill text-xs text-ds-ink/85">
+                        <SlidersHorizontal className="w-3.5 h-3.5 ds-accent-icon shrink-0" />
+                        <span>
+                          위젯 편집 모드 · 드래그 또는 이동/크기 버튼으로 배치를 조정하세요
+                        </span>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-2 ml-auto">
+                        <button
+                          type="button"
+                          onClick={onRequestResetDashboard}
+                          className="px-3 py-1.5 rounded-full mr-glass-pill hover:bg-ds-ink/15 text-xs font-medium text-ds-ink/85 hover:text-ds-ink inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+                        >
+                          <RotateCcw className="w-3.5 h-3.5" />
+                          <span>기본 배치로 초기화</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={onCancelDashboardEdit}
+                          className="px-3.5 py-1.5 rounded-full mr-glass-pill hover:bg-ds-ink/15 text-xs font-semibold text-ds-ink/85 hover:text-ds-ink inline-flex items-center gap-1 transition-colors cursor-pointer"
+                        >
+                          <X className="w-3.5 h-3.5" />
+                          <span>취소</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={onCompleteDashboardEdit}
+                          className="px-4 py-1.5 rounded-full ds-btn-accent text-xs font-bold inline-flex items-center gap-1.5 shadow-sm cursor-pointer"
+                        >
+                          <Check className="w-3.5 h-3.5" />
+                          <span>편집 완료</span>
+                        </button>
+                      </div>
+                    </>
+                  ) : (
+                    <div className="ml-auto">
+                      <button
+                        type="button"
+                        onClick={onEnterDashboardEdit}
+                        className="px-3.5 py-1.5 rounded-full mr-glass-pill hover:bg-ds-ink/15 text-xs font-semibold text-ds-ink/85 hover:text-ds-ink inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+                      >
+                        <SlidersHorizontal className="w-3.5 h-3.5 ds-accent-icon" />
+                        <span>위젯 편집</span>
+                      </button>
+                    </div>
+                  )}
+                </div>
+
+                <SpatialCardRibbon
+                  {...ribbonProps}
+                  wallKey="front"
+                  layoutMode="dashboard"
+                />
+              </div>
+            </div>
+          );
+        }
+
         const isMobile = viewportW < 768;
         if (isMobile) {
           const mobileScale = Math.min(

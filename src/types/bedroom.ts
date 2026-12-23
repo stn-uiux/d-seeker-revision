@@ -38,6 +38,160 @@ export type ScreenAnchorId =
   | 'docgen'
   | 'reports';
 
+export type MainViewMode = 'spatial' | 'dashboard';
+
+export type DashboardWidgetSize = 'S' | 'M' | 'L' | 'XL';
+
+export const DASHBOARD_SIZE_META: Record<
+  DashboardWidgetSize,
+  { label: string; colsLabel: string; spanClass: string }
+> = {
+  S: {
+    label: 'S',
+    colsLabel: '4컬럼',
+    spanClass: 'md:col-span-6 xl:col-span-4',
+  },
+  M: {
+    label: 'M',
+    colsLabel: '6컬럼',
+    spanClass: 'md:col-span-6 xl:col-span-6',
+  },
+  L: {
+    label: 'L',
+    colsLabel: '8컬럼',
+    spanClass: 'md:col-span-12 xl:col-span-8',
+  },
+  XL: {
+    label: 'XL',
+    colsLabel: '12컬럼',
+    spanClass: 'md:col-span-12 xl:col-span-12',
+  },
+};
+
+export interface MainWidgetMeta {
+  id: ScreenAnchorId;
+  labelKo: string;
+  dockLabel: string;
+  spatialWidth: number;
+  defaultDashboardSize: DashboardWidgetSize;
+  allowedDashboardSizes: DashboardWidgetSize[];
+  dashboardHeightClass: string;
+}
+
+export const MAIN_WIDGET_REGISTRY: MainWidgetMeta[] = [
+  {
+    id: 'search',
+    labelKo: '통합 검색',
+    dockLabel: 'Search',
+    spatialWidth: 460,
+    defaultDashboardSize: 'XL',
+    allowedDashboardSizes: ['L', 'XL'],
+    dashboardHeightClass: 'h-[400px]',
+  },
+  {
+    id: 'docs',
+    labelKo: '문서 폴더',
+    dockLabel: 'Docs',
+    spatialWidth: 300,
+    defaultDashboardSize: 'M',
+    allowedDashboardSizes: ['M', 'L', 'XL'],
+    dashboardHeightClass: 'h-[430px]',
+  },
+  {
+    id: 'board',
+    labelKo: '게시판',
+    dockLabel: 'Board',
+    spatialWidth: 460,
+    defaultDashboardSize: 'M',
+    allowedDashboardSizes: ['M', 'L', 'XL'],
+    dashboardHeightClass: 'h-[430px]',
+  },
+  {
+    id: 'partners',
+    labelKo: '거래처',
+    dockLabel: 'Partners',
+    spatialWidth: 310,
+    defaultDashboardSize: 'S',
+    allowedDashboardSizes: ['S', 'M', 'L'],
+    dashboardHeightClass: 'h-[410px]',
+  },
+  {
+    id: 'projects',
+    labelKo: '프로젝트',
+    dockLabel: 'Projects',
+    spatialWidth: 310,
+    defaultDashboardSize: 'S',
+    allowedDashboardSizes: ['S', 'M', 'L'],
+    dashboardHeightClass: 'h-[410px]',
+  },
+  {
+    id: 'users',
+    labelKo: '사용자',
+    dockLabel: 'Users',
+    spatialWidth: 310,
+    defaultDashboardSize: 'S',
+    allowedDashboardSizes: ['S', 'M', 'L'],
+    dashboardHeightClass: 'h-[410px]',
+  },
+  {
+    id: 'docgen',
+    labelKo: '장표 생성',
+    dockLabel: 'DocGen',
+    spatialWidth: 340,
+    defaultDashboardSize: 'M',
+    allowedDashboardSizes: ['M', 'L', 'XL'],
+    dashboardHeightClass: 'h-[420px]',
+  },
+  {
+    id: 'reports',
+    labelKo: '업무보고',
+    dockLabel: 'Reports',
+    spatialWidth: 460,
+    defaultDashboardSize: 'M',
+    allowedDashboardSizes: ['M', 'L', 'XL'],
+    dashboardHeightClass: 'h-[420px]',
+  },
+];
+
+export interface WidgetPreferenceItem {
+  id: ScreenAnchorId;
+  visible: boolean;
+  /** Dashboard grid size (preserved even when hidden; ignored in spatial mode) */
+  size?: DashboardWidgetSize;
+}
+
+export interface ViewModeLayoutConfig {
+  /** Ordered list of all main widgets (preserves order even when hidden) */
+  widgets: WidgetPreferenceItem[];
+  /** Starting widget ID (must be visible; defaults to 'search') */
+  startWidgetId: ScreenAnchorId;
+}
+
+export interface MainLayoutPreferences {
+  spatial: ViewModeLayoutConfig;
+  dashboard: ViewModeLayoutConfig;
+}
+
+export function createDefaultViewModeLayoutConfig(
+  mode: MainViewMode = 'spatial'
+): ViewModeLayoutConfig {
+  return {
+    widgets: MAIN_WIDGET_REGISTRY.map((w) => ({
+      id: w.id,
+      visible: true,
+      ...(mode === 'dashboard' ? { size: w.defaultDashboardSize } : {}),
+    })),
+    startWidgetId: 'search',
+  };
+}
+
+export function createDefaultMainLayoutPreferences(): MainLayoutPreferences {
+  return {
+    spatial: createDefaultViewModeLayoutConfig('spatial'),
+    dashboard: createDefaultViewModeLayoutConfig('dashboard'),
+  };
+}
+
 export type DocumentFolderKey = 'favorites' | 'user' | 'all';
 
 export interface CustomFolderNode {
