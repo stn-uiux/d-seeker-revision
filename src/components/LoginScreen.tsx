@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useId, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import {
   ArrowLeft,
@@ -20,69 +20,78 @@ interface LoginScreenProps {
 const SAVED_ID_KEY = 'dseeker_saved_user_id';
 const C = FOUNDATION_COLORS;
 
-const DSeekerOrbLogo: React.FC = () => (
-  <svg
-    viewBox="0 0 64 56"
-    className="w-8 h-8 shrink-0 overflow-visible"
-    aria-hidden="true"
-  >
-    <defs>
-      <radialGradient id="dseekerSphere" cx="35%" cy="30%" r="72%">
-        <stop offset="0%" stopColor={C.sky[300]} />
-        <stop offset="34%" stopColor={C.blue[500]} />
-        <stop offset="72%" stopColor={C.violet[600]} />
-        <stop offset="100%" stopColor={C.navy[800]} />
-      </radialGradient>
-      <radialGradient id="dseekerGlow" cx="50%" cy="50%" r="50%">
-        <stop offset="0%" stopColor={C.violet[500]} stopOpacity="0.65" />
-        <stop offset="100%" stopColor={C.blue[500]} stopOpacity="0" />
-      </radialGradient>
-      <linearGradient id="dseekerRing" x1="0%" y1="100%" x2="100%" y2="0%">
-        <stop offset="0%" stopColor={C.sky[300]} stopOpacity="0.95" />
-        <stop offset="48%" stopColor={C.white} stopOpacity="0.95" />
-        <stop offset="100%" stopColor={C.violet[300]} stopOpacity="0.88" />
-      </linearGradient>
-    </defs>
+export const DSeekerOrbLogo: React.FC<{ className?: string }> = ({
+  className = 'w-8 h-8 shrink-0 overflow-visible',
+}) => {
+  const uid = useId();
+  const sphereId = `dseekerSphere-${uid}`;
+  const glowId = `dseekerGlow-${uid}`;
+  const ringId = `dseekerRing-${uid}`;
 
-    <circle cx="32" cy="28" r="26" fill="url(#dseekerGlow)" />
-    <ellipse
-      cx="32"
-      cy="28"
-      rx="26"
-      ry="9"
-      transform="rotate(-24 32 28)"
-      fill="none"
-      stroke={alpha(C.sky[300], 0.35)}
-      strokeWidth="1.5"
-    />
-    <circle cx="32" cy="28" r="17.5" fill="url(#dseekerSphere)" />
-    <ellipse
-      cx="26"
-      cy="21"
-      rx="6.5"
-      ry="3.8"
-      transform="rotate(-26 26 21)"
-      fill={alpha(C.white, 0.45)}
-    />
-    <circle
-      cx="32"
-      cy="28"
-      r="17"
-      fill="none"
-      stroke={alpha(C.white, 0.32)}
-      strokeWidth="1"
-    />
-    <path
-      d="M 8 38 C 14 45 48 33 56 18"
-      fill="none"
-      stroke="url(#dseekerRing)"
-      strokeWidth="2.1"
-      strokeLinecap="round"
-    />
-    <circle cx="48.5" cy="24.5" r="3.4" fill={C.white} opacity="0.45" />
-    <circle cx="48.5" cy="24.5" r="1.7" fill={C.white} />
-  </svg>
-);
+  return (
+    <svg
+      viewBox="0 0 64 56"
+      className={className}
+      aria-hidden="true"
+    >
+      <defs>
+        <radialGradient id={sphereId} cx="35%" cy="30%" r="72%">
+          <stop offset="0%" stopColor={C.sky[300]} />
+          <stop offset="34%" stopColor={C.blue[500]} />
+          <stop offset="72%" stopColor={C.violet[600]} />
+          <stop offset="100%" stopColor={C.navy[800]} />
+        </radialGradient>
+        <radialGradient id={glowId} cx="50%" cy="50%" r="50%">
+          <stop offset="0%" stopColor={C.violet[500]} stopOpacity="0.65" />
+          <stop offset="100%" stopColor={C.blue[500]} stopOpacity="0" />
+        </radialGradient>
+        <linearGradient id={ringId} x1="0%" y1="100%" x2="100%" y2="0%">
+          <stop offset="0%" stopColor={C.sky[300]} stopOpacity="0.95" />
+          <stop offset="48%" stopColor={C.white} stopOpacity="0.95" />
+          <stop offset="100%" stopColor={C.violet[300]} stopOpacity="0.88" />
+        </linearGradient>
+      </defs>
+
+      <circle cx="32" cy="28" r="26" fill={`url(#${glowId})`} />
+      <ellipse
+        cx="32"
+        cy="28"
+        rx="26"
+        ry="9"
+        transform="rotate(-24 32 28)"
+        fill="none"
+        stroke={alpha(C.sky[300], 0.35)}
+        strokeWidth="1.5"
+      />
+      <circle cx="32" cy="28" r="17.5" fill={`url(#${sphereId})`} />
+      <ellipse
+        cx="26"
+        cy="21"
+        rx="6.5"
+        ry="3.8"
+        transform="rotate(-26 26 21)"
+        fill={alpha(C.white, 0.45)}
+      />
+      <circle
+        cx="32"
+        cy="28"
+        r="17"
+        fill="none"
+        stroke={alpha(C.white, 0.32)}
+        strokeWidth="1"
+      />
+      <path
+        d="M 8 38 C 14 45 48 33 56 18"
+        fill="none"
+        stroke={`url(#${ringId})`}
+        strokeWidth="2.1"
+        strokeLinecap="round"
+      />
+      <circle cx="48.5" cy="24.5" r="3.4" fill={C.white} opacity="0.45" />
+      <circle cx="48.5" cy="24.5" r="1.7" fill={C.white} />
+    </svg>
+  );
+};
 
 const MicrosoftWindowIcon: React.FC = () => (
   <svg

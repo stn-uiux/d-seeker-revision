@@ -16,6 +16,7 @@ import {
   X,
 } from 'lucide-react';
 import { ScreenAnchorId } from '../types/bedroom';
+import { DSeekerOrbLogo } from './LoginScreen';
 
 export type DashboardSidebarModuleId =
   | 'home'
@@ -175,11 +176,9 @@ export const DashboardIconSidebar: React.FC<DashboardIconSidebarProps> = ({
           onClick={() => onSelectModule('home')}
           title="D-Seeker 대시보드 홈"
           aria-label="D-Seeker 대시보드 홈"
-          className="w-10 h-10 rounded-2xl bg-ds-accent/15 hover:bg-ds-accent/25 border border-ds-accent/35 flex items-center justify-center mb-3 shrink-0 cursor-pointer transition-colors"
+          className="w-11 h-11 rounded-2xl hover:bg-ds-ink/[0.08] flex items-center justify-center mb-2.5 shrink-0 cursor-pointer transition-all hover:scale-105 active:scale-95"
         >
-          <span className="font-display text-sm font-extrabold tracking-tight ds-accent-text">
-            DS
-          </span>
+          <DSeekerOrbLogo className="w-9 h-9 shrink-0 overflow-visible" />
         </button>
 
         <div className="w-8 h-px bg-ds-ink/10 mb-2.5 shrink-0" />
@@ -228,12 +227,8 @@ export const DashboardIconSidebar: React.FC<DashboardIconSidebarProps> = ({
         {/* Dedicated Bottom Cradle for Floating AI Agent Orb */}
         <div
           aria-hidden="true"
-          className="w-full h-[88px] shrink-0 border-t border-ds-ink/10 mt-1 flex items-end justify-center pb-1.5 pointer-events-none"
-        >
-          <span className="text-[9.5px] font-semibold text-ds-ink/50 tracking-tight">
-            AI 에이전트
-          </span>
-        </div>
+          className="w-full h-[80px] shrink-0 border-t border-ds-ink/10 mt-1 pointer-events-none"
+        />
       </aside>
 
       {/* ==================== MOBILE (< 768px): COMPACT TOP NAV BAR (햄버거 + 시계·검색·알림·설정·프로필) ==================== */}
@@ -253,9 +248,17 @@ export const DashboardIconSidebar: React.FC<DashboardIconSidebarProps> = ({
           >
             <Menu className="w-[18px] h-[18px]" />
           </button>
-          <span className="font-display text-sm font-bold tracking-tight text-ds-ink truncate">
-            {activeItem?.fullLabel ?? 'D-Seeker'}
-          </span>
+          <button
+            type="button"
+            onClick={() => onSelectModule('home')}
+            aria-label="D-Seeker 대시보드 홈"
+            className="flex items-center gap-1.5 min-w-0 cursor-pointer"
+          >
+            <DSeekerOrbLogo className="w-6 h-6 shrink-0 overflow-visible" />
+            <span className="font-display text-sm font-bold tracking-tight text-ds-ink truncate">
+              {activeItem?.fullLabel ?? 'D-Seeker'}
+            </span>
+          </button>
         </div>
 
         {/* Right: Session Clock + Search + Notifications + Theme Settings + Profile */}
@@ -366,9 +369,7 @@ export const DashboardIconSidebar: React.FC<DashboardIconSidebarProps> = ({
               {/* Drawer Header */}
               <div className="px-4 py-3.5 border-b border-ds-ink/10 flex items-center justify-between gap-2 shrink-0">
                 <div className="flex items-center gap-2.5 min-w-0">
-                  <span className="w-8 h-8 rounded-xl bg-ds-accent/15 border border-ds-accent/35 flex items-center justify-center font-display text-xs font-extrabold ds-accent-text shrink-0">
-                    DS
-                  </span>
+                  <DSeekerOrbLogo className="w-8 h-8 shrink-0 overflow-visible" />
                   <div className="min-w-0">
                     <div className="font-display text-sm font-bold text-ds-ink truncate">
                       {userName || 'D-Seeker'}
