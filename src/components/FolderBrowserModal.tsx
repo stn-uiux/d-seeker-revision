@@ -213,8 +213,31 @@ export const FolderBrowserModal: React.FC<FolderBrowserModalProps> = ({
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [hoveredId, setHoveredId] = useState<string | null>(null);
 
-  // Fullscreen expansion toggle
-  const [isFullscreen, setIsFullscreen] = useState(false);
+  // Track active Design System tone (dark vs '휴양지' light) for tone-specific folder palettes
+  const [isLightTone, setIsLightTone] = useState<boolean>(
+    () =>
+      typeof document !== 'undefined' &&
+      document.documentElement.dataset.dsTone === 'light'
+  );
+  useEffect(() => {
+    if (typeof document === 'undefined') return;
+    const syncTone = () =>
+      setIsLightTone(document.documentElement.dataset.dsTone === 'light');
+    syncTone();
+    const observer = new MutationObserver(syncTone);
+    observer.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ['data-ds-tone'],
+    });
+    return () => observer.disconnect();
+  }, []);
+
+  const activeFolderPalettes = isLightTone
+    ? DOC_GRAPHIC_PALETTE.archivalFoldersLight
+    : DOC_GRAPHIC_PALETTE.archivalFolders;
+
+  // Fullscreen expansion toggle (defaults to fullscreen; user can shrink to floating popup)
+  const [isFullscreen, setIsFullscreen] = useState(true);
 
   // Right-pane mode: standard document list vs. 삭제 요청 관리
   const [isDeleteRequestsView, setIsDeleteRequestsView] = useState(false);
@@ -377,8 +400,8 @@ export const FolderBrowserModal: React.FC<FolderBrowserModalProps> = ({
   // Sync initial path whenever user opens the folder explorer from the main widget
   useEffect(() => {
     if (!activeFolder) return;
-    // Open fullscreen by default on mobile & iPad/tablet (< 1024px) to maximize workspace area
-    setIsFullscreen(typeof window !== 'undefined' && window.innerWidth < 1024);
+    // Open fullscreen by default across all viewports; user can shrink to popup via toggle button
+    setIsFullscreen(true);
     setIsDeleteRequestsView(false);
     setAddingFolder(false);
     setNewFolderName('');
@@ -2881,8 +2904,8 @@ export const FolderBrowserModal: React.FC<FolderBrowserModalProps> = ({
                         {visibleMini.map((mini, mIdx) => {
                           const isEntered = mini.id === lvl.elevatedId;
                           const pal =
-                            FOLDER_PALETTES[
-                              mini.colorIndex % FOLDER_PALETTES.length
+                            activeFolderPalettes[
+                              mini.colorIndex % activeFolderPalettes.length
                             ];
                           return (
                             <motion.button
@@ -3010,8 +3033,8 @@ export const FolderBrowserModal: React.FC<FolderBrowserModalProps> = ({
                   {activeDeckFolders.length > 0 ? (
                     activeDeckFolders.map((folder, idx) => {
                       const pal =
-                        FOLDER_PALETTES[
-                          folder.colorIndex % FOLDER_PALETTES.length
+                        activeFolderPalettes[
+                          folder.colorIndex % activeFolderPalettes.length
                         ];
                       const isSelected = selectedId === folder.id;
                       const isHovered = hoveredId === folder.id;
@@ -3273,12 +3296,16 @@ export const FolderBrowserModal: React.FC<FolderBrowserModalProps> = ({
                               className="absolute inset-x-0 bottom-[6px] sm:bottom-[8px] h-px bg-white/10 pointer-events-none"
                             />
 
-                            {/* Lower Scrim for High-Contrast Typography */}
+                            {/* Lower Scrim for High-Contrast Typography (tone-adaptive: original deep scrim in dark mode, soft matte scrim in light mode) */}
                             <div
                               aria-hidden="true"
-                              className="absolute inset-x-0 bottom-0 h-[78%] pointer-events-none"
+                              className={`absolute inset-x-0 bottom-0 pointer-events-none ${
+                                isLightTone ? 'h-[74%]' : 'h-[78%]'
+                              }`}
                               style={{
-                                background: `linear-gradient(180deg, ${alpha(FOUNDATION_COLORS.navy[950], 0)} 0%, ${alpha(FOUNDATION_COLORS.navy[950], 0.58)} 54%, ${alpha(FOUNDATION_COLORS.navy[950], 0.88)} 100%)`,
+                                background: isLightTone
+                                  ? `linear-gradient(180deg, ${alpha(FOUNDATION_COLORS.navy[950], 0)} 0%, ${alpha(FOUNDATION_COLORS.navy[950], 0.16)} 58%, ${alpha(FOUNDATION_COLORS.navy[950], 0.38)} 100%)`
+                                  : `linear-gradient(180deg, ${alpha(FOUNDATION_COLORS.navy[950], 0)} 0%, ${alpha(FOUNDATION_COLORS.navy[950], 0.58)} 54%, ${alpha(FOUNDATION_COLORS.navy[950], 0.88)} 100%)`,
                               }}
                             />
 
@@ -3359,7 +3386,7 @@ export const FolderBrowserModal: React.FC<FolderBrowserModalProps> = ({
 
                     {/* Folder Color Swatches */}
                     <div className="flex items-center justify-between gap-1.5">
-                      {FOLDER_PALETTES.map((p, idx) => (
+                      {activeFolderPalettes.map((p, idx) => (
                         <button
                           key={p.name}
                           type="button"

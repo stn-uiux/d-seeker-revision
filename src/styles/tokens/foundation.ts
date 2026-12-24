@@ -436,7 +436,7 @@ export const DOC_GRAPHIC_PALETTE = {
     frontBottom: '#f1ede4',
   },
 
-  // Custom 3D archival folder palettes (used in FolderBrowserModal)
+  // Custom 3D archival folder palettes — Dark Mode themes (original glossy archival palette)
   archivalFolders: [
     {
       name: '샴페인 브론즈',
@@ -509,6 +509,82 @@ export const DOC_GRAPHIC_PALETTE = {
       accentSoft: 'rgba(180, 155, 255, 0.24)',
       glow: 'rgba(180, 155, 255, 0.34)',
       swatch: '#A78BFA',
+    },
+  ] as const,
+
+  // Custom 3D archival folder palettes — Light Mode ('휴양지' White Resort) soft matte Nordic tones
+  archivalFoldersLight: [
+    {
+      name: '소프트 세이지',
+      back: 'linear-gradient(165deg, rgba(78, 108, 104, 0.94) 0%, rgba(52, 76, 74, 0.96) 100%)',
+      front:
+        'linear-gradient(160deg, rgba(98, 130, 126, 0.86) 0%, rgba(69, 97, 94, 0.92) 55%, rgba(50, 73, 71, 0.96) 100%)',
+      innerVoid:
+        'linear-gradient(180deg, rgba(32, 49, 47, 0.86) 0%, rgba(54, 78, 76, 0.68) 100%)',
+      accent: '#99E2D0',
+      accentSoft: 'rgba(153, 226, 208, 0.22)',
+      glow: 'rgba(125, 204, 186, 0.28)',
+      swatch: '#5F8F8A',
+    },
+    {
+      name: '노르딕 블루',
+      back: 'linear-gradient(165deg, rgba(72, 100, 132, 0.94) 0%, rgba(48, 70, 96, 0.96) 100%)',
+      front:
+        'linear-gradient(160deg, rgba(94, 124, 158, 0.86) 0%, rgba(66, 92, 124, 0.92) 55%, rgba(46, 68, 94, 0.96) 100%)',
+      innerVoid:
+        'linear-gradient(180deg, rgba(30, 46, 66, 0.86) 0%, rgba(50, 72, 98, 0.68) 100%)',
+      accent: '#93C5FD',
+      accentSoft: 'rgba(147, 197, 253, 0.22)',
+      glow: 'rgba(125, 178, 240, 0.28)',
+      swatch: '#5B82AD',
+    },
+    {
+      name: '웜 스톤',
+      back: 'linear-gradient(165deg, rgba(98, 102, 118, 0.94) 0%, rgba(68, 72, 86, 0.96) 100%)',
+      front:
+        'linear-gradient(160deg, rgba(120, 125, 142, 0.86) 0%, rgba(88, 92, 108, 0.92) 55%, rgba(64, 68, 82, 0.96) 100%)',
+      innerVoid:
+        'linear-gradient(180deg, rgba(44, 47, 58, 0.86) 0%, rgba(68, 72, 86, 0.68) 100%)',
+      accent: '#E2E8F0',
+      accentSoft: 'rgba(226, 232, 240, 0.22)',
+      glow: 'rgba(176, 184, 204, 0.26)',
+      swatch: '#7B8094',
+    },
+    {
+      name: '미스트 인디고',
+      back: 'linear-gradient(165deg, rgba(92, 95, 136, 0.94) 0%, rgba(62, 65, 100, 0.96) 100%)',
+      front:
+        'linear-gradient(160deg, rgba(114, 118, 160, 0.86) 0%, rgba(84, 88, 128, 0.92) 55%, rgba(60, 64, 98, 0.96) 100%)',
+      innerVoid:
+        'linear-gradient(180deg, rgba(40, 42, 68, 0.86) 0%, rgba(64, 68, 102, 0.68) 100%)',
+      accent: '#C7D2FE',
+      accentSoft: 'rgba(199, 210, 254, 0.22)',
+      glow: 'rgba(165, 174, 235, 0.28)',
+      swatch: '#7478B0',
+    },
+    {
+      name: '포레스트 민트',
+      back: 'linear-gradient(165deg, rgba(60, 102, 92, 0.94) 0%, rgba(40, 72, 65, 0.96) 100%)',
+      front:
+        'linear-gradient(160deg, rgba(80, 124, 112, 0.86) 0%, rgba(56, 94, 84, 0.92) 55%, rgba(40, 70, 63, 0.96) 100%)',
+      innerVoid:
+        'linear-gradient(180deg, rgba(24, 46, 42, 0.86) 0%, rgba(44, 74, 66, 0.68) 100%)',
+      accent: '#A7F3D0',
+      accentSoft: 'rgba(167, 243, 208, 0.22)',
+      glow: 'rgba(110, 205, 174, 0.28)',
+      swatch: '#4E8C7D',
+    },
+    {
+      name: '더스티 플럼',
+      back: 'linear-gradient(165deg, rgba(114, 92, 108, 0.94) 0%, rgba(78, 62, 74, 0.96) 100%)',
+      front:
+        'linear-gradient(160deg, rgba(136, 112, 130, 0.86) 0%, rgba(102, 82, 97, 0.92) 55%, rgba(74, 59, 71, 0.96) 100%)',
+      innerVoid:
+        'linear-gradient(180deg, rgba(48, 38, 46, 0.86) 0%, rgba(78, 62, 74, 0.68) 100%)',
+      accent: '#F5D0FE',
+      accentSoft: 'rgba(245, 208, 254, 0.22)',
+      glow: 'rgba(205, 162, 196, 0.26)',
+      swatch: '#917289',
     },
   ] as const,
 
