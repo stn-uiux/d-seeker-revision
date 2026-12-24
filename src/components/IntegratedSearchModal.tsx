@@ -452,8 +452,8 @@ export const IntegratedSearchModal: React.FC<IntegratedSearchModalProps> = ({
           />
 
           {/* ==================== TOP WORKSPACE BAR ==================== */}
-          <header className="relative z-10 px-4 sm:px-8 py-3.5 border-b border-ds-ink/10 flex items-center justify-between gap-3 shrink-0">
-            <div className="flex items-center gap-3 sm:gap-5 min-w-0">
+          <header className="relative z-10 px-3.5 sm:px-8 py-3 sm:py-3.5 border-b border-ds-ink/10 flex flex-wrap items-center justify-between gap-2.5 sm:gap-3 shrink-0">
+            <div className="flex items-center gap-2.5 sm:gap-5 min-w-0">
               <div className="flex items-center gap-2 shrink-0">
                 <Search className="w-4 h-4 ds-accent-icon shrink-0" />
                 <h1 className="font-display text-sm sm:text-base font-bold tracking-tight text-ds-ink whitespace-nowrap">
@@ -476,7 +476,7 @@ export const IntegratedSearchModal: React.FC<IntegratedSearchModalProps> = ({
                       role="radio"
                       aria-checked={active}
                       onClick={() => onUpdateSearchFilter({ scope: sc.id })}
-                      className={`px-3 sm:px-3.5 py-1 rounded-lg text-xs font-semibold whitespace-nowrap transition-all cursor-pointer ${
+                      className={`px-2.5 sm:px-3.5 py-1 rounded-lg text-xs font-semibold whitespace-nowrap transition-all cursor-pointer ${
                         active
                           ? 'ds-btn-solid shadow-sm'
                           : 'text-ds-ink/75 hover:text-ds-ink hover:bg-ds-ink/10'
@@ -493,7 +493,7 @@ export const IntegratedSearchModal: React.FC<IntegratedSearchModalProps> = ({
               </span>
             </div>
 
-            <div className="flex items-center gap-2 shrink-0">
+            <div className="flex items-center gap-2 shrink-0 ml-auto">
               <button
                 type="button"
                 onClick={() => setMobileFilterOpen((prev) => !prev)}

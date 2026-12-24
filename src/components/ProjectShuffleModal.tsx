@@ -655,13 +655,13 @@ export const ProjectShuffleModal: React.FC<ProjectShuffleModalProps> = ({
           className="fixed inset-0 z-[55] w-screen h-[100dvh] flex flex-col overflow-hidden pointer-events-auto text-ds-ink ds-modal-shell"
         >
           {/* ==================== FULL-WIDTH TOP BAR (MATCHES DOC AUTOGEN & PARTNER) ==================== */}
-          <header className="px-5 sm:px-10 py-4 border-b border-ds-ink/10 flex items-center justify-between gap-4 shrink-0">
+          <header className="px-3.5 sm:px-10 py-3 sm:py-4 border-b border-ds-ink/10 flex flex-wrap items-center justify-between gap-2.5 sm:gap-4 shrink-0">
             <div className="flex items-center gap-3.5 min-w-0">
               <div className="bg-ds-ink/[0.06] border border-ds-ink/14 p-1 rounded-xl flex items-center gap-0.5 shrink-0">
                 <button
                   type="button"
                   onClick={() => setViewMode('deck')}
-                  className={`px-3.5 sm:px-4 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap transition-all cursor-pointer ${
+                  className={`px-3 sm:px-4 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap transition-all cursor-pointer ${
                     viewMode === 'deck'
                       ? 'ds-btn-solid shadow-sm'
                       : 'text-ds-ink/75 hover:text-ds-ink hover:bg-ds-ink/10'
@@ -673,7 +673,7 @@ export const ProjectShuffleModal: React.FC<ProjectShuffleModalProps> = ({
                 <button
                   type="button"
                   onClick={() => setViewMode('list')}
-                  className={`px-3.5 sm:px-4 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap transition-all cursor-pointer ${
+                  className={`px-3 sm:px-4 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap transition-all cursor-pointer ${
                     viewMode === 'list'
                       ? 'ds-btn-solid shadow-sm'
                       : 'text-ds-ink/75 hover:text-ds-ink hover:bg-ds-ink/10'
@@ -697,7 +697,7 @@ export const ProjectShuffleModal: React.FC<ProjectShuffleModalProps> = ({
               </div>
             </div>
 
-            <div className="flex items-center gap-2 shrink-0">
+            <div className="flex items-center gap-2 shrink-0 ml-auto">
               {viewMode === 'deck' && deckProjects.length > 1 && (
                 <button
                   type="button"
