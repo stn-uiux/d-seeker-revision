@@ -23,6 +23,7 @@ import { DocGenTab } from './DocAutoGenModal';
 import { SpatialCardRibbon } from './SpatialCardRibbon';
 import { alpha, FOUNDATION_COLORS } from '../styles/designSystem';
 import { DocumentViewerContext } from '../utils/documentAccess';
+import dashboardWaveBackdrop from '../assets/images/dashboard-wave.webp';
 
 interface TriWallRoomStageProps {
   state: BedroomState;
@@ -623,13 +624,16 @@ export const TriWallRoomStage: React.FC<TriWallRoomStageProps> = React.memo(({
       {/* ==================================================================== */}
       <div className="absolute inset-0 w-full h-full">
         {viewMode === 'dashboard' ? (
-          <div
-            aria-hidden="true"
-            className="w-full h-full bg-ds-base transition-colors duration-500"
-            style={{
-              backgroundImage: `radial-gradient(ellipse 90% 70% at 15% 0%, ${theme.wallPrimary}28 0%, transparent 65%), radial-gradient(ellipse 75% 65% at 88% 100%, ${theme.accentSlider}18 0%, transparent 65%)`,
-            }}
-          />
+          <div aria-hidden="true" className="ds-dashboard-backdrop">
+            <div
+              className="ds-dashboard-backdrop-wave"
+              style={
+                {
+                  '--ds-dashboard-wave-image': `url(${dashboardWaveBackdrop})`,
+                } as React.CSSProperties
+              }
+            />
+          </div>
         ) : !bedImgFailed ? (
           <>
             <img

@@ -99,6 +99,9 @@
     --fd-space-6: 24px;
     --fd-space-8: 32px;
 
+    /* Dashboard Mode Monochrome Wave Backdrop Intensity (default: 15%) */
+    --ds-dashboard-wave-opacity: 0.15;
+
     --fd-radius-xs: 6px;
     --fd-radius-sm: 8px;
     --fd-radius-md: 12px;
@@ -408,6 +411,74 @@
     background var(--fd-duration-slow) var(--fd-ease-standard),
     border-color var(--fd-duration-slow) var(--fd-ease-standard),
     box-shadow var(--fd-duration-slow) var(--fd-ease-standard);
+}
+
+/* Dashboard Mode Only: Sculpted Monochrome Wave + Theme Ambient Light Backdrop */
+.ds-dashboard-backdrop {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background-color: var(--ds-bg-base);
+  background-image:
+    radial-gradient(
+      ellipse 65% 55% at 8% 4%,
+      color-mix(in srgb, var(--ds-wall-primary) 42%, transparent) 0%,
+      transparent 68%
+    ),
+    radial-gradient(
+      ellipse 60% 55% at 92% 96%,
+      color-mix(in srgb, var(--ds-accent) 20%, transparent) 0%,
+      transparent 66%
+    ),
+    linear-gradient(
+      155deg,
+      color-mix(in srgb, var(--ds-wall-primary) 26%, var(--ds-bg-base)) 0%,
+      var(--ds-bg-base) 52%,
+      color-mix(in srgb, var(--ds-wall-deep) 55%, var(--ds-bg-base)) 100%
+    );
+  transition:
+    background-color var(--fd-duration-slow) var(--fd-ease-standard),
+    background-image var(--fd-duration-slow) var(--fd-ease-standard);
+}
+
+:root[data-ds-tone="light"] .ds-dashboard-backdrop {
+  background-color: var(--ds-bg-base);
+  background-image:
+    radial-gradient(
+      ellipse 68% 58% at 8% 4%,
+      rgba(255, 255, 255, 0.9) 0%,
+      transparent 68%
+    ),
+    linear-gradient(
+      155deg,
+      #ffffff 0%,
+      var(--ds-bg-base) 58%,
+      color-mix(in srgb, var(--ds-wall-deep) 8%, var(--ds-bg-base)) 100%
+    );
+}
+
+.ds-dashboard-backdrop-wave {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background-color: var(--ds-wall-primary);
+  background-image: var(--ds-dashboard-wave-image);
+  background-size: cover;
+  background-position: center;
+  background-repeat: no-repeat;
+  background-blend-mode: soft-light;
+  opacity: var(--ds-dashboard-wave-opacity, 0.15);
+  transition:
+    background-color var(--fd-duration-slow) var(--fd-ease-standard),
+    opacity var(--fd-duration-slow) var(--fd-ease-standard);
+}
+
+:root[data-ds-tone="light"] .ds-dashboard-backdrop-wave {
+  background-color: transparent;
+  background-blend-mode: normal;
+  mix-blend-mode: multiply;
+  opacity: min(1, calc(var(--ds-dashboard-wave-opacity, 0.15) * 4.5));
 }
 
 /* 2D flat Dashboard Mode cards can safely use GPU backdrop blur (never inside 3D preserve-3d walls) */
