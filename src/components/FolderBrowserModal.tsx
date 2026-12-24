@@ -1233,8 +1233,8 @@ export const FolderBrowserModal: React.FC<FolderBrowserModalProps> = ({
             }`}
           >
             {/* Top Bar: Breadcrumb + Title + Upload + Close */}
-            <div className="px-3.5 sm:px-5 py-2.5 sm:py-3.5 border-b border-ds-ink/10 flex items-center justify-between gap-2 sm:gap-3 shrink-0">
-              <div className="flex items-center gap-2.5 min-w-0">
+            <div className="px-3.5 sm:px-5 py-2.5 sm:py-3.5 border-b border-ds-ink/10 flex flex-wrap items-center justify-between gap-2 sm:gap-3 shrink-0">
+              <div className="flex items-center gap-2.5 min-w-[200px] flex-1">
                 {enteredPath.length > 0 && (
                   <button
                     type="button"
@@ -1246,13 +1246,13 @@ export const FolderBrowserModal: React.FC<FolderBrowserModalProps> = ({
                   </button>
                 )}
 
-                <div className="min-w-0">
+                <div className="min-w-0 flex-1">
                   {/* Breadcrumb Trail */}
-                  <div className="flex items-center gap-1 text-[11px] text-ds-ink/52 flex-wrap">
+                  <div className="flex items-center gap-1 text-[11px] text-ds-ink/52 whitespace-nowrap overflow-hidden">
                     <button
                       type="button"
                       onClick={() => handleReturnToAncestorDepth(0)}
-                      className="hover:text-ds-ink transition-colors cursor-pointer"
+                      className="hover:text-ds-ink transition-colors cursor-pointer shrink-0"
                     >
                       문서함
                     </button>
@@ -1279,16 +1279,16 @@ export const FolderBrowserModal: React.FC<FolderBrowserModalProps> = ({
                   </div>
 
                   {/* Active Folder Title + Permission Scope */}
-                  <div className="flex items-center gap-2 sm:gap-2.5 mt-0.5 flex-wrap">
+                  <div className="flex items-center gap-2 sm:gap-2.5 mt-0.5 min-w-0">
                     <h2 className="font-display text-[15px] sm:text-[17px] font-semibold text-ds-ink tracking-tight truncate">
                       {isDeleteRequestsView ? '삭제 요청 관리' : viewingTitle}
                     </h2>
                     {!isDeleteRequestsView && (
-                      <span className="text-[11px] sm:text-[11.5px] text-ds-ink/60 tabular-nums">
+                      <span className="text-[11px] sm:text-[11.5px] text-ds-ink/60 tabular-nums whitespace-nowrap shrink-0">
                         문서 {viewingDocs.length}건
                       </span>
                     )}
-                    <span className="hidden sm:inline-flex items-center gap-1.5 text-[11px] text-ds-ink/62">
+                    <span className="hidden sm:inline-flex items-center gap-1.5 text-[11px] text-ds-ink/62 whitespace-nowrap shrink-0">
                       <span
                         className="w-2 h-2 rounded-full shrink-0"
                         style={{
@@ -1305,7 +1305,7 @@ export const FolderBrowserModal: React.FC<FolderBrowserModalProps> = ({
                 </div>
               </div>
 
-              <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+              <div className="flex items-center gap-1.5 sm:gap-2 shrink-0 ml-auto">
                 {/* Mobile shortcut to 삭제 요청 관리 (desktop uses left sidebar footer menu) */}
                 <button
                   type="button"
@@ -2337,8 +2337,129 @@ export const FolderBrowserModal: React.FC<FolderBrowserModalProps> = ({
                         })}
                       </div>
                     ) : (
-                      /* ==================== LIST VIEW TABLE (STICKY HEADER, SORTABLE, 8 COLUMNS) ==================== */
-                      <div className="w-full h-full overflow-x-auto mr-scroll">
+                      /* ==================== LIST VIEW: MOBILE COMPACT LIST + DESKTOP 8-COLUMN TABLE ==================== */
+                      <>
+                        {/* Mobile Compact List (< md) — no horizontal scroll, all key info in 1 compact row */}
+                        <div className="md:hidden divide-y divide-ds-ink/10">
+                          {viewingDocs.map((doc) => {
+                            const isFav = favoriteDocIds.includes(doc.id);
+                            const typeSummary =
+                              formatDocumentTypesSummary(doc);
+                            const scopeSummary = formatDocumentScopeSummary(
+                              doc,
+                              userNameById
+                            );
+                            const isPendingDelete =
+                              doc.deleteRequest?.status === 'pending';
+                            const isApprovedDelete =
+                              doc.deleteRequest?.status === 'approved';
+
+                            return (
+                              <div
+                                key={doc.id}
+                                className="px-3 py-2.5 flex items-center gap-2 hover:bg-ds-ink/[0.06] transition-colors"
+                              >
+                                <button
+                                  type="button"
+                                  onClick={() => onToggleFavorite(doc.id)}
+                                  aria-label={
+                                    isFav ? '즐겨찾기 해제' : '즐겨찾기 추가'
+                                  }
+                                  className="w-6 h-6 rounded flex items-center justify-center text-ds-ink/35 hover:text-ds-ink cursor-pointer shrink-0"
+                                >
+                                  <Star
+                                    className={`w-3.5 h-3.5 ${
+                                      isFav
+                                        ? 'text-status-warning fill-status-warning'
+                                        : ''
+                                    }`}
+                                  />
+                                </button>
+
+                                <button
+                                  type="button"
+                                  onClick={() => onSelectDocument(doc)}
+                                  className="flex items-center gap-2.5 flex-1 min-w-0 text-left cursor-pointer"
+                                >
+                                  <span
+                                    title={doc.fileFormat}
+                                    className={`w-7 h-7 rounded-lg ${getFileFormatBadgeClass(
+                                      doc.fileFormat
+                                    )} flex items-center justify-center shrink-0`}
+                                  >
+                                    {renderFileFormatIcon(
+                                      doc.fileFormat,
+                                      'w-3.5 h-3.5'
+                                    )}
+                                  </span>
+                                  <div className="min-w-0 flex-1">
+                                    <div className="flex items-center gap-1.5 min-w-0">
+                                      <span className="text-[12.5px] font-semibold text-ds-ink truncate">
+                                        {doc.title}
+                                      </span>
+                                      {isPendingDelete && (
+                                        <span className="px-1.5 py-0.5 rounded bg-status-danger-soft text-status-danger-text text-[9px] font-semibold shrink-0">
+                                          삭제 요청
+                                        </span>
+                                      )}
+                                      {isApprovedDelete && (
+                                        <span className="px-1.5 py-0.5 rounded ds-badge-success text-[9px] font-semibold shrink-0">
+                                          삭제 승인
+                                        </span>
+                                      )}
+                                    </div>
+                                    <div className="mt-0.5 flex items-center gap-1 text-[10.5px] text-ds-ink/60 truncate">
+                                      <span className="truncate">
+                                        {typeSummary.primaryLabel}
+                                        {typeSummary.remainingCount > 0
+                                          ? ` +${typeSummary.remainingCount}`
+                                          : ''}
+                                      </span>
+                                      <span aria-hidden="true">·</span>
+                                      <span className="shrink-0">
+                                        {doc.author}
+                                      </span>
+                                      <span aria-hidden="true">·</span>
+                                      <span className="shrink-0 tabular-nums">
+                                        {doc.date}
+                                      </span>
+                                      <span aria-hidden="true">·</span>
+                                      <span className="shrink-0 ds-accent-text">
+                                        {scopeSummary.primaryLabel}
+                                        {scopeSummary.remainingCount > 0
+                                          ? ` +${scopeSummary.remainingCount}`
+                                          : ''}
+                                      </span>
+                                    </div>
+                                  </div>
+                                </button>
+
+                                <div className="shrink-0">
+                                  <DocumentActionMenu
+                                    doc={doc}
+                                    viewer={viewerContext}
+                                    onDownload={handleDownloadDocument}
+                                    onEditInfo={(target) =>
+                                      setEditingInfoDocId(target.id)
+                                    }
+                                    onManageScope={(target) =>
+                                      setManagingScopeDocId(target.id)
+                                    }
+                                    onAddToUserFolder={(target) =>
+                                      setAddingFolderDocId(target.id)
+                                    }
+                                    onRequestDelete={(target) =>
+                                      setDeleteRequestDocId(target.id)
+                                    }
+                                  />
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
+
+                        {/* Desktop / Tablet Landscape 8-Column Table (md+) */}
+                        <div className="hidden md:block w-full h-full overflow-x-auto mr-scroll">
                         <table className="w-full min-w-[880px] border-collapse text-left text-xs">
                           <thead className="sticky top-0 z-10 ds-modal-shell border-b border-ds-ink/14 text-[11px] text-ds-ink/65">
                             <tr>
@@ -2618,6 +2739,7 @@ export const FolderBrowserModal: React.FC<FolderBrowserModalProps> = ({
                           </tbody>
                         </table>
                       </div>
+                      </>
                     )
                   ) : (
                     <div className="h-full min-h-[150px] flex flex-col items-center justify-center text-center px-4">
