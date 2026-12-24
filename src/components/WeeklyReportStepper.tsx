@@ -899,7 +899,7 @@ export const WeeklyReportStepper: React.FC<WeeklyReportStepperProps> = ({
                   {isPeriodMissing && (
                     <div
                       role="alert"
-                      className="flex items-center gap-1.5 text-xs font-medium text-amber-600 dark:text-amber-400"
+                      className="flex items-center gap-1.5 text-xs font-medium text-status-warning-text"
                     >
                       <AlertCircle className="w-3.5 h-3.5 shrink-0" />
                       <span>시작일과 종료일을 모두 선택해 주세요.</span>
@@ -909,7 +909,7 @@ export const WeeklyReportStepper: React.FC<WeeklyReportStepperProps> = ({
                   {isPeriodInverted && (
                     <div
                       role="alert"
-                      className="flex items-center gap-1.5 text-xs font-medium text-rose-600 dark:text-rose-400"
+                      className="flex items-center gap-1.5 text-xs font-medium text-status-danger-text"
                     >
                       <AlertCircle className="w-3.5 h-3.5 shrink-0" />
                       <span>종료일은 시작일보다 빠를 수 없습니다. 날짜를 다시 선택해 주세요.</span>
@@ -1039,9 +1039,9 @@ export const WeeklyReportStepper: React.FC<WeeklyReportStepperProps> = ({
               {!isPeriodValid && (
                 <div
                   role="alert"
-                  className="rounded-xl p-3 border border-rose-500/25 bg-rose-500/8 flex items-center justify-between gap-3"
+                  className="rounded-xl p-3 ds-badge-danger flex items-center justify-between gap-3"
                 >
-                  <span className="text-xs font-medium text-rose-600 dark:text-rose-400 flex items-center gap-1.5">
+                  <span className="text-xs font-medium flex items-center gap-1.5">
                     <AlertCircle className="w-3.5 h-3.5 shrink-0" />
                     {isPeriodInverted
                       ? '종료일이 시작일보다 빠릅니다. 보고 기간을 다시 설정해 주세요.'
@@ -1050,7 +1050,7 @@ export const WeeklyReportStepper: React.FC<WeeklyReportStepperProps> = ({
                   <button
                     type="button"
                     onClick={() => onStepChange(3)}
-                    className="text-xs font-bold text-rose-600 dark:text-rose-300 hover:underline shrink-0 cursor-pointer"
+                    className="text-xs font-bold hover:underline shrink-0 cursor-pointer"
                   >
                     기간 설정
                   </button>

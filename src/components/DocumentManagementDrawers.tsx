@@ -776,7 +776,7 @@ export const DocumentInfoEditDrawer: React.FC<DocumentInfoEditDrawerProps> = ({
             </div>
 
             {/* Footer */}
-            <div className="px-5 py-3.5 border-t border-ds-ink/10 flex items-center justify-end gap-2 shrink-0">
+            <div className="px-5 pt-3.5 pb-[max(0.875rem,env(safe-area-inset-bottom))] border-t border-ds-ink/10 flex items-center justify-end gap-2 shrink-0">
               <button
                 type="button"
                 onClick={onClose}
@@ -1285,17 +1285,17 @@ export const DocumentScopeDrawer: React.FC<DocumentScopeDrawerProps> = ({
                 </div>
               </section>
 
-              {/* ② 열람 허용 대상 (초록색) */}
+              {/* ② 열람 허용 대상 (초록색 — 공식 status-success 토큰) */}
               <section className="flex flex-col gap-2.5 pt-3 border-t border-ds-ink/10">
                 <div className="flex items-center justify-between gap-2">
                   <h3 className="text-xs font-bold text-ds-ink flex items-center gap-1.5">
-                    <span className="w-5 h-5 rounded-md bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 text-[11px] flex items-center justify-center font-bold">
+                    <span className="w-5 h-5 rounded-md ds-badge-success text-[11px] flex items-center justify-center font-bold">
                       2
                     </span>
-                    <UserCheck className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+                    <UserCheck className="w-3.5 h-3.5 text-status-success-text" />
                     <span>열람 허용 대상</span>
                   </h3>
-                  <span className="text-[11px] text-emerald-600 dark:text-emerald-400 font-semibold tabular-nums">
+                  <span className="text-[11px] text-status-success-text font-semibold tabular-nums">
                     조직 {allowedOrgScopes.length}개 · 사용자 {allowedUserIds.length}명
                   </span>
                 </div>
@@ -1318,7 +1318,7 @@ export const DocumentScopeDrawer: React.FC<DocumentScopeDrawerProps> = ({
                           return (
                             <span
                               key={`allow-org-${scopeId}`}
-                              className="inline-flex items-center gap-1 pl-2 pr-1 py-0.5 rounded-lg bg-emerald-500/12 border border-emerald-500/35 text-[11px] text-emerald-700 dark:text-emerald-300"
+                              className="inline-flex items-center gap-1 pl-2 pr-1 py-0.5 rounded-lg ds-badge-success text-[11px]"
                             >
                               {opt.type === '본부/실' ? (
                                 <Building2 className="w-3 h-3 shrink-0" />
@@ -1330,7 +1330,7 @@ export const DocumentScopeDrawer: React.FC<DocumentScopeDrawerProps> = ({
                                 type="button"
                                 onClick={() => toggleAllowOrg(scopeId)}
                                 aria-label={`${opt.label} 허용 해제`}
-                                className="w-4 h-4 rounded hover:bg-emerald-500/20 flex items-center justify-center cursor-pointer"
+                                className="w-4 h-4 rounded hover:bg-ds-ink/15 flex items-center justify-center cursor-pointer"
                               >
                                 <X className="w-2.5 h-2.5" />
                               </button>
@@ -1343,7 +1343,7 @@ export const DocumentScopeDrawer: React.FC<DocumentScopeDrawerProps> = ({
                           return (
                             <span
                               key={`allow-usr-${id}`}
-                              className="inline-flex items-center gap-1 pl-2 pr-1 py-0.5 rounded-lg bg-emerald-500/12 border border-emerald-500/35 text-[11px] text-emerald-700 dark:text-emerald-300"
+                              className="inline-flex items-center gap-1 pl-2 pr-1 py-0.5 rounded-lg ds-badge-success text-[11px]"
                             >
                               <User className="w-3 h-3 shrink-0" />
                               <span className="font-medium">{u.name}</span>
@@ -1354,7 +1354,7 @@ export const DocumentScopeDrawer: React.FC<DocumentScopeDrawerProps> = ({
                                 type="button"
                                 onClick={() => toggleAllowUser(id)}
                                 aria-label={`${u.name} 허용 해제`}
-                                className="w-4 h-4 rounded hover:bg-emerald-500/20 flex items-center justify-center cursor-pointer"
+                                className="w-4 h-4 rounded hover:bg-ds-ink/15 flex items-center justify-center cursor-pointer"
                               >
                                 <X className="w-2.5 h-2.5" />
                               </button>
@@ -1375,7 +1375,7 @@ export const DocumentScopeDrawer: React.FC<DocumentScopeDrawerProps> = ({
                             onClick={() => setAllowFilter(f.id)}
                             className={`px-2.5 py-1 rounded-lg text-[11px] font-medium transition-colors cursor-pointer ${
                               active
-                                ? 'bg-emerald-500/16 text-emerald-700 dark:text-emerald-300 border border-emerald-500/40 font-semibold'
+                                ? 'ds-badge-success font-semibold'
                                 : 'bg-ds-ink/[0.04] hover:bg-ds-ink/[0.09] text-ds-ink/65 border border-ds-ink/10'
                             }`}
                           >
@@ -1423,7 +1423,7 @@ export const DocumentScopeDrawer: React.FC<DocumentScopeDrawerProps> = ({
                                 key={`cand-allow-org-${opt.id}`}
                                 className={`flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg cursor-pointer transition-colors ${
                                   checked
-                                    ? 'bg-emerald-500/14'
+                                    ? 'bg-[var(--fd-status-success-soft)]'
                                     : 'hover:bg-ds-ink/[0.06]'
                                 }`}
                               >
@@ -1432,12 +1432,12 @@ export const DocumentScopeDrawer: React.FC<DocumentScopeDrawerProps> = ({
                                     type="checkbox"
                                     checked={checked}
                                     onChange={() => toggleAllowOrg(opt.id)}
-                                    className="w-3.5 h-3.5 accent-emerald-500 cursor-pointer shrink-0"
+                                    className="w-3.5 h-3.5 accent-[var(--fd-status-success)] cursor-pointer shrink-0"
                                   />
                                   {opt.type === '본부/실' ? (
-                                    <Building2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                                    <Building2 className="w-3.5 h-3.5 text-status-success-text shrink-0" />
                                   ) : (
-                                    <Users className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                                    <Users className="w-3.5 h-3.5 text-status-success-text shrink-0" />
                                   )}
                                   <span className="text-xs font-medium text-ds-ink truncate">
                                     {opt.label}
@@ -1456,7 +1456,7 @@ export const DocumentScopeDrawer: React.FC<DocumentScopeDrawerProps> = ({
                                 key={`cand-allow-usr-${u.id}`}
                                 className={`flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg cursor-pointer transition-colors ${
                                   checked
-                                    ? 'bg-emerald-500/14'
+                                    ? 'bg-[var(--fd-status-success-soft)]'
                                     : 'hover:bg-ds-ink/[0.06]'
                                 }`}
                               >
@@ -1465,7 +1465,7 @@ export const DocumentScopeDrawer: React.FC<DocumentScopeDrawerProps> = ({
                                     type="checkbox"
                                     checked={checked}
                                     onChange={() => toggleAllowUser(u.id)}
-                                    className="w-3.5 h-3.5 accent-emerald-500 cursor-pointer shrink-0"
+                                    className="w-3.5 h-3.5 accent-[var(--fd-status-success)] cursor-pointer shrink-0"
                                   />
                                   <User className="w-3.5 h-3.5 text-ds-ink/50 shrink-0" />
                                   <span className="text-xs font-medium text-ds-ink truncate">
@@ -1536,7 +1536,7 @@ export const DocumentScopeDrawer: React.FC<DocumentScopeDrawerProps> = ({
                                 type="button"
                                 onClick={() => toggleBlockOrg(scopeId)}
                                 aria-label={`${opt.label} 차단 해제`}
-                                className="w-4 h-4 rounded hover:bg-rose-500/20 flex items-center justify-center cursor-pointer"
+                                className="w-4 h-4 rounded hover:bg-ds-ink/15 flex items-center justify-center cursor-pointer"
                               >
                                 <X className="w-2.5 h-2.5" />
                               </button>
@@ -1560,7 +1560,7 @@ export const DocumentScopeDrawer: React.FC<DocumentScopeDrawerProps> = ({
                                 type="button"
                                 onClick={() => toggleBlockUser(id)}
                                 aria-label={`${u.name} 차단 해제`}
-                                className="w-4 h-4 rounded hover:bg-rose-500/20 flex items-center justify-center cursor-pointer"
+                                className="w-4 h-4 rounded hover:bg-ds-ink/15 flex items-center justify-center cursor-pointer"
                               >
                                 <X className="w-2.5 h-2.5" />
                               </button>
@@ -1638,7 +1638,7 @@ export const DocumentScopeDrawer: React.FC<DocumentScopeDrawerProps> = ({
                                     type="checkbox"
                                     checked={checked}
                                     onChange={() => toggleBlockOrg(opt.id)}
-                                    className="w-3.5 h-3.5 accent-rose-500 cursor-pointer shrink-0"
+                                    className="w-3.5 h-3.5 accent-[var(--fd-status-danger)] cursor-pointer shrink-0"
                                   />
                                   {opt.type === '본부/실' ? (
                                     <Building2 className="w-3.5 h-3.5 text-status-danger-text shrink-0" />
@@ -1671,7 +1671,7 @@ export const DocumentScopeDrawer: React.FC<DocumentScopeDrawerProps> = ({
                                     type="checkbox"
                                     checked={checked}
                                     onChange={() => toggleBlockUser(u.id)}
-                                    className="w-3.5 h-3.5 accent-rose-500 cursor-pointer shrink-0"
+                                    className="w-3.5 h-3.5 accent-[var(--fd-status-danger)] cursor-pointer shrink-0"
                                   />
                                   <User className="w-3.5 h-3.5 text-ds-ink/50 shrink-0" />
                                   <span className="text-xs font-medium text-ds-ink truncate">
@@ -1697,7 +1697,7 @@ export const DocumentScopeDrawer: React.FC<DocumentScopeDrawerProps> = ({
             </div>
 
             {/* Footer */}
-            <div className="px-5 py-3.5 border-t border-ds-ink/10 flex items-center justify-between gap-2 shrink-0">
+            <div className="px-5 pt-3.5 pb-[max(0.875rem,env(safe-area-inset-bottom))] border-t border-ds-ink/10 flex items-center justify-between gap-2 shrink-0">
               <span className="text-[10.5px] text-ds-ink/50">
                 최종 열람 = (기본 + 허용) - 차단 · 차단 우선
               </span>
@@ -1750,11 +1750,11 @@ export const DocumentScopeDrawer: React.FC<DocumentScopeDrawerProps> = ({
                 role="alertdialog"
                 aria-modal="true"
                 aria-label="기본 열람 범위 변경 확인"
-                className="absolute inset-0 z-30 bg-black/45 backdrop-blur-[2px] flex items-center justify-center p-5"
+                className="absolute inset-0 z-30 ds-modal-scrim flex items-center justify-center p-5"
               >
                 <div className="w-full max-w-[380px] rounded-2xl ds-modal-shell border border-ds-ink/18 shadow-2xl p-5 flex flex-col gap-3.5">
                   <div className="flex items-start gap-2.5">
-                    <span className="w-8 h-8 rounded-xl bg-amber-500/15 text-amber-500 flex items-center justify-center shrink-0">
+                    <span className="w-8 h-8 rounded-xl ds-badge-warning flex items-center justify-center shrink-0">
                       <AlertTriangle className="w-4 h-4" />
                     </span>
                     <div className="min-w-0">
@@ -1773,7 +1773,7 @@ export const DocumentScopeDrawer: React.FC<DocumentScopeDrawerProps> = ({
                   <div className="rounded-xl ds-surface-card border border-ds-ink/12 p-3 flex flex-col gap-2 text-[11.5px]">
                     {pendingScopeChange.removedAllowLabels.length > 0 && (
                       <div className="flex flex-col gap-0.5">
-                        <span className="font-semibold text-emerald-600 dark:text-emerald-400">
+                        <span className="font-semibold text-status-success-text">
                           허용 대상 해제 ({pendingScopeChange.removedAllowLabels.length}건 · 기본 범위 포함)
                         </span>
                         <span className="text-ds-ink/70 truncate">
