@@ -504,7 +504,9 @@ export const DocumentInfoEditDrawer: React.FC<DocumentInfoEditDrawerProps> = ({
 
   const canSave = Boolean(doc && title.trim().length > 0 && selectedTypes.length > 0);
 
-  return (
+  if (typeof document === 'undefined') return null;
+
+  return createPortal(
     <AnimatePresence>
       {doc && (
         <motion.div
@@ -805,7 +807,8 @@ export const DocumentInfoEditDrawer: React.FC<DocumentInfoEditDrawerProps> = ({
           </motion.aside>
         </motion.div>
       )}
-    </AnimatePresence>
+    </AnimatePresence>,
+    document.body
   );
 };
 
@@ -1192,7 +1195,9 @@ export const DocumentScopeDrawer: React.FC<DocumentScopeDrawerProps> = ({
     );
   };
 
-  return (
+  if (typeof document === 'undefined') return null;
+
+  return createPortal(
     <AnimatePresence>
       {doc && (
         <motion.div
@@ -1821,7 +1826,8 @@ export const DocumentScopeDrawer: React.FC<DocumentScopeDrawerProps> = ({
           </motion.aside>
         </motion.div>
       )}
-    </AnimatePresence>
+    </AnimatePresence>,
+    document.body
   );
 };
 
@@ -1901,7 +1907,9 @@ export const AddToUserFolderModal: React.FC<AddToUserFolderModalProps> = ({
     return () => window.removeEventListener('keydown', onKey, true);
   }, [doc, onClose]);
 
-  return (
+  if (typeof document === 'undefined') return null;
+
+  return createPortal(
     <AnimatePresence>
       {doc && (
         <motion.div
@@ -2010,7 +2018,8 @@ export const AddToUserFolderModal: React.FC<AddToUserFolderModalProps> = ({
           </motion.div>
         </motion.div>
       )}
-    </AnimatePresence>
+    </AnimatePresence>,
+    document.body
   );
 };
 
@@ -2051,7 +2060,9 @@ export const DeleteRequestModal: React.FC<DeleteRequestModalProps> = ({
     doc?.deleteRequest?.status === 'pending' ||
     doc?.deleteRequest?.status === 'approved';
 
-  return (
+  if (typeof document === 'undefined') return null;
+
+  return createPortal(
     <AnimatePresence>
       {doc && (
         <motion.div
@@ -2162,6 +2173,7 @@ export const DeleteRequestModal: React.FC<DeleteRequestModalProps> = ({
           </motion.form>
         </motion.div>
       )}
-    </AnimatePresence>
+    </AnimatePresence>,
+    document.body
   );
 };
