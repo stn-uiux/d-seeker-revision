@@ -818,7 +818,7 @@ export const DocumentDetailModal: React.FC<DocumentDetailModalProps> = ({
               {!isPresentationMode && (
                 <header className="shrink-0 z-30 bg-ds-surface border-b border-ds-ink/12 px-3 sm:px-5 py-2.5 flex items-center justify-between gap-2 sm:gap-3">
                   {/* Left: Info Sidebar Toggle + Format Badge + Title */}
-                  <div className="flex items-center gap-2 min-w-0 flex-1 lg:flex-initial lg:max-w-[34%]">
+                  <div className="flex items-center gap-2 min-w-0 flex-1">
                     <button
                       type="button"
                       onClick={() => setShowInfoSidebar((prev) => !prev)}
@@ -867,7 +867,7 @@ export const DocumentDetailModal: React.FC<DocumentDetailModalProps> = ({
                   </div>
 
                   {/* Center: Mode Switcher (일반 모드 | 편집 모드) + Layout Controls (1장 | 2장 | 전체 미리보기) */}
-                  <div className="hidden md:flex items-center gap-2 shrink-0">
+                  <div className="hidden lg:flex items-center gap-2 shrink-0">
                     {/* 일반 모드 vs 편집 모드 Segmented Switch */}
                     <div
                       role="tablist"
@@ -983,7 +983,7 @@ export const DocumentDetailModal: React.FC<DocumentDetailModalProps> = ({
                           setIsGridOverview(false);
                         }
                       }}
-                      className={`md:hidden h-9 px-2.5 rounded-xl text-[11.5px] font-semibold flex items-center gap-1 cursor-pointer whitespace-nowrap ${
+                      className={`lg:hidden h-9 px-2.5 rounded-xl text-[11.5px] font-semibold flex items-center gap-1 cursor-pointer whitespace-nowrap ${
                         isEditMode ? 'ds-btn-accent' : 'ds-btn-soft'
                       }`}
                     >
@@ -2145,7 +2145,7 @@ export const DocumentDetailModal: React.FC<DocumentDetailModalProps> = ({
 
                 {/* ==================== MAIN DOCUMENT READER / BOOK-FLIP / FULL OVERVIEW STAGE ==================== */}
                 <section
-                  className={`relative flex-1 min-h-0 flex flex-col bg-ds-surface-deep overflow-hidden ${
+                  className={`relative min-h-0 flex flex-col bg-ds-surface-deep overflow-hidden ${
                     mobilePreviewExpanded ? 'flex-1' : 'shrink-0 lg:flex-1'
                   }`}
                 >
