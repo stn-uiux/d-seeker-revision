@@ -511,6 +511,22 @@ export default function App() {
   const [openPopover, setOpenPopover] = useState<
     'color' | 'notifications' | 'account' | null
   >(null);
+  const topHeaderRef = useRef<HTMLElement | null>(null);
+
+  // Close top bar popovers (notifications, settings, account) whenever clicking anywhere outside
+  useEffect(() => {
+    if (!openPopover) return;
+    const handleOutsidePointerDown = (e: PointerEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (!target) return;
+      if (topHeaderRef.current?.contains(target)) return;
+      if (target.closest('[data-mobile-nav-popover-trigger]')) return;
+      setOpenPopover(null);
+    };
+    window.addEventListener('pointerdown', handleOutsidePointerDown, true);
+    return () =>
+      window.removeEventListener('pointerdown', handleOutsidePointerDown, true);
+  }, [openPopover]);
   const [isMobileTopBarOpen, setIsMobileTopBarOpen] = useState<boolean>(false);
   const topHandleDragYRef = useRef<number | null>(null);
   const [isTopSearchHovered, setIsTopSearchHovered] = useState<boolean>(false);
@@ -558,6 +574,25 @@ export default function App() {
   } | null>(() => {
     const saved = readJsonStorage<{ x: number; y: number } | null>(
       'dseeker_docked_orb_pos_v1',
+      null
+    );
+    if (
+      saved &&
+      typeof saved.x === 'number' &&
+      Number.isFinite(saved.x) &&
+      typeof saved.y === 'number' &&
+      Number.isFinite(saved.y)
+    ) {
+      return saved;
+    }
+    return null;
+  });
+  const [mobileDashboardOrbPos, setMobileDashboardOrbPos] = useState<{
+    x: number;
+    y: number;
+  } | null>(() => {
+    const saved = readJsonStorage<{ x: number; y: number } | null>(
+      'dseeker_mobile_dashboard_orb_pos_v1',
       null
     );
     if (
@@ -3452,12 +3487,51 @@ export default function App() {
           : 105),
   };
 
-  const defaultDashboardNavOrbPos = {
-    x: isMobileViewport ? -29 : -25,
-    y: viewport.h - 108,
-  };
+  const clampMobileDashboardOrbPos = useCallback(
+    (x: number, y: number, w: number, h: number) => {
+      const minX = -16;
+      const maxX = Math.max(minX, w - 102);
+      const minY = 58;
+      const maxY = Math.max(minY, h - 112);
+      return {
+        x: Math.max(minX, Math.min(maxX, x)),
+        y: Math.max(minY, Math.min(maxY, y)),
+      };
+    },
+    []
+  );
+
+  const snapMobileDashboardOrbPos = useCallback(
+    (x: number, y: number, w: number, h: number) => {
+      const clamped = clampMobileDashboardOrbPos(x, y, w, h);
+      const centerX = clamped.x + 66;
+      const snappedX = centerX < w / 2 ? -14 : Math.max(8, w - 104);
+      return { x: snappedX, y: clamped.y };
+    },
+    [clampMobileDashboardOrbPos]
+  );
 
   const isOrbInDashboardNav = mainViewMode === 'dashboard' && isLoggedIn;
+  const isOrbLockedInDesktopDashboardNav =
+    isOrbInDashboardNav && !isMobileViewport;
+  const isOrbMobileDashboard = isOrbInDashboardNav && isMobileViewport;
+
+  const defaultDashboardNavOrbPos = isMobileViewport
+    ? mobileDashboardOrbPos
+      ? snapMobileDashboardOrbPos(
+          mobileDashboardOrbPos.x,
+          mobileDashboardOrbPos.y,
+          viewport.w,
+          viewport.h
+        )
+      : {
+          x: Math.max(8, viewport.w - 104),
+          y: viewport.h - 104,
+        }
+    : {
+        x: -25,
+        y: viewport.h - 108,
+      };
 
   const defaultOrbPos = isOrbInDashboardNav
     ? defaultDashboardNavOrbPos
@@ -3468,7 +3542,9 @@ export default function App() {
         : defaultIdleOrbPos;
 
   const activeOrbPos = orbPos
-    ? clampOrbPos(orbPos.x, orbPos.y, viewport.w, viewport.h)
+    ? isOrbMobileDashboard
+      ? clampMobileDashboardOrbPos(orbPos.x, orbPos.y, viewport.w, viewport.h)
+      : clampOrbPos(orbPos.x, orbPos.y, viewport.w, viewport.h)
     : defaultOrbPos;
 
   const activeOrbAnchorCenter = {
@@ -3534,14 +3610,15 @@ export default function App() {
     hasUnreadOrbAlert,
   ]);
 
-  // Smooth window-level dragging for the AI agent orb (idle, alert, or chat open) & mini chat header
+  // Smooth window-level dragging for the AI agent orb (idle, alert, chat open, or mobile dashboard)
   const handleStartOrbDrag = useCallback(
     (e: React.PointerEvent) => {
-      if (e.button !== 0) return;
+      if (e.button !== 0 && e.pointerType === 'mouse') return;
       e.stopPropagation();
 
       const startX = activeOrbPos.x;
       const startY = activeOrbPos.y;
+      let latestPos = { x: startX, y: startY };
       orbSuppressClickRef.current = false;
       orbDragSessionRef.current = {
         pointerId: e.pointerId,
@@ -3564,14 +3641,17 @@ export default function App() {
         }
         if (session.moved) {
           const { w, h } = viewportRef.current;
-          const nextPos = clampOrbPos(
-            session.startOrbX + dx,
-            session.startOrbY + dy,
-            w,
-            h
-          );
+          const nextPos = isOrbMobileDashboard
+            ? clampMobileDashboardOrbPos(
+                session.startOrbX + dx,
+                session.startOrbY + dy,
+                w,
+                h
+              )
+            : clampOrbPos(session.startOrbX + dx, session.startOrbY + dy, w, h);
+          latestPos = nextPos;
           setOrbPos(nextPos);
-          if (hasAnyDetailModalOpen) {
+          if (hasAnyDetailModalOpen && !isOrbMobileDashboard) {
             setDockedOrbPos(nextPos);
             writeJsonStorage('dseeker_docked_orb_pos_v1', nextPos);
           }
@@ -3587,6 +3667,18 @@ export default function App() {
         orbDragSessionRef.current = null;
         setIsDraggingOrb(false);
         if (session.moved) {
+          if (isOrbMobileDashboard) {
+            const { w, h } = viewportRef.current;
+            const snapped = snapMobileDashboardOrbPos(
+              latestPos.x,
+              latestPos.y,
+              w,
+              h
+            );
+            setMobileDashboardOrbPos(snapped);
+            writeJsonStorage('dseeker_mobile_dashboard_orb_pos_v1', snapped);
+            setOrbPos(null);
+          }
           // Clear click suppression right after the synthetic click event cycle finishes
           window.setTimeout(() => {
             orbSuppressClickRef.current = false;
@@ -3598,7 +3690,15 @@ export default function App() {
       window.addEventListener('pointerup', endDrag);
       window.addEventListener('pointercancel', endDrag);
     },
-    [activeOrbPos.x, activeOrbPos.y, clampOrbPos, hasAnyDetailModalOpen]
+    [
+      activeOrbPos.x,
+      activeOrbPos.y,
+      clampOrbPos,
+      clampMobileDashboardOrbPos,
+      snapMobileDashboardOrbPos,
+      hasAnyDetailModalOpen,
+      isOrbMobileDashboard,
+    ]
   );
 
   const handleStageUpdateSearchFilter = useCallback(
@@ -3849,6 +3949,7 @@ export default function App() {
       {/* ==================== MOBILE MODAL TOP PULL-DOWN GRABBER LINE ==================== */}
       <AnimatePresence>
         {isTopBarCollapsed &&
+          mainViewMode !== 'dashboard' &&
           !showMobileTopOverlay &&
           !isDocAutoGenOpen &&
           !isReportWriterOpen &&
@@ -3905,6 +4006,7 @@ export default function App() {
 
       {/* ==================== TOP-CENTER FLOATING SPATIAL BAR ==================== */}
       <header
+        ref={topHeaderRef}
         data-ui-chrome
         onTouchStart={(e) => {
           if (showMobileTopOverlay && e.touches.length === 1) {
@@ -3925,26 +4027,38 @@ export default function App() {
         onTouchEnd={() => {
           topHandleDragYRef.current = null;
         }}
-        className={`fixed top-3 sm:top-5 left-1/2 -translate-x-1/2 z-50 flex flex-col items-center gap-2.5 sm:gap-3 transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
-          isDocAutoGenOpen ||
-          isReportWriterOpen ||
-          isIntegratedSearchOpen ||
-          isPartnerGalleryOpen ||
-          isProjectShuffleOpen ||
-          isUserHierarchyOpen ||
-          (isTopBarCollapsed && !showMobileTopOverlay)
-            ? '-translate-y-24 opacity-0 pointer-events-none'
-            : 'translate-y-0 opacity-100 pointer-events-auto'
+        className={`fixed ${
+          isMobileViewport && mainViewMode === 'dashboard'
+            ? 'top-[58px] z-[165]'
+            : 'top-3 sm:top-5 z-50'
+        } left-1/2 -translate-x-1/2 flex flex-col items-center gap-2.5 sm:gap-3 transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+          isMobileViewport && mainViewMode === 'dashboard'
+            ? openPopover
+              ? 'translate-y-0 opacity-100 pointer-events-auto'
+              : '-translate-y-24 opacity-0 pointer-events-none'
+            : isDocAutoGenOpen ||
+                isReportWriterOpen ||
+                isIntegratedSearchOpen ||
+                isPartnerGalleryOpen ||
+                isProjectShuffleOpen ||
+                isUserHierarchyOpen ||
+                (isTopBarCollapsed && !showMobileTopOverlay)
+              ? '-translate-y-24 opacity-0 pointer-events-none'
+              : 'translate-y-0 opacity-100 pointer-events-auto'
         }`}
       >
           <div
-            className={`flex flex-col items-center ${
+            className={`${
+              isMobileViewport && mainViewMode === 'dashboard'
+                ? 'hidden'
+                : 'flex'
+            } flex-col items-center ${
               showMobileTopOverlay
                 ? 'mr-glass-card rounded-2xl px-3 pt-2.5 pb-1.5 shadow-2xl border-ds-ink/20'
                 : ''
             }`}
           >
-            <div className="flex flex-nowrap items-center justify-center gap-2 max-w-[96vw]">
+            <div className="flex flex-nowrap items-center justify-center gap-1.5 sm:gap-2 max-w-[calc(100vw-16px)]">
               {/* Session Countdown Timer Pill (isolated component so 1s ticks never re-render the 3-wall stage) */}
               <SessionTimerPill
                 isLoggedIn={isLoggedIn}
@@ -4269,7 +4383,7 @@ export default function App() {
 
         {/* Popover: 5 Spatial Design System Themes + Independent Background Switcher */}
         {openPopover === 'color' && (
-          <div className="mr-glass-card w-[min(368px,92vw)] max-h-[76dvh] overflow-y-auto mr-scroll rounded-2xl p-4 text-ds-ink flex flex-col gap-4">
+          <div className="ds-modal-shell border border-ds-ink/16 shadow-2xl w-[min(368px,calc(100vw-20px))] max-h-[calc(100dvh-84px)] overflow-y-auto mr-scroll rounded-2xl p-3.5 sm:p-4 text-ds-ink flex flex-col gap-4">
             {/* Popover Header */}
             <div className="flex items-center justify-between gap-4">
               <div className="flex items-center gap-2">
@@ -4897,7 +5011,7 @@ export default function App() {
       {/* ==================== BOTTOM DEAD-CENTER ROLLING PERMISSION ORB + SYMMETRIC CONTROLS ==================== */}
       <footer
         data-ui-chrome
-        className={`fixed bottom-3.5 sm:bottom-6 inset-x-0 z-40 grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 sm:gap-3.5 px-2.5 sm:px-4 pointer-events-none transition-all duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+        className={`fixed bottom-[max(0.875rem,env(safe-area-inset-bottom))] sm:bottom-6 inset-x-0 z-40 grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 sm:gap-3.5 px-2.5 sm:px-4 pointer-events-none transition-all duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] ${
           mainViewMode === 'dashboard' ||
           activeFolder ||
           isPartnerGalleryOpen ||
@@ -5023,12 +5137,46 @@ export default function App() {
         </div>
       </footer>
 
-      {/* ==================== DASHBOARD MODE PERSISTENT LEFT ICON SIDEBAR ==================== */}
+      {/* ==================== DASHBOARD MODE PERSISTENT LEFT ICON SIDEBAR + MOBILE TOP NAV & DRAWER ==================== */}
       {isLoggedIn && mainViewMode === 'dashboard' && (
         <DashboardIconSidebar
           activeModule={activeDashboardModule}
           accessibleWidgetIds={accessibleWidgetIds}
           onSelectModule={handleSelectDashboardModule}
+          sessionTimerSlot={
+            <SessionTimerPill isLoggedIn={isLoggedIn} hidden={false} />
+          }
+          profileAvatarSlot={
+            <SpinningUserOrb
+              rank={currentUserRecord.rank}
+              roleCrest={currentSystemRole}
+              size={28}
+              avatarUrl={USER_AVATAR_URLS[0]}
+              userName={currentUserRecord.name}
+              showFloorGlow={false}
+              spinDurationSec={6.2}
+            />
+          }
+          userName={currentUserRecord.name}
+          userSubLabel={`${currentUserRecord.department} · ${currentUserRecord.rank}`}
+          hasUnreadNotifications={notifications.some((n) => n.unread)}
+          activePopover={openPopover}
+          onToggleNotifications={() =>
+            setOpenPopover((prev) =>
+              prev === 'notifications' ? null : 'notifications'
+            )
+          }
+          onToggleSettings={() =>
+            setOpenPopover((prev) => (prev === 'color' ? null : 'color'))
+          }
+          onToggleAccount={() =>
+            setOpenPopover((prev) => (prev === 'account' ? null : 'account'))
+          }
+          onOpenProfileEdit={() => {
+            setOpenPopover(null);
+            setIsProfileEditOpen(true);
+          }}
+          onOpenAIChat={() => setIsChatOpen(true)}
         />
       )}
 
@@ -5410,7 +5558,7 @@ export default function App() {
             data-ui-chrome
             initial={false}
             onPointerDown={(e) => {
-              if (isOrbVisible && !isOrbInDashboardNav) {
+              if (isOrbVisible && !isOrbLockedInDesktopDashboardNav) {
                 handleStartOrbDrag(e);
               }
             }}
@@ -5422,14 +5570,21 @@ export default function App() {
                     scale: 0.85,
                     opacity: 0,
                   }
-                : isOrbInDashboardNav
+                : isOrbLockedInDesktopDashboardNav
                   ? {
                       x: defaultDashboardNavOrbPos.x,
                       y: defaultDashboardNavOrbPos.y,
-                      scale: isMobileViewport ? 0.6 : 0.66,
+                      scale: 0.66,
                       opacity: 1,
                     }
-                  : isChatOpen
+                  : isOrbMobileDashboard
+                    ? {
+                        x: activeOrbPos.x,
+                        y: activeOrbPos.y,
+                        scale: isDraggingOrb ? 0.66 : 0.6,
+                        opacity: 1,
+                      }
+                    : isChatOpen
                   ? {
                       x: activeOrbPos.x,
                       y: activeOrbPos.y,
@@ -5478,7 +5633,9 @@ export default function App() {
               isLoggedIn &&
               (isChatOpen || hasUnreadOrbAlert || isOrbDockedTopRight)
                 ? 'z-[410]'
-                : 'z-50'
+                : isOrbInDashboardNav
+                  ? 'z-[150]'
+                  : 'z-50'
             } ${isOrbVisible ? 'pointer-events-auto' : 'pointer-events-none'}`}
             style={{ width: '132px', height: '116px' }}
           >

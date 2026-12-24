@@ -134,7 +134,7 @@ export const NotificationsPopover: React.FC<NotificationsPopoverProps> = ({
   onSimulateUrgentReportAlert,
 }) => {
   return (
-    <div className="mr-glass-card w-[min(372px,92vw)] rounded-2xl text-ds-ink flex flex-col overflow-hidden">
+    <div className="ds-modal-shell border border-ds-ink/16 shadow-2xl w-[min(372px,calc(100vw-20px))] max-h-[calc(100dvh-84px)] rounded-2xl text-ds-ink flex flex-col overflow-hidden">
       {/* Header */}
       <div className="flex items-center justify-between gap-2 px-4 pt-3.5 pb-2.5 border-b border-ds-ink/10">
         <span className="font-display text-xs font-semibold text-ds-ink/75">
@@ -190,7 +190,7 @@ export const NotificationsPopover: React.FC<NotificationsPopoverProps> = ({
       )}
 
       {/* Notification List */}
-      <div className="max-h-[340px] overflow-y-auto mr-scroll px-2 py-2 flex flex-col gap-0.5">
+      <div className="max-h-[min(340px,48dvh)] overflow-y-auto mr-scroll px-2 py-2 flex flex-col gap-0.5">
         {notifications.length > 0 ? (
           notifications.map((item) => {
             const metaLine = [
@@ -307,7 +307,7 @@ export const AccountPopover: React.FC<AccountPopoverProps> = ({
   const [showProfileDetail, setShowProfileDetail] = useState(false);
 
   return (
-    <div className="mr-glass-card w-[min(344px,92vw)] max-h-[76dvh] overflow-y-auto mr-scroll rounded-2xl p-3.5 text-ds-ink flex flex-col gap-3">
+    <div className="ds-modal-shell border border-ds-ink/16 shadow-2xl w-[min(344px,calc(100vw-20px))] max-h-[calc(100dvh-84px)] overflow-y-auto mr-scroll rounded-2xl p-3.5 text-ds-ink flex flex-col gap-3">
       {/* Mobile-only Profile Header (revealed immediately when tapping circular orb button) */}
       <div className="flex md:hidden items-center gap-3 px-2 py-2.5 rounded-xl ds-surface-deep">
         <div className="shrink-0 overflow-visible pt-1">

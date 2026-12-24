@@ -729,14 +729,14 @@ export const TriWallRoomStage: React.FC<TriWallRoomStageProps> = React.memo(({
               onScroll={handleDashboardScroll}
               onDragOver={handleDashboardDragOver}
               className={`relative z-10 w-full h-full overflow-y-auto mr-scroll transition-all duration-300 ${
-                isLoggedIn ? 'pl-[74px] sm:pl-[82px]' : ''
+                isLoggedIn ? 'md:pl-[82px]' : ''
               } ${
                 isReceded
                   ? 'pointer-events-none opacity-25 scale-[0.985]'
                   : 'pointer-events-auto opacity-100 scale-100'
               }`}
             >
-              <div className="pt-[76px] sm:pt-[92px] pb-[132px] sm:pb-[156px] px-3.5 sm:px-6 lg:px-8">
+              <div className="pt-[66px] md:pt-[92px] pb-[112px] md:pb-[156px] px-3 sm:px-6 lg:px-8">
                 {/* Dashboard Mode Top Toolbar (위젯 편집 / 편집 중 액션 바) */}
                 <div className="w-full max-w-[1440px] mx-auto mb-3 sm:mb-4 flex flex-wrap items-center justify-between gap-2">
                   {isDashboardEditing ? (
