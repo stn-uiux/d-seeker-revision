@@ -266,12 +266,11 @@ export const FolderBrowserModal: React.FC<FolderBrowserModalProps> = ({
   useEffect(() => {
     if (!openMultiFilter) return;
     const handleOutside = (e: PointerEvent) => {
-      if (
-        multiFilterBarRef.current &&
-        !multiFilterBarRef.current.contains(e.target as Node)
-      ) {
-        setOpenMultiFilter(null);
-      }
+      const target = e.target as HTMLElement | null;
+      if (!target) return;
+      if (multiFilterBarRef.current?.contains(target)) return;
+      if (target.closest('[data-mobile-filter-sheet]')) return;
+      setOpenMultiFilter(null);
     };
     window.addEventListener('pointerdown', handleOutside, true);
     return () => window.removeEventListener('pointerdown', handleOutside, true);
@@ -1667,7 +1666,7 @@ export const FolderBrowserModal: React.FC<FolderBrowserModalProps> = ({
                         </button>
 
                         {openMultiFilter === 'project' && (
-                          <div className="absolute left-0 top-full mt-1.5 z-50 w-[270px] sm:w-[300px] rounded-2xl ds-modal-shell border border-ds-ink/18 shadow-2xl p-2 flex flex-col gap-1.5">
+                          <div className="hidden md:flex absolute left-0 top-full mt-1.5 z-50 w-[270px] sm:w-[300px] rounded-2xl ds-modal-shell border border-ds-ink/18 shadow-2xl p-2 flex-col gap-1.5">
                             <div className="flex items-center gap-1.5 px-2.5 h-8 rounded-xl ds-input">
                               <Search className="w-3.5 h-3.5 text-ds-ink/45 shrink-0" />
                               <input
@@ -1796,7 +1795,7 @@ export const FolderBrowserModal: React.FC<FolderBrowserModalProps> = ({
                         </button>
 
                         {openMultiFilter === 'dept' && (
-                          <div className="absolute left-0 top-full mt-1.5 z-50 w-[230px] rounded-2xl ds-modal-shell border border-ds-ink/18 shadow-2xl p-2 flex flex-col gap-1.5">
+                          <div className="hidden md:flex absolute left-0 top-full mt-1.5 z-50 w-[230px] rounded-2xl ds-modal-shell border border-ds-ink/18 shadow-2xl p-2 flex-col gap-1.5">
                             <div className="flex items-center gap-1.5 px-2.5 h-8 rounded-xl ds-input">
                               <Search className="w-3.5 h-3.5 text-ds-ink/45 shrink-0" />
                               <input
@@ -1905,7 +1904,7 @@ export const FolderBrowserModal: React.FC<FolderBrowserModalProps> = ({
                         </button>
 
                         {openMultiFilter === 'author' && (
-                          <div className="absolute left-0 top-full mt-1.5 z-50 w-[220px] rounded-2xl ds-modal-shell border border-ds-ink/18 shadow-2xl p-2 flex flex-col gap-1.5">
+                          <div className="hidden md:flex absolute left-0 top-full mt-1.5 z-50 w-[220px] rounded-2xl ds-modal-shell border border-ds-ink/18 shadow-2xl p-2 flex-col gap-1.5">
                             <div className="flex items-center gap-1.5 px-2.5 h-8 rounded-xl ds-input">
                               <Search className="w-3.5 h-3.5 text-ds-ink/45 shrink-0" />
                               <input
@@ -1998,9 +1997,9 @@ export const FolderBrowserModal: React.FC<FolderBrowserModalProps> = ({
                     )}
                   </div>
 
-                  {/* Active Filter Chips */}
+                  {/* Active Filter Chips (single horizontal scroll row on mobile, wraps on desktop) */}
                   {hasMultiFilters && (
-                    <div className="flex flex-wrap items-center gap-1.5">
+                    <div className="flex flex-nowrap overflow-x-auto md:flex-wrap items-center gap-1.5 mr-scroll pb-0.5">
                       {selectedProjectFilters.map((key) => {
                         const label =
                           key === '__unassigned__' ? '프로젝트 미지정' : key;
@@ -3276,6 +3275,276 @@ export const FolderBrowserModal: React.FC<FolderBrowserModalProps> = ({
               </button>
             </div>
           </motion.div>
+
+          {/* ==================== MOBILE (<768px) MULTI-SELECT FILTER BOTTOM SHEET ==================== */}
+          <AnimatePresence>
+            {openMultiFilter && (
+              <motion.div
+                key={`mobile-filter-sheet-${openMultiFilter}`}
+                data-mobile-filter-sheet
+                data-ui-chrome
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                transition={{ duration: 0.16 }}
+                onClick={() => setOpenMultiFilter(null)}
+                className="md:hidden fixed inset-0 z-[235] pointer-events-auto ds-modal-scrim flex items-end"
+              >
+                <motion.div
+                  initial={{ y: '100%' }}
+                  animate={{ y: 0 }}
+                  exit={{ y: '100%' }}
+                  transition={{ type: 'spring', stiffness: 360, damping: 34 }}
+                  onClick={(e) => e.stopPropagation()}
+                  role="dialog"
+                  aria-modal="true"
+                  aria-label={
+                    openMultiFilter === 'project'
+                      ? '프로젝트 다중 필터'
+                      : openMultiFilter === 'dept'
+                        ? '부서 다중 필터'
+                        : '게시자 다중 필터'
+                  }
+                  className="w-full max-h-[78dvh] rounded-t-3xl ds-modal-shell border-t border-ds-ink/18 shadow-2xl text-ds-ink flex flex-col overflow-hidden"
+                >
+                  {/* Grab Handle + Header */}
+                  <div className="pt-2.5 pb-3 px-4 border-b border-ds-ink/10 flex flex-col gap-2.5 shrink-0">
+                    <span
+                      aria-hidden="true"
+                      className="w-10 h-1 rounded-full bg-ds-ink/20 mx-auto"
+                    />
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-display text-sm font-bold text-ds-ink flex items-center gap-2">
+                        {openMultiFilter === 'project' ? (
+                          <FolderKanban className="w-4 h-4 ds-accent-icon" />
+                        ) : openMultiFilter === 'dept' ? (
+                          <Building2 className="w-4 h-4 ds-accent-icon" />
+                        ) : (
+                          <User className="w-4 h-4 ds-accent-icon" />
+                        )}
+                        <span>
+                          {openMultiFilter === 'project'
+                            ? '프로젝트 필터'
+                            : openMultiFilter === 'dept'
+                              ? '부서 필터'
+                              : '게시자 필터'}
+                        </span>
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setOpenMultiFilter(null)}
+                        aria-label="필터 닫기"
+                        className="w-8 h-8 rounded-xl ds-btn-ghost flex items-center justify-center cursor-pointer"
+                      >
+                        <X className="w-4 h-4" />
+                      </button>
+                    </div>
+
+                    {/* Search Input */}
+                    <div className="flex items-center gap-2 px-3 h-9 rounded-xl ds-input">
+                      <Search className="w-3.5 h-3.5 text-ds-ink/45 shrink-0" />
+                      <input
+                        type="text"
+                        value={multiFilterSearch}
+                        onChange={(e) => setMultiFilterSearch(e.target.value)}
+                        placeholder={
+                          openMultiFilter === 'project'
+                            ? '프로젝트명 또는 프로젝트 코드 검색'
+                            : openMultiFilter === 'dept'
+                              ? '부서명 검색'
+                              : '게시자명 검색'
+                        }
+                        className="flex-1 min-w-0 bg-transparent text-xs text-ds-ink placeholder:text-ds-ink/45 focus:outline-none"
+                      />
+                      {multiFilterSearch && (
+                        <button
+                          type="button"
+                          onClick={() => setMultiFilterSearch('')}
+                          aria-label="검색어 지우기"
+                          className="text-ds-ink/45 hover:text-ds-ink cursor-pointer"
+                        >
+                          <X className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Scrollable Options */}
+                  <div className="flex-1 min-h-0 max-h-[48dvh] overflow-y-auto mr-scroll p-3 flex flex-col gap-1">
+                    {openMultiFilter === 'project' &&
+                      (() => {
+                        const matched = projectDirectoryEntries.filter((entry) =>
+                          matchesProjectQuery(
+                            entry.name,
+                            entry.code,
+                            multiFilterSearch
+                          )
+                        );
+                        if (matched.length === 0) {
+                          return (
+                            <div className="py-8 text-center text-xs text-ds-ink/50">
+                              검색 결과가 없습니다.
+                            </div>
+                          );
+                        }
+                        return matched.map((entry) => {
+                          const key = entry.isUnassigned
+                            ? '__unassigned__'
+                            : entry.name;
+                          const checked = selectedProjectFilters.includes(key);
+                          return (
+                            <label
+                              key={`m-proj-${entry.folderId}`}
+                              className={`flex items-center justify-between gap-2.5 px-3 py-2.5 rounded-xl cursor-pointer transition-colors ${
+                                checked
+                                  ? 'bg-ds-accent/14 border border-ds-accent/35'
+                                  : 'bg-ds-ink/[0.03] hover:bg-ds-ink/[0.08] border border-transparent'
+                              }`}
+                            >
+                              <span className="flex items-center gap-2.5 min-w-0">
+                                <input
+                                  type="checkbox"
+                                  checked={checked}
+                                  onChange={() => toggleProjectFilter(key)}
+                                  className="w-4 h-4 accent-[var(--fd-accent)] cursor-pointer shrink-0"
+                                />
+                                <span className="min-w-0 flex flex-col">
+                                  <span className="text-xs font-medium text-ds-ink truncate">
+                                    {entry.name}
+                                  </span>
+                                  {entry.code && (
+                                    <span className="text-[10.5px] font-mono text-ds-ink/50 tabular-nums truncate">
+                                      {entry.code}
+                                    </span>
+                                  )}
+                                </span>
+                              </span>
+                              <span className="text-[11px] text-ds-ink/55 tabular-nums shrink-0">
+                                {entry.docCount}건
+                              </span>
+                            </label>
+                          );
+                        });
+                      })()}
+
+                    {openMultiFilter === 'dept' &&
+                      (() => {
+                        const q = multiFilterSearch.trim().toLowerCase();
+                        const matched = q
+                          ? deptFilterOptions.filter((d) =>
+                              d.name.toLowerCase().includes(q)
+                            )
+                          : deptFilterOptions;
+                        if (matched.length === 0) {
+                          return (
+                            <div className="py-8 text-center text-xs text-ds-ink/50">
+                              검색 결과가 없습니다.
+                            </div>
+                          );
+                        }
+                        return matched.map((d) => {
+                          const checked = selectedDeptFilters.includes(d.name);
+                          return (
+                            <label
+                              key={`m-dept-${d.name}`}
+                              className={`flex items-center justify-between gap-2.5 px-3 py-2.5 rounded-xl cursor-pointer transition-colors ${
+                                checked
+                                  ? 'bg-ds-accent/14 border border-ds-accent/35'
+                                  : 'bg-ds-ink/[0.03] hover:bg-ds-ink/[0.08] border border-transparent'
+                              }`}
+                            >
+                              <span className="flex items-center gap-2.5 min-w-0">
+                                <input
+                                  type="checkbox"
+                                  checked={checked}
+                                  onChange={() => toggleDeptFilter(d.name)}
+                                  className="w-4 h-4 accent-[var(--fd-accent)] cursor-pointer shrink-0"
+                                />
+                                <span className="text-xs font-medium text-ds-ink truncate">
+                                  {d.name}
+                                </span>
+                              </span>
+                              <span className="text-[11px] text-ds-ink/55 tabular-nums shrink-0">
+                                {d.docCount}건
+                              </span>
+                            </label>
+                          );
+                        });
+                      })()}
+
+                    {openMultiFilter === 'author' &&
+                      (() => {
+                        const q = multiFilterSearch.trim().toLowerCase();
+                        const matched = q
+                          ? authorFilterOptions.filter((a) =>
+                              a.name.toLowerCase().includes(q)
+                            )
+                          : authorFilterOptions;
+                        if (matched.length === 0) {
+                          return (
+                            <div className="py-8 text-center text-xs text-ds-ink/50">
+                              검색 결과가 없습니다.
+                            </div>
+                          );
+                        }
+                        return matched.map((a) => {
+                          const checked = selectedAuthorFilters.includes(a.name);
+                          return (
+                            <label
+                              key={`m-author-${a.name}`}
+                              className={`flex items-center justify-between gap-2.5 px-3 py-2.5 rounded-xl cursor-pointer transition-colors ${
+                                checked
+                                  ? 'bg-ds-accent/14 border border-ds-accent/35'
+                                  : 'bg-ds-ink/[0.03] hover:bg-ds-ink/[0.08] border border-transparent'
+                              }`}
+                            >
+                              <span className="flex items-center gap-2.5 min-w-0">
+                                <input
+                                  type="checkbox"
+                                  checked={checked}
+                                  onChange={() => toggleAuthorFilter(a.name)}
+                                  className="w-4 h-4 accent-[var(--fd-accent)] cursor-pointer shrink-0"
+                                />
+                                <span className="text-xs font-medium text-ds-ink truncate">
+                                  {a.name}
+                                </span>
+                              </span>
+                              <span className="text-[11px] text-ds-ink/55 tabular-nums shrink-0">
+                                {a.docCount}건
+                              </span>
+                            </label>
+                          );
+                        });
+                      })()}
+                  </div>
+
+                  {/* Sticky Bottom Action Bar (with Safe Area padding) */}
+                  <div className="px-4 pt-3 pb-[max(0.85rem,env(safe-area-inset-bottom))] border-t border-ds-ink/10 flex items-center justify-between gap-2 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (openMultiFilter === 'project')
+                          setSelectedProjectFilters([]);
+                        else if (openMultiFilter === 'dept')
+                          setSelectedDeptFilters([]);
+                        else setSelectedAuthorFilters([]);
+                      }}
+                      className="h-9 px-3.5 rounded-xl ds-btn-ghost text-xs font-medium cursor-pointer"
+                    >
+                      선택 해제
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setOpenMultiFilter(null)}
+                      className="flex-1 h-9 px-4 rounded-xl ds-btn-accent text-xs font-semibold cursor-pointer"
+                    >
+                      적용 완료
+                    </button>
+                  </div>
+                </motion.div>
+              </motion.div>
+            )}
+          </AnimatePresence>
 
           {/* ==================== PER-DOCUMENT MANAGEMENT DRAWERS & MODALS ==================== */}
           <DocumentInfoEditDrawer
