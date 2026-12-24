@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { AnimatePresence, motion } from 'motion/react';
 import {
   ArrowUpRight,
@@ -59,6 +60,7 @@ interface IntegratedSearchModalProps {
   onToggleFavorite: (docId: string) => void;
   onSelectDocument: (doc: ArchiveDocument) => void;
   hasDocumentModalOpen?: boolean;
+  onMobileOverlayChange?: (open: boolean) => void;
 }
 
 type FormatFilter = 'ALL' | DocumentFileFormat;
@@ -114,6 +116,7 @@ export const IntegratedSearchModal: React.FC<IntegratedSearchModalProps> = ({
   onToggleFavorite,
   onSelectDocument,
   hasDocumentModalOpen = false,
+  onMobileOverlayChange,
 }) => {
   const [formatFilter, setFormatFilter] = useState<FormatFilter>('ALL');
   const [sortBy, setSortBy] = useState<SortKey>('latest');
@@ -129,16 +132,36 @@ export const IntegratedSearchModal: React.FC<IntegratedSearchModalProps> = ({
     PERMISSION_LEVELS.find((p) => p.level === permissionLevel) ??
     PERMISSION_LEVELS[4];
 
+  // Auto-close mobile filter drawer when parent search modal closes
+  useEffect(() => {
+    if (!isOpen && mobileFilterOpen) {
+      setMobileFilterOpen(false);
+    }
+  }, [isOpen, mobileFilterOpen]);
+
+  // Notify parent App to hide mobile AI orb & alert toast while Search Filter Drawer is open
+  useEffect(() => {
+    if (!isOpen || !mobileFilterOpen) return;
+    onMobileOverlayChange?.(true);
+    return () => {
+      onMobileOverlayChange?.(false);
+    };
+  }, [isOpen, mobileFilterOpen, onMobileOverlayChange]);
+
   useEffect(() => {
     if (!isOpen) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape' && !hasDocumentModalOpen) {
+        if (mobileFilterOpen) {
+          setMobileFilterOpen(false);
+          return;
+        }
         onClose();
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [isOpen, hasDocumentModalOpen, onClose]);
+  }, [isOpen, hasDocumentModalOpen, mobileFilterOpen, onClose]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -609,33 +632,61 @@ export const IntegratedSearchModal: React.FC<IntegratedSearchModalProps> = ({
               {renderFilterContent()}
             </aside>
 
-            {mobileFilterOpen && (
-              <div className="lg:hidden fixed inset-0 z-[70] ds-modal-scrim flex">
-                <div
-                  data-scroll-area
-                  className="w-[min(320px,86vw)] h-full overflow-y-auto mr-scroll ds-modal-shell border-r border-ds-ink/14"
-                >
-                  <div className="flex items-center justify-between px-5 py-3.5 border-b border-ds-ink/10">
-                    <span className="font-display text-sm font-semibold">
-                      검색 필터
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => setMobileFilterOpen(false)}
-                      aria-label="필터 닫기"
-                      className="p-1.5 rounded-lg hover:bg-ds-ink/12 cursor-pointer"
+            {typeof document !== 'undefined' &&
+              createPortal(
+                <AnimatePresence>
+                  {isOpen && mobileFilterOpen && (
+                    <motion.div
+                      key="mobile-search-filter-drawer"
+                      data-ui-chrome
+                      data-mobile-search-filter-drawer
+                      initial={{ opacity: 0 }}
+                      animate={{ opacity: 1 }}
+                      exit={{ opacity: 0 }}
+                      transition={{ duration: 0.16 }}
+                      onPointerDown={(e) => e.stopPropagation()}
+                      className="lg:hidden fixed inset-0 z-[240] pointer-events-auto ds-modal-scrim flex"
                     >
-                      <X className="w-4 h-4" />
-                    </button>
-                  </div>
-                  {renderFilterContent()}
-                </div>
-                <div
-                  className="flex-1"
-                  onClick={() => setMobileFilterOpen(false)}
-                />
-              </div>
-            )}
+                      <motion.div
+                        role="dialog"
+                        aria-modal="true"
+                        aria-label="검색 필터"
+                        initial={{ x: '-100%' }}
+                        animate={{ x: 0 }}
+                        exit={{ x: '-100%' }}
+                        transition={{ type: 'spring', stiffness: 340, damping: 34 }}
+                        onClick={(e) => e.stopPropagation()}
+                        className="w-[min(320px,86vw)] h-[100dvh] ds-modal-shell border-r border-ds-ink/14 text-ds-ink flex flex-col overflow-hidden shadow-2xl"
+                      >
+                        <div className="flex items-center justify-between px-4 pt-[max(0.875rem,env(safe-area-inset-top))] pb-3 border-b border-ds-ink/10 shrink-0">
+                          <span className="font-display text-sm font-semibold text-ds-ink">
+                            검색 필터
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => setMobileFilterOpen(false)}
+                            aria-label="필터 닫기"
+                            className="w-9 h-9 -mr-1 rounded-xl flex items-center justify-center text-ds-ink/80 hover:text-ds-ink hover:bg-ds-ink/12 cursor-pointer transition-colors"
+                          >
+                            <X className="w-4 h-4" />
+                          </button>
+                        </div>
+                        <div
+                          data-scroll-area
+                          className="flex-1 min-h-0 overflow-y-auto mr-scroll pb-[max(1.25rem,env(safe-area-inset-bottom))]"
+                        >
+                          {renderFilterContent()}
+                        </div>
+                      </motion.div>
+                      <div
+                        className="flex-1"
+                        onClick={() => setMobileFilterOpen(false)}
+                      />
+                    </motion.div>
+                  )}
+                </AnimatePresence>,
+                document.body
+              )}
 
             {/* 2. CENTER RESULTS LIST */}
             <main className="flex-1 min-w-0 h-full flex flex-col overflow-hidden">

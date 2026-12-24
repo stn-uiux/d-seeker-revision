@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { AnimatePresence, motion } from 'motion/react';
 import {
   ArrowDown,
@@ -165,6 +166,7 @@ interface FolderBrowserModalProps {
   onApproveDeleteRequest: (requestId: string) => void;
   onRejectDeleteRequest: (requestId: string, rejectReason: string) => void;
   hasDocumentDetailOpen?: boolean;
+  onMobileOverlayChange?: (open: boolean) => void;
 }
 
 interface ResolvedFolder {
@@ -203,6 +205,7 @@ export const FolderBrowserModal: React.FC<FolderBrowserModalProps> = ({
   onApproveDeleteRequest,
   onRejectDeleteRequest,
   hasDocumentDetailOpen = false,
+  onMobileOverlayChange,
 }) => {
   // Stack of entered parent folder IDs (empty [] = at root level)
   const [enteredPath, setEnteredPath] = useState<string[]>([]);
@@ -265,6 +268,7 @@ export const FolderBrowserModal: React.FC<FolderBrowserModalProps> = ({
 
   useEffect(() => {
     if (!openMultiFilter) return;
+    onMobileOverlayChange?.(true);
     const handleOutside = (e: PointerEvent) => {
       const target = e.target as HTMLElement | null;
       if (!target) return;
@@ -273,8 +277,11 @@ export const FolderBrowserModal: React.FC<FolderBrowserModalProps> = ({
       setOpenMultiFilter(null);
     };
     window.addEventListener('pointerdown', handleOutside, true);
-    return () => window.removeEventListener('pointerdown', handleOutside, true);
-  }, [openMultiFilter]);
+    return () => {
+      onMobileOverlayChange?.(false);
+      window.removeEventListener('pointerdown', handleOutside, true);
+    };
+  }, [openMultiFilter, onMobileOverlayChange]);
 
   // Per-document management drawer / modal target document IDs
   const [editingInfoDocId, setEditingInfoDocId] = useState<string | null>(null);
@@ -370,7 +377,8 @@ export const FolderBrowserModal: React.FC<FolderBrowserModalProps> = ({
   // Sync initial path whenever user opens the folder explorer from the main widget
   useEffect(() => {
     if (!activeFolder) return;
-    setIsFullscreen(false);
+    // Open fullscreen by default on mobile & iPad/tablet (< 1024px) to maximize workspace area
+    setIsFullscreen(typeof window !== 'undefined' && window.innerWidth < 1024);
     setIsDeleteRequestsView(false);
     setAddingFolder(false);
     setNewFolderName('');
@@ -1188,7 +1196,7 @@ export const FolderBrowserModal: React.FC<FolderBrowserModalProps> = ({
           onPointerDown={(e) => e.stopPropagation()}
           className={`fixed inset-0 h-[100dvh] flex flex-col justify-between pointer-events-none transition-[padding] duration-200 ${
             isFullscreen
-              ? 'z-45 p-0 ds-modal-shell'
+              ? 'z-[55] p-0 ds-modal-shell'
               : 'z-35 pt-7 md:pt-20 pb-2.5 sm:pb-4 px-2.5 sm:px-6'
           }`}
         >
@@ -1524,6 +1532,7 @@ export const FolderBrowserModal: React.FC<FolderBrowserModalProps> = ({
                   onToggleType={handleToggleCategoryType}
                   onSelectAll={handleSelectAllTypes}
                   onSelectNone={handleSelectNoTypes}
+                  onSheetOpenChange={onMobileOverlayChange}
                 />
 
                 {/* Compact Mobile/Tablet Search Input */}
@@ -2986,7 +2995,7 @@ export const FolderBrowserModal: React.FC<FolderBrowserModalProps> = ({
               <div
                 ref={deckScrollRef}
                 onWheel={handleDeckWheel}
-                className="w-full h-full overflow-x-auto overflow-y-visible mr-scroll flex items-end px-2 sm:px-8 pb-1.5 sm:pb-2 pt-8 sm:pt-11"
+                className="w-full h-full overflow-x-auto overflow-y-visible mr-scroll flex items-end px-2 sm:px-6 lg:px-8 pb-1 sm:pb-1.5 lg:pb-2 pt-5 sm:pt-7 lg:pt-11"
                 style={{
                   perspective: '1050px',
                   touchAction: 'pan-x',
@@ -3042,13 +3051,13 @@ export const FolderBrowserModal: React.FC<FolderBrowserModalProps> = ({
                           }}
                           className={`relative shrink-0 text-left cursor-pointer focus-visible:outline-2 focus-visible:outline-white rounded-md sm:rounded-lg ${
                             isDenseDeck
-                              ? `w-[84px] h-[90px] sm:w-[122px] sm:h-[138px] ${idx > 0 ? '-ml-2.5 sm:-ml-5' : ''}`
-                              : 'w-[96px] h-[98px] sm:w-[148px] sm:h-[152px]'
+                              ? `w-[68px] h-[72px] sm:w-[92px] sm:h-[100px] lg:w-[122px] lg:h-[138px] ${idx > 0 ? '-ml-2 sm:-ml-3 lg:-ml-5' : ''}`
+                              : 'w-[76px] h-[78px] sm:w-[106px] sm:h-[108px] lg:w-[148px] lg:h-[152px]'
                           }`}
                         >
                           {/* 1. UNIFIED SEAMLESS FOLDER BACKPLATE + INTEGRATED INDEX TAB (ONE CONTINUOUS SILHOUETTE) */}
                           <div
-                            className="absolute inset-x-0 bottom-0 -top-[13px] sm:-top-[18px] pointer-events-none"
+                            className="absolute inset-x-0 bottom-0 -top-[10px] sm:-top-[14px] lg:-top-[18px] pointer-events-none"
                             style={{
                               filter: isLifted
                                 ? `drop-shadow(0 16px 24px ${alpha(FOUNDATION_COLORS.black, 0.65)}) drop-shadow(0 0 14px ${pal.glow})`
@@ -3276,13 +3285,13 @@ export const FolderBrowserModal: React.FC<FolderBrowserModalProps> = ({
                             <div className="relative z-10 mt-auto pb-0.5">
                               {/* Fine Metallic Accent Line */}
                               <div
-                                className="w-4 sm:w-5 h-[2px] rounded-full mb-1 sm:mb-1.5 opacity-90"
+                                className="w-3.5 sm:w-4 lg:w-5 h-[2px] rounded-full mb-1 lg:mb-1.5 opacity-90"
                                 style={{ backgroundColor: pal.accent }}
                               />
-                              <div className="font-display text-[11px] sm:text-[13px] font-semibold text-white/95 leading-tight line-clamp-2 tracking-tight">
+                              <div className="font-display text-[10.5px] sm:text-[11.5px] lg:text-[13px] font-semibold text-white/95 leading-tight line-clamp-2 tracking-tight">
                                 {folder.name}
                               </div>
-                              <div className="text-[9px] sm:text-[10px] text-white/62 mt-0.5 sm:mt-1 truncate tabular-nums">
+                              <div className="text-[8.5px] sm:text-[9.5px] lg:text-[10px] text-white/62 mt-0.5 lg:mt-1 truncate tabular-nums">
                                 {folder.hasSubfolders
                                   ? `하위 폴더 ${folder.subfolderCount}`
                                   : folder.docCount > 0
@@ -3382,16 +3391,16 @@ export const FolderBrowserModal: React.FC<FolderBrowserModalProps> = ({
                 onClick={() => setAddingFolder((prev) => !prev)}
                 aria-label="새 폴더 추가"
                 title="현재 위치에 새 폴더 추가"
-                className={`w-[52px] sm:w-[70px] h-[94px] sm:h-[138px] rounded-lg sm:rounded-xl border border-dashed flex flex-col items-center justify-center gap-1.5 sm:gap-2 transition-all cursor-pointer shadow-lg ${
+                className={`w-[46px] sm:w-[58px] lg:w-[70px] h-[76px] sm:h-[102px] lg:h-[138px] rounded-lg sm:rounded-xl border border-dashed flex flex-col items-center justify-center gap-1 sm:gap-1.5 lg:gap-2 transition-all cursor-pointer shadow-lg ${
                   addingFolder
                     ? 'ds-btn-soft border-ds-border-accent text-ds-ink scale-[1.03]'
                     : 'ds-surface-deep hover:border-ds-border-accent text-ds-ink/80 hover:text-ds-ink'
                 }`}
               >
-                <span className="w-7 h-7 sm:w-9 sm:h-9 rounded-full bg-ds-ink/12 border border-ds-ink/20 flex items-center justify-center">
-                  <Plus className="w-4 h-4 sm:w-5 sm:h-5" />
+                <span className="w-6 h-6 sm:w-8 sm:h-8 lg:w-9 lg:h-9 rounded-full bg-ds-ink/12 border border-ds-ink/20 flex items-center justify-center">
+                  <Plus className="w-3.5 h-3.5 sm:w-4 sm:h-4 lg:w-5 lg:h-5" />
                 </span>
-                <span className="text-[9.5px] sm:text-[10.5px] font-medium whitespace-nowrap">
+                <span className="text-[9px] sm:text-[10px] lg:text-[10.5px] font-medium whitespace-nowrap">
                   새 폴더
                 </span>
               </button>
@@ -3399,19 +3408,22 @@ export const FolderBrowserModal: React.FC<FolderBrowserModalProps> = ({
           </motion.div>
 
           {/* ==================== MOBILE (<768px) MULTI-SELECT FILTER BOTTOM SHEET ==================== */}
-          <AnimatePresence>
-            {openMultiFilter && (
-              <motion.div
-                key={`mobile-filter-sheet-${openMultiFilter}`}
-                data-mobile-filter-sheet
-                data-ui-chrome
-                initial={{ opacity: 0 }}
-                animate={{ opacity: 1 }}
-                exit={{ opacity: 0 }}
-                transition={{ duration: 0.16 }}
-                onClick={() => setOpenMultiFilter(null)}
-                className="md:hidden fixed inset-0 z-[235] pointer-events-auto ds-modal-scrim flex items-end"
-              >
+          {typeof document !== 'undefined' &&
+            createPortal(
+              <AnimatePresence>
+                {openMultiFilter && (
+                  <motion.div
+                    key={`mobile-filter-sheet-${openMultiFilter}`}
+                    data-mobile-filter-sheet
+                    data-ui-chrome
+                    initial={{ opacity: 0 }}
+                    animate={{ opacity: 1 }}
+                    exit={{ opacity: 0 }}
+                    transition={{ duration: 0.16 }}
+                    onPointerDown={(e) => e.stopPropagation()}
+                    onClick={() => setOpenMultiFilter(null)}
+                    className="md:hidden fixed inset-0 z-[240] pointer-events-auto ds-modal-scrim flex items-end"
+                  >
                 <motion.div
                   initial={{ y: '100%' }}
                   animate={{ y: 0 }}
@@ -3666,7 +3678,9 @@ export const FolderBrowserModal: React.FC<FolderBrowserModalProps> = ({
                 </motion.div>
               </motion.div>
             )}
-          </AnimatePresence>
+              </AnimatePresence>,
+              document.body
+            )}
 
           {/* ==================== PER-DOCUMENT MANAGEMENT DRAWERS & MODALS ==================== */}
           <DocumentInfoEditDrawer

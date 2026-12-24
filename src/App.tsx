@@ -541,6 +541,10 @@ export default function App() {
   const [isRecentDocsOpen, setIsRecentDocsOpen] = useState<boolean>(false);
   const [isGuideOpen, setIsGuideOpen] = useState<boolean>(false);
   const [isProfileEditOpen, setIsProfileEditOpen] = useState<boolean>(false);
+  const [mobileSubOverlayCount, setMobileSubOverlayCount] = useState<number>(0);
+  const handleMobileSubOverlayChange = useCallback((open: boolean) => {
+    setMobileSubOverlayCount((prev) => Math.max(0, prev + (open ? 1 : -1)));
+  }, []);
   const [profileSuccessToast, setProfileSuccessToast] = useState<string | null>(
     null
   );
@@ -5223,6 +5227,7 @@ export default function App() {
         onApproveDeleteRequest={handleApproveDeleteRequest}
         onRejectDeleteRequest={handleRejectDeleteRequest}
         hasDocumentDetailOpen={Boolean(selectedDocument)}
+        onMobileOverlayChange={handleMobileSubOverlayChange}
       />
 
       {/* ==================== RECENT REGISTERED DOCUMENTS PANEL ==================== */}
@@ -5424,6 +5429,7 @@ export default function App() {
         }
         onSelectDocument={(doc) => setSelectedDocument(doc)}
         hasDocumentModalOpen={Boolean(selectedDocument)}
+        onMobileOverlayChange={handleMobileSubOverlayChange}
       />
 
       {/* ==================== DOCUMENT AUTO-GENERATION & SLIDE SEARCH STUDIO ==================== */}
@@ -5548,7 +5554,12 @@ export default function App() {
           ? 'urgent'
           : 'normal';
         const isOrbVisible =
-          isLoggedIn && !(isProfileEditOpen && isMobileViewport && !isChatOpen);
+          isLoggedIn &&
+          !(
+            (isProfileEditOpen || mobileSubOverlayCount > 0) &&
+            isMobileViewport &&
+            !isChatOpen
+          );
         const showOrbToast = Boolean(
           isOrbVisible && visibleToastAlert && !isChatOpen
         );
@@ -5560,6 +5571,7 @@ export default function App() {
         return (
           <motion.div
             data-ui-chrome
+            aria-hidden={!isOrbVisible}
             initial={false}
             onPointerDown={(e) => {
               if (
@@ -5571,11 +5583,11 @@ export default function App() {
               }
             }}
             animate={
-              !isLoggedIn
+              !isOrbVisible
                 ? {
                     x: activeOrbPos.x,
-                    y: viewport.h + 100,
-                    scale: 0.85,
+                    y: !isLoggedIn ? viewport.h + 100 : activeOrbPos.y,
+                    scale: !isLoggedIn ? 0.85 : 0.4,
                     opacity: 0,
                   }
                 : isOrbLockedMobileBottomLeft
@@ -5793,7 +5805,13 @@ export default function App() {
               systemRole={currentSystemRole}
               tooltipText={isChatOpen ? '대화 닫기' : '대화 신청'}
               isTopRight={
-                isChatOpen || isOrbDockedTopRight || activeOrbPos.y < 120
+                isChatOpen ||
+                isOrbDockedTopRight ||
+                isOrbInDashboardNav ||
+                isOrbLockedMobileBottomLeft ||
+                activeOrbPos.y < 120 ||
+                activeOrbAnchorCenter.x < 140 ||
+                activeOrbAnchorCenter.x > viewport.w - 140
               }
               tooltipSide={
                 activeOrbAnchorCenter.x < viewport.w * 0.35 ? 'right' : 'left'
