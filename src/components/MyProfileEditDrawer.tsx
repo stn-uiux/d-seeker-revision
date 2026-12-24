@@ -698,7 +698,7 @@ export const MyProfileEditDrawer: React.FC<MyProfileEditDrawerProps> = ({
             </div>
 
             {/* Sticky Footer: Cancel / Save */}
-            <div className="px-5 py-3.5 border-t border-ds-ink/10 flex items-center justify-end gap-2 shrink-0 bg-ds-ink/[0.02]">
+            <div className="px-5 pt-3.5 pb-[max(0.875rem,env(safe-area-inset-bottom))] border-t border-ds-ink/10 flex items-center justify-end gap-2 shrink-0 bg-ds-ink/[0.02]">
               <button
                 type="button"
                 onClick={requestClose}

@@ -1508,8 +1508,13 @@ export const AIChatModal: React.FC<AIChatModalProps> = ({
 
   const miniGeometry = useMemo(() => {
     const pad = isMobileViewport ? 12 : 16;
+    const topSafe = isMobileViewport ? 60 : pad;
+    const bottomSafe = isMobileViewport ? 20 : pad;
     const panelW = Math.min(372, Math.max(280, viewport.w - pad * 2));
-    const maxPanelH = Math.min(504, Math.max(260, viewport.h - 116));
+    const maxPanelH = Math.min(
+      504,
+      Math.max(260, viewport.h - topSafe - bottomSafe - 24)
+    );
 
     const cx = anchorCenter?.x ?? viewport.w - (isMobileViewport ? 32 : 52);
     const cy = anchorCenter?.y ?? (isMobileViewport ? 42 : 46);
@@ -1528,8 +1533,8 @@ export const AIChatModal: React.FC<AIChatModalProps> = ({
 
     // Automatically place below orb when there's comfortable room, otherwise flip cleanly above orb
     const belowTop = cy + orbRadius + gap;
-    const spaceBelow = viewport.h - belowTop - pad;
-    const spaceAbove = cy - orbRadius - gap - pad;
+    const spaceBelow = viewport.h - belowTop - bottomSafe;
+    const spaceAbove = cy - orbRadius - gap - topSafe;
     const placeBelow =
       spaceBelow >= Math.min(maxPanelH, 300) || spaceBelow >= spaceAbove;
 
@@ -1538,14 +1543,14 @@ export const AIChatModal: React.FC<AIChatModalProps> = ({
     if (placeBelow) {
       height = Math.round(Math.min(maxPanelH, Math.max(220, spaceBelow)));
       top = Math.round(
-        Math.min(viewport.h - height - pad, Math.max(pad, belowTop))
+        Math.min(viewport.h - height - bottomSafe, Math.max(topSafe, belowTop))
       );
     } else {
       height = Math.round(Math.min(maxPanelH, Math.max(220, spaceAbove)));
       top = Math.round(
         Math.min(
-          viewport.h - height - pad,
-          Math.max(pad, cy - orbRadius - gap - height)
+          viewport.h - height - bottomSafe,
+          Math.max(topSafe, cy - orbRadius - gap - height)
         )
       );
     }
