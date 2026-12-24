@@ -3515,37 +3515,41 @@ export default function App() {
   const isOrbLockedInDesktopDashboardNav =
     isOrbInDashboardNav && !isMobileViewport;
   const isOrbMobileDashboard = isOrbInDashboardNav && isMobileViewport;
+  // On mobile (< 768px), lock the AI orb compactly to the bottom-left corner in Dashboard mode
+  // and whenever any detail modal or chat is open; only Spatial home keeps bottom-center.
+  const isOrbLockedMobileBottomLeft =
+    isMobileViewport &&
+    isLoggedIn &&
+    (isOrbInDashboardNav || hasAnyDetailModalOpen || isChatOpen);
+  const mobileBottomLeftOrbPos = {
+    x: -24,
+    y: Math.max(64, viewport.h - 98),
+  };
 
   const defaultDashboardNavOrbPos = isMobileViewport
-    ? mobileDashboardOrbPos
-      ? snapMobileDashboardOrbPos(
-          mobileDashboardOrbPos.x,
-          mobileDashboardOrbPos.y,
-          viewport.w,
-          viewport.h
-        )
-      : {
-          x: Math.max(8, viewport.w - 104),
-          y: viewport.h - 104,
-        }
+    ? mobileBottomLeftOrbPos
     : {
         x: -25,
         y: viewport.h - 108,
       };
 
-  const defaultOrbPos = isOrbInDashboardNav
-    ? defaultDashboardNavOrbPos
-    : isChatOpen
-      ? defaultChatOrbPos
-      : isOrbDockedTopRight
-        ? defaultDockedOrbPos
-        : defaultIdleOrbPos;
+  const defaultOrbPos = isOrbLockedMobileBottomLeft
+    ? mobileBottomLeftOrbPos
+    : isOrbInDashboardNav
+      ? defaultDashboardNavOrbPos
+      : isChatOpen
+        ? defaultChatOrbPos
+        : isOrbDockedTopRight
+          ? defaultDockedOrbPos
+          : defaultIdleOrbPos;
 
-  const activeOrbPos = orbPos
-    ? isOrbMobileDashboard
-      ? clampMobileDashboardOrbPos(orbPos.x, orbPos.y, viewport.w, viewport.h)
-      : clampOrbPos(orbPos.x, orbPos.y, viewport.w, viewport.h)
-    : defaultOrbPos;
+  const activeOrbPos = isOrbLockedMobileBottomLeft
+    ? mobileBottomLeftOrbPos
+    : orbPos
+      ? isOrbMobileDashboard
+        ? clampMobileDashboardOrbPos(orbPos.x, orbPos.y, viewport.w, viewport.h)
+        : clampOrbPos(orbPos.x, orbPos.y, viewport.w, viewport.h)
+      : defaultOrbPos;
 
   const activeOrbAnchorCenter = {
     x: activeOrbPos.x + 66,
@@ -5558,7 +5562,11 @@ export default function App() {
             data-ui-chrome
             initial={false}
             onPointerDown={(e) => {
-              if (isOrbVisible && !isOrbLockedInDesktopDashboardNav) {
+              if (
+                isOrbVisible &&
+                !isOrbLockedInDesktopDashboardNav &&
+                !isOrbLockedMobileBottomLeft
+              ) {
                 handleStartOrbDrag(e);
               }
             }}
@@ -5570,52 +5578,52 @@ export default function App() {
                     scale: 0.85,
                     opacity: 0,
                   }
-                : isOrbLockedInDesktopDashboardNav
+                : isOrbLockedMobileBottomLeft
                   ? {
-                      x: defaultDashboardNavOrbPos.x,
-                      y: defaultDashboardNavOrbPos.y,
-                      scale: 0.66,
+                      x: mobileBottomLeftOrbPos.x,
+                      y: mobileBottomLeftOrbPos.y,
+                      scale: hasUnreadOrbAlert ? 0.56 : 0.52,
                       opacity: 1,
                     }
-                  : isOrbMobileDashboard
+                  : isOrbLockedInDesktopDashboardNav
                     ? {
-                        x: activeOrbPos.x,
-                        y: activeOrbPos.y,
-                        scale: isDraggingOrb ? 0.66 : 0.6,
+                        x: defaultDashboardNavOrbPos.x,
+                        y: defaultDashboardNavOrbPos.y,
+                        scale: 0.66,
                         opacity: 1,
                       }
                     : isChatOpen
-                  ? {
-                      x: activeOrbPos.x,
-                      y: activeOrbPos.y,
-                      scale: isMobileViewport ? 0.62 : 0.72,
-                      opacity: 1,
-                    }
-                  : isOrbDockedTopRight
-                    ? {
-                        x: activeOrbPos.x,
-                        y: activeOrbPos.y,
-                        scale: hasUnreadOrbAlert
-                          ? isMobileViewport
-                            ? 0.68
-                            : 0.78
-                          : isMobileViewport
-                            ? 0.62
-                            : 0.7,
-                        opacity: 1,
-                      }
-                    : {
-                        x: activeOrbPos.x,
-                        y: activeOrbPos.y,
-                        scale: isMobileViewport
-                          ? hasUnreadOrbAlert
-                            ? 0.86
-                            : 0.82
-                          : hasUnreadOrbAlert
-                            ? 1.04
-                            : 1,
-                        opacity: 1,
-                      }
+                      ? {
+                          x: activeOrbPos.x,
+                          y: activeOrbPos.y,
+                          scale: isMobileViewport ? 0.62 : 0.72,
+                          opacity: 1,
+                        }
+                      : isOrbDockedTopRight
+                        ? {
+                            x: activeOrbPos.x,
+                            y: activeOrbPos.y,
+                            scale: hasUnreadOrbAlert
+                              ? isMobileViewport
+                                ? 0.68
+                                : 0.78
+                              : isMobileViewport
+                                ? 0.62
+                                : 0.7,
+                            opacity: 1,
+                          }
+                        : {
+                            x: activeOrbPos.x,
+                            y: activeOrbPos.y,
+                            scale: isMobileViewport
+                              ? hasUnreadOrbAlert
+                                ? 0.86
+                                : 0.82
+                              : hasUnreadOrbAlert
+                                ? 1.04
+                                : 1,
+                            opacity: 1,
+                          }
             }
             transition={
               isDraggingOrb
@@ -5630,12 +5638,15 @@ export default function App() {
                     }
             }
             className={`fixed top-0 left-0 touch-none ${
-              isLoggedIn &&
-              (isChatOpen || hasUnreadOrbAlert || isOrbDockedTopRight)
+              isLoggedIn && isChatOpen
                 ? 'z-[410]'
-                : isOrbInDashboardNav
+                : isOrbLockedMobileBottomLeft
                   ? 'z-[150]'
-                  : 'z-50'
+                  : isLoggedIn && (hasUnreadOrbAlert || isOrbDockedTopRight)
+                    ? 'z-[410]'
+                    : isOrbInDashboardNav
+                      ? 'z-[150]'
+                      : 'z-50'
             } ${isOrbVisible ? 'pointer-events-auto' : 'pointer-events-none'}`}
             style={{ width: '132px', height: '116px' }}
           >
