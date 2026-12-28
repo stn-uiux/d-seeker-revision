@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { AnimatePresence, motion } from 'motion/react';
 import {
   Check,
@@ -424,6 +425,191 @@ export const PartnerGalleryModal: React.FC<PartnerGalleryModalProps> = ({
     }
     return null;
   }, [hoveredPartnerId, pinnedPartnerId, pagePartners]);
+
+  // Mobile (< 768px) Bottom Sheet opens strictly on explicit tap (pinnedPartnerId)
+  const pinnedPartner = useMemo(() => {
+    if (!pinnedPartnerId) return null;
+    return (
+      pagePartners.find((p) => p.id === pinnedPartnerId) ??
+      partners.find((p) => p.id === pinnedPartnerId) ??
+      null
+    );
+  }, [pinnedPartnerId, pagePartners, partners]);
+
+  const renderPartnerDetailBody = (
+    partner: PartnerItem,
+    isMobileSheet = false
+  ) => (
+    <div className="flex flex-col md:flex-row items-stretch gap-4 sm:gap-5">
+      {/* Column 1: Partner Emblem & Quiet Status Summary */}
+      <div className="w-full md:w-[224px] shrink-0 flex flex-col justify-between gap-3 md:pr-5 md:border-r md:border-ds-ink/10">
+        <div className="flex items-center gap-3">
+          <div className="w-12 h-12 rounded-xl bg-paper-bg shadow-sm flex items-center justify-center shrink-0 p-1.5">
+            <PartnerLogoMark partner={partner} size="md" />
+          </div>
+          <div className="min-w-0">
+            <h3 className="font-display text-sm font-semibold text-ds-ink leading-snug truncate">
+              {partner.companyName}
+            </h3>
+            <p className="text-[11.5px] text-ds-ink/55 truncate mt-0.5">
+              {partner.industry}
+            </p>
+          </div>
+        </div>
+
+        <div className="flex items-center justify-between gap-2 text-xs pt-2 border-t border-ds-ink/8">
+          <div className="flex items-center gap-2">
+            <span
+              className={`inline-flex items-center gap-1 ${
+                partner.isUsed
+                  ? 'ds-accent-text font-semibold'
+                  : 'text-ds-ink/45'
+              }`}
+            >
+              {partner.isUsed && <Check className="w-3.5 h-3.5" />}
+              {partner.isUsed ? '사용 중' : '미사용'}
+            </span>
+            <span aria-hidden="true" className="text-ds-ink/25">
+              ·
+            </span>
+            <span
+              className={`inline-flex items-center gap-1 ${
+                partner.isManaged
+                  ? 'text-ds-ink font-medium'
+                  : 'text-ds-ink/45'
+              }`}
+            >
+              {partner.isManaged ? '관리 중' : '미관리'}
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={() => onToggleFavoritePartner(partner.id)}
+            aria-pressed={favoritePartnerSet.has(partner.id)}
+            title={
+              favoritePartnerSet.has(partner.id)
+                ? '중요 표시 해제'
+                : '중요 거래처로 표시'
+            }
+            className={`px-2 py-1 rounded-lg text-[11px] font-semibold inline-flex items-center gap-1 transition-all cursor-pointer border shrink-0 ${
+              favoritePartnerSet.has(partner.id)
+                ? 'bg-status-warning/18 border-status-warning/50 text-ds-ink'
+                : 'bg-ds-ink/[0.06] hover:bg-ds-ink/14 border-ds-ink/14 text-ds-ink/70 hover:text-ds-ink'
+            }`}
+          >
+            <Star
+              className={`w-3 h-3 shrink-0 ${
+                favoritePartnerSet.has(partner.id)
+                  ? 'text-status-warning fill-status-warning'
+                  : 'text-ds-ink/50'
+              }`}
+            />
+            <span>중요</span>
+          </button>
+        </div>
+      </div>
+
+      {/* Column 2: All 8 Required Metadata Fields */}
+      <div className="flex-1 min-w-0 grid grid-cols-[96px_1fr] sm:grid-cols-[106px_1fr] gap-y-2 sm:gap-y-1.5 gap-x-3 text-xs content-center">
+        <span className="text-ds-ink/48">회사명</span>
+        <span className="font-medium text-ds-ink truncate">
+          {partner.companyName}
+        </span>
+
+        <span className="text-ds-ink/48">구분</span>
+        <span className="text-ds-ink/90">{partner.category}</span>
+
+        <span className="text-ds-ink/48">사업자 등록번호</span>
+        <span className="text-ds-ink/90 tabular-nums font-mono text-[11.5px]">
+          {partner.bizNumber}
+        </span>
+
+        <span className="text-ds-ink/48">대표자</span>
+        <span className="text-ds-ink/90">{partner.ceo}</span>
+
+        <span className="text-ds-ink/48">비고</span>
+        <span
+          className={
+            isMobileSheet
+              ? 'text-ds-ink/78 break-words'
+              : 'text-ds-ink/78 truncate'
+          }
+        >
+          {partner.note}
+        </span>
+
+        <span className="text-ds-ink/48">연결 프로젝트</span>
+        <span className="text-ds-ink/90 tabular-nums">
+          {partner.linkedProjects.length > 0
+            ? `${partner.linkedProjects.length}건`
+            : '없음'}
+        </span>
+
+        <span className="text-ds-ink/48">사용 유무</span>
+        <span
+          className={
+            partner.isUsed ? 'text-ds-ink font-medium' : 'text-ds-ink/45'
+          }
+        >
+          {partner.isUsed ? '사용 중' : '미사용'}
+        </span>
+
+        <span className="text-ds-ink/48">관리 유무</span>
+        <span
+          className={
+            partner.isManaged ? 'text-ds-ink font-medium' : 'text-ds-ink/45'
+          }
+        >
+          {partner.isManaged ? '관리 중' : '미관리'}
+        </span>
+      </div>
+
+      {/* Column 3: Simultaneous Side-by-Side Linked Projects List */}
+      {partner.linkedProjects.length > 0 && (
+        <div
+          className={`w-full md:w-[300px] shrink-0 flex flex-col gap-2 md:pl-5 md:border-l md:border-ds-ink/10 ${
+            isMobileSheet ? 'pt-3 border-t border-ds-ink/10' : ''
+          }`}
+        >
+          <div className="flex items-center justify-between text-xs font-semibold text-ds-ink/88">
+            <span className="inline-flex items-center gap-1.5">
+              <Link2 className="w-3.5 h-3.5 ds-accent-icon" />
+              연결 프로젝트 ({partner.linkedProjects.length})
+            </span>
+          </div>
+          <div
+            className={`flex flex-col divide-y divide-ds-ink/8 ${
+              isMobileSheet
+                ? ''
+                : 'max-h-[144px] overflow-y-auto overflow-x-hidden mr-scroll pr-1'
+            }`}
+          >
+            {partner.linkedProjects.map((proj) => (
+              <button
+                key={proj.id}
+                type="button"
+                onClick={() => onSelectLinkedProject?.(partner, proj)}
+                title={`${proj.name} 프로젝트로 이동하기`}
+                className="group/proj w-full py-2.5 md:py-2 px-2 rounded-lg hover:bg-ds-ink/[0.08] flex items-center justify-between gap-2 text-xs text-left transition-colors cursor-pointer"
+              >
+                <span className="inline-flex items-center gap-1.5 min-w-0 text-ds-ink/88 group-hover/proj:text-ds-ink transition-colors">
+                  <Folder className="w-3.5 h-3.5 text-ds-ink/45 group-hover/proj:text-ds-accent shrink-0 transition-colors" />
+                  <span className="truncate">{proj.name}</span>
+                </span>
+                <span className="text-[11px] font-medium text-ds-ink/55 shrink-0 whitespace-nowrap group-hover/proj:hidden">
+                  {proj.status}
+                </span>
+                <span className="hidden group-hover/proj:inline-flex items-center gap-0.5 text-[11px] font-semibold ds-accent-text shrink-0 whitespace-nowrap">
+                  프로젝트 이동하기
+                  <ChevronRight className="w-3 h-3" />
+                </span>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+    </div>
+  );
 
   // Register new partner live
   const handleSubmitNewPartner = (e: React.FormEvent) => {
@@ -985,7 +1171,8 @@ export const PartnerGalleryModal: React.FC<PartnerGalleryModalProps> = ({
                   </div>
 
                   {/* ==================== INSPECTED PARTNER DETAIL + SIDE-BY-SIDE LINKED PROJECTS ==================== */}
-                  <div className="shrink-0 w-full flex items-start justify-center pb-2">
+                  {/* PC / Tablet (md+): inline detail card below carousel */}
+                  <div className="hidden md:flex shrink-0 w-full items-start justify-center pb-2">
                     {inspectedPartner ? (
                       <div
                         onMouseEnter={() => setIsTooltipHovered(true)}
@@ -996,216 +1183,42 @@ export const PartnerGalleryModal: React.FC<PartnerGalleryModalProps> = ({
                             : 'max-w-[660px]'
                         }`}
                       >
-                          {pinnedPartnerId === inspectedPartner.id && (
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setPinnedPartnerId(null);
-                                setIsTooltipHovered(false);
-                              }}
-                              aria-label="선택 해제"
-                              title="선택 해제 (회전 재개)"
-                              className="absolute top-3 right-3 w-7 h-7 rounded-full bg-ds-ink/8 hover:bg-ds-ink/18 text-ds-ink/60 hover:text-ds-ink flex items-center justify-center transition-colors cursor-pointer"
-                            >
-                              <X className="w-3.5 h-3.5" />
-                            </button>
-                          )}
-                          <div className="flex flex-col md:flex-row items-stretch gap-4 sm:gap-5">
-                            {/* Column 1: Partner Emblem & Quiet Status Summary */}
-                            <div className="w-full md:w-[224px] shrink-0 flex flex-col justify-between gap-3 md:pr-5 md:border-r md:border-ds-ink/10">
-                              <div className="flex items-center gap-3">
-                                <div className="w-12 h-12 rounded-xl bg-paper-bg shadow-sm flex items-center justify-center shrink-0 p-1.5">
-                                  <PartnerLogoMark
-                                    partner={inspectedPartner}
-                                    size="md"
-                                  />
-                                </div>
-                                <div className="min-w-0">
-                                  <h3 className="font-display text-sm font-semibold text-ds-ink leading-snug truncate">
-                                    {inspectedPartner.companyName}
-                                  </h3>
-                                  <p className="text-[11.5px] text-ds-ink/55 truncate mt-0.5">
-                                    {inspectedPartner.industry}
-                                  </p>
-                                </div>
-                              </div>
-
-                              <div className="flex items-center justify-between gap-2 text-xs pt-2 border-t border-ds-ink/8">
-                                <div className="flex items-center gap-2">
-                                  <span
-                                    className={`inline-flex items-center gap-1 ${
-                                      inspectedPartner.isUsed
-                                        ? 'ds-accent-text font-semibold'
-                                        : 'text-ds-ink/45'
-                                    }`}
-                                  >
-                                    {inspectedPartner.isUsed && (
-                                      <Check className="w-3.5 h-3.5" />
-                                    )}
-                                    {inspectedPartner.isUsed ? '사용 중' : '미사용'}
-                                  </span>
-                                  <span aria-hidden="true" className="text-ds-ink/25">
-                                    ·
-                                  </span>
-                                  <span
-                                    className={`inline-flex items-center gap-1 ${
-                                      inspectedPartner.isManaged
-                                        ? 'text-ds-ink font-medium'
-                                        : 'text-ds-ink/45'
-                                    }`}
-                                  >
-                                    {inspectedPartner.isManaged
-                                      ? '관리 중'
-                                      : '미관리'}
-                                  </span>
-                                </div>
-                                <button
-                                  type="button"
-                                  onClick={() =>
-                                    onToggleFavoritePartner(inspectedPartner.id)
-                                  }
-                                  aria-pressed={favoritePartnerSet.has(
-                                    inspectedPartner.id
-                                  )}
-                                  title={
-                                    favoritePartnerSet.has(inspectedPartner.id)
-                                      ? '중요 표시 해제'
-                                      : '중요 거래처로 표시'
-                                  }
-                                  className={`px-2 py-1 rounded-lg text-[11px] font-semibold inline-flex items-center gap-1 transition-all cursor-pointer border shrink-0 ${
-                                    favoritePartnerSet.has(inspectedPartner.id)
-                                      ? 'bg-status-warning/18 border-status-warning/50 text-ds-ink'
-                                      : 'bg-ds-ink/[0.06] hover:bg-ds-ink/14 border-ds-ink/14 text-ds-ink/70 hover:text-ds-ink'
-                                  }`}
-                                >
-                                  <Star
-                                    className={`w-3 h-3 shrink-0 ${
-                                      favoritePartnerSet.has(inspectedPartner.id)
-                                        ? 'text-status-warning fill-status-warning'
-                                        : 'text-ds-ink/50'
-                                    }`}
-                                  />
-                                  <span>중요</span>
-                                </button>
-                              </div>
-                            </div>
-
-                            {/* Column 2: All 8 Required Metadata Fields */}
-                            <div className="flex-1 min-w-0 grid grid-cols-[90px_1fr] sm:grid-cols-[106px_1fr] gap-y-1.5 gap-x-3 text-xs content-center">
-                              <span className="text-ds-ink/48">회사명</span>
-                              <span className="font-medium text-ds-ink truncate">
-                                {inspectedPartner.companyName}
-                              </span>
-
-                              <span className="text-ds-ink/48">구분</span>
-                              <span className="text-ds-ink/90">
-                                {inspectedPartner.category}
-                              </span>
-
-                              <span className="text-ds-ink/48">
-                                사업자 등록번호
-                              </span>
-                              <span className="text-ds-ink/90 tabular-nums font-mono text-[11.5px]">
-                                {inspectedPartner.bizNumber}
-                              </span>
-
-                              <span className="text-ds-ink/48">대표자</span>
-                              <span className="text-ds-ink/90">
-                                {inspectedPartner.ceo}
-                              </span>
-
-                              <span className="text-ds-ink/48">비고</span>
-                              <span className="text-ds-ink/78 truncate">
-                                {inspectedPartner.note}
-                              </span>
-
-                              <span className="text-ds-ink/48">연결 프로젝트</span>
-                              <span className="text-ds-ink/90 tabular-nums">
-                                {inspectedPartner.linkedProjects.length > 0
-                                  ? `${inspectedPartner.linkedProjects.length}건`
-                                  : '없음'}
-                              </span>
-
-                              <span className="text-ds-ink/48">사용 유무</span>
-                              <span
-                                className={
-                                  inspectedPartner.isUsed
-                                    ? 'text-ds-ink font-medium'
-                                    : 'text-ds-ink/45'
-                                }
-                              >
-                                {inspectedPartner.isUsed ? '사용 중' : '미사용'}
-                              </span>
-
-                              <span className="text-ds-ink/48">관리 유무</span>
-                              <span
-                                className={
-                                  inspectedPartner.isManaged
-                                    ? 'text-ds-ink font-medium'
-                                    : 'text-ds-ink/45'
-                                }
-                              >
-                                {inspectedPartner.isManaged
-                                  ? '관리 중'
-                                  : '미관리'}
-                              </span>
-                            </div>
-
-                            {/* Column 3: Simultaneous Side-by-Side Linked Projects List */}
-                            {inspectedPartner.linkedProjects.length > 0 && (
-                              <div className="w-full md:w-[300px] shrink-0 flex flex-col gap-2 md:pl-5 md:border-l md:border-ds-ink/10">
-                                <div className="flex items-center justify-between text-xs font-semibold text-ds-ink/88">
-                                  <span className="inline-flex items-center gap-1.5">
-                                    <Link2 className="w-3.5 h-3.5 ds-accent-icon" />
-                                    연결 프로젝트 ({inspectedPartner.linkedProjects.length})
-                                  </span>
-                                </div>
-                                <div className="flex flex-col divide-y divide-ds-ink/8 max-h-[144px] overflow-y-auto overflow-x-hidden mr-scroll pr-1">
-                                  {inspectedPartner.linkedProjects.map((proj) => (
-                                    <button
-                                      key={proj.id}
-                                      type="button"
-                                      onClick={() =>
-                                        onSelectLinkedProject?.(inspectedPartner, proj)
-                                      }
-                                      title={`${proj.name} 프로젝트로 이동하기`}
-                                      className="group/proj w-full py-2 px-2 rounded-lg hover:bg-ds-ink/[0.08] flex items-center justify-between gap-2 text-xs text-left transition-colors cursor-pointer"
-                                    >
-                                      <span className="inline-flex items-center gap-1.5 min-w-0 text-ds-ink/88 group-hover/proj:text-ds-ink transition-colors">
-                                        <Folder className="w-3.5 h-3.5 text-ds-ink/45 group-hover/proj:text-ds-accent shrink-0 transition-colors" />
-                                        <span className="truncate">
-                                          {proj.name}
-                                        </span>
-                                      </span>
-                                      <span className="text-[11px] font-medium text-ds-ink/55 shrink-0 whitespace-nowrap group-hover/proj:hidden">
-                                        {proj.status}
-                                      </span>
-                                      <span className="hidden group-hover/proj:inline-flex items-center gap-0.5 text-[11px] font-semibold ds-accent-text shrink-0 whitespace-nowrap">
-                                        프로젝트 이동하기
-                                        <ChevronRight className="w-3 h-3" />
-                                      </span>
-                                    </button>
-                                  ))}
-                                </div>
-                              </div>
-                            )}
-                          </div>
-                        </div>
+                        {pinnedPartnerId === inspectedPartner.id && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setPinnedPartnerId(null);
+                              setIsTooltipHovered(false);
+                            }}
+                            aria-label="선택 해제"
+                            title="선택 해제 (회전 재개)"
+                            className="absolute top-3 right-3 w-7 h-7 rounded-full bg-ds-ink/8 hover:bg-ds-ink/18 text-ds-ink/60 hover:text-ds-ink flex items-center justify-center transition-colors cursor-pointer"
+                          >
+                            <X className="w-3.5 h-3.5" />
+                          </button>
+                        )}
+                        {renderPartnerDetailBody(inspectedPartner, false)}
+                      </div>
                     ) : (
                       <div className="text-center flex flex-col items-center gap-1 px-2 py-6 sm:py-9 text-ds-ink/50">
                         <p className="text-xs font-medium text-ds-ink/75">
-                          <span className="sm:hidden">
-                            회전하는 기업 로고를 탭하면 상세 정보와 연결 프로젝트가 표시됩니다
-                          </span>
-                          <span className="hidden sm:inline">
-                            회전하는 기업 로고에 마우스를 올리거나 클릭하면 상세 정보와 연결 프로젝트가 표시됩니다
-                          </span>
+                          회전하는 기업 로고에 마우스를 올리거나 클릭하면 상세 정보와 연결 프로젝트가 표시됩니다
                         </p>
                         <p className="text-[11px] text-ds-ink/45 tabular-nums">
                           {safePage} / {totalPages} 페이지 · 좌우 화살표로 다음 거래처 묶음을 탐색하세요
                         </p>
                       </div>
                     )}
+                  </div>
+
+                  {/* Mobile (< 768px): compact hint below carousel (tapping any partner opens Bottom Sheet) */}
+                  <div className="md:hidden shrink-0 w-full text-center flex flex-col items-center gap-1 px-2 py-4 text-ds-ink/50">
+                    <p className="text-xs font-medium text-ds-ink/75">
+                      회전하는 기업 로고를 탭하면 상세 정보가 하단에서 열립니다
+                    </p>
+                    <p className="text-[11px] text-ds-ink/45 tabular-nums">
+                      {safePage} / {totalPages} 페이지 · 좌우 화살표로 다음 거래처 묶음을 탐색하세요
+                    </p>
                   </div>
                 </div>
               ) : (
@@ -1309,7 +1322,7 @@ export const PartnerGalleryModal: React.FC<PartnerGalleryModalProps> = ({
                                 </div>
 
                                 {isExpanded && partner.linkedProjects.length > 0 && (
-                                  <div className="mt-2.5 pt-2.5 border-t border-ds-ink/10 flex flex-wrap items-center gap-x-2.5 gap-y-1.5 pl-9 text-[11.5px]">
+                                  <div className="hidden md:flex mt-2.5 pt-2.5 border-t border-ds-ink/10 flex-wrap items-center gap-x-2.5 gap-y-1.5 pl-9 text-[11.5px]">
                                     <span className="inline-flex items-center gap-1 text-ds-ink/50 font-medium mr-1">
                                       <Link2 className="w-3 h-3 ds-accent-icon" />
                                       연결 프로젝트
@@ -1578,6 +1591,71 @@ export const PartnerGalleryModal: React.FC<PartnerGalleryModalProps> = ({
               </motion.div>
             )}
           </AnimatePresence>
+          {/* ==================== MOBILE (< 768px) PARTNER DETAIL BOTTOM SHEET (PORTALED) ==================== */}
+          {typeof document !== 'undefined' &&
+            createPortal(
+              <AnimatePresence>
+                {pinnedPartner && !isAddingPartner && (
+                  <motion.div
+                    key="mobile-partner-detail-sheet"
+                    data-ui-chrome
+                    initial={{ opacity: 0 }}
+                    animate={{ opacity: 1 }}
+                    exit={{ opacity: 0 }}
+                    transition={{ duration: 0.16 }}
+                    onPointerDown={(e) => e.stopPropagation()}
+                    onClick={() => {
+                      setPinnedPartnerId(null);
+                      setIsTooltipHovered(false);
+                    }}
+                    className="md:hidden fixed inset-0 z-[240] pointer-events-auto ds-modal-scrim flex items-end"
+                  >
+                    <motion.section
+                      role="dialog"
+                      aria-modal="true"
+                      aria-label={`${pinnedPartner.companyName} 상세 정보`}
+                      initial={{ y: '100%' }}
+                      animate={{ y: 0 }}
+                      exit={{ y: '100%' }}
+                      transition={{ type: 'spring', stiffness: 340, damping: 34 }}
+                      onClick={(e) => e.stopPropagation()}
+                      className="w-full max-h-[82dvh] rounded-t-3xl ds-sheet-up border-t border-ds-border shadow-2xl text-ds-ink flex flex-col overflow-hidden"
+                    >
+                      <div className="pt-2.5 pb-2 px-4 border-b border-ds-ink/10 flex flex-col gap-1.5 shrink-0">
+                        <span
+                          aria-hidden="true"
+                          className="w-10 h-1 rounded-full bg-ds-ink/20 mx-auto"
+                        />
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-display text-xs font-semibold text-ds-ink/70">
+                            거래처 상세 정보
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setPinnedPartnerId(null);
+                              setIsTooltipHovered(false);
+                            }}
+                            aria-label="거래처 상세 닫기"
+                            className="w-8 h-8 -mr-1 rounded-xl ds-btn-ghost flex items-center justify-center cursor-pointer"
+                          >
+                            <X className="w-4 h-4" />
+                          </button>
+                        </div>
+                      </div>
+
+                      <div
+                        data-scroll-area
+                        className="flex-1 min-h-0 overflow-y-auto mr-scroll p-4 pb-[max(1.25rem,env(safe-area-inset-bottom))]"
+                      >
+                        {renderPartnerDetailBody(pinnedPartner, true)}
+                      </div>
+                    </motion.section>
+                  </motion.div>
+                )}
+              </AnimatePresence>,
+              document.body
+            )}
         </motion.div>
       )}
     </AnimatePresence>
