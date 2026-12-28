@@ -107,7 +107,8 @@ export const MobileTypeFilterBar: React.FC<MobileTypeFilterBarProps> = ({
           {/* Horizontal swipeable type pills */}
           {quickStripCategories.map((item) => {
             const isSelected =
-              selectionMode === 'custom' && selectedSet.has(item.name);
+              selectionMode === 'all' ||
+              (selectionMode === 'custom' && selectedSet.has(item.name));
             return (
               <button
                 key={item.name}
@@ -292,18 +293,19 @@ export const MobileTypeFilterBar: React.FC<MobileTypeFilterBarProps> = ({
                       <div className="grid grid-cols-2 gap-2">
                         {sheetCategories.map((item) => {
                           const isSelected =
-                            selectionMode === 'custom' &&
-                            selectedSet.has(item.name);
+                            selectionMode === 'all' ||
+                            (selectionMode === 'custom' &&
+                              selectedSet.has(item.name));
                           return (
                             <button
                               key={item.name}
                               type="button"
                               onClick={() => onToggleType(item.name)}
                               aria-pressed={isSelected}
-                              className={`min-h-[46px] px-3 py-2 rounded-2xl flex items-center justify-between gap-2 text-left cursor-pointer transition-all active:scale-[0.98] ${
+                              className={`min-h-[46px] px-3 py-2 rounded-2xl flex items-center justify-between gap-2 text-left cursor-pointer transition-all active:scale-[0.98] border ${
                                 isSelected
-                                  ? 'ds-surface-card-active border-ds-accent'
-                                  : 'bg-ds-ink/[0.05] border border-ds-border-subtle'
+                                  ? 'ds-surface-card-active border-ds-accent/35'
+                                  : 'bg-ds-ink/[0.05] border-ds-border-subtle'
                               }`}
                             >
                               <span className="flex items-center gap-2 min-w-0">

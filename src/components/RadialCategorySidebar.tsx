@@ -465,7 +465,8 @@ export const RadialCategorySidebar: React.FC<RadialCategorySidebarProps> = ({
             {searchMatches.length > 0 ? (
               searchMatches.map((match) => {
                 const isSelected =
-                  selectionMode === 'custom' && selectedSet.has(match.name);
+                  selectionMode === 'all' ||
+                  (selectionMode === 'custom' && selectedSet.has(match.name));
                 return (
                   <div
                     key={match.name}
@@ -665,7 +666,8 @@ export const RadialCategorySidebar: React.FC<RadialCategorySidebarProps> = ({
         {visibleSlots.map(
           ({ slotIndex, item, delta, x, y, scale, opacity, zIndex }) => {
             const isExplicitlySelected =
-              selectionMode === 'custom' && selectedSet.has(item.name);
+              selectionMode === 'all' ||
+              (selectionMode === 'custom' && selectedSet.has(item.name));
             const isCenterFocus = Math.abs(delta) < 0.44;
             const key = N >= 15 ? item.name : `${item.name}-${slotIndex}`;
 
@@ -685,17 +687,17 @@ export const RadialCategorySidebar: React.FC<RadialCategorySidebarProps> = ({
                   opacity,
                   zIndex,
                   background: isExplicitlySelected
-                    ? 'linear-gradient(135deg, color-mix(in srgb, var(--ds-accent) 20%, var(--ds-surface-tab-active)) 0%, color-mix(in srgb, var(--ds-accent) 9%, var(--ds-surface-tab-active)) 100%)'
+                    ? 'linear-gradient(135deg, color-mix(in srgb, var(--ds-accent) 13%, var(--ds-surface-tab-active)) 0%, color-mix(in srgb, var(--ds-accent) 6%, var(--ds-surface-tab-active)) 100%)'
                     : isCenterFocus
                       ? 'var(--ds-surface-tab-active)'
                       : 'color-mix(in srgb, var(--ds-surface-tab-active) 82%, var(--ds-surface-deep))',
                   border: isExplicitlySelected
-                    ? '1.5px solid var(--ds-accent)'
+                    ? '1px solid color-mix(in srgb, var(--ds-accent) 36%, transparent)'
                     : isCenterFocus
                       ? '1px solid color-mix(in srgb, var(--ds-ink) 24%, transparent)'
                       : '1px solid color-mix(in srgb, var(--ds-ink) 12%, transparent)',
                   boxShadow: isExplicitlySelected
-                    ? '0 10px 24px -6px color-mix(in srgb, var(--ds-accent) 34%, transparent), inset 0 1px 0 color-mix(in srgb, var(--ds-ink) 18%, transparent)'
+                    ? '0 8px 20px -8px color-mix(in srgb, var(--ds-accent) 20%, transparent), inset 0 1px 0 color-mix(in srgb, var(--ds-ink) 12%, transparent)'
                     : isCenterFocus
                       ? '0 10px 26px -8px rgba(0, 0, 0, 0.22), inset 0 1px 0 color-mix(in srgb, var(--ds-ink) 16%, transparent)'
                       : '0 4px 12px -6px rgba(0, 0, 0, 0.1)',

@@ -1583,11 +1583,10 @@ export const FolderBrowserModal: React.FC<FolderBrowserModalProps> = ({
                   </div>
                 </div>
 
-                {/* Selected Type Chips Bar (always visible on desktop; on mobile only when custom/none to keep doc list spacious) */}
+                {/* Selected Type Chips Bar (shown only when custom/none types are active or an action toast is visible) */}
+                {(typeSelectionMode !== 'all' || Boolean(actionToast)) && (
                 <div
-                  className={`${
-                    typeSelectionMode === 'all' ? 'hidden md:flex' : 'flex'
-                  } px-3.5 sm:px-5 py-2 sm:py-2.5 border-b border-ds-border-subtle flex-wrap items-center justify-between gap-2 shrink-0 min-h-[40px] sm:min-h-[44px]`}
+                  className="flex px-3.5 sm:px-5 py-2 sm:py-2.5 border-b border-ds-border-subtle flex-wrap items-center justify-between gap-2 shrink-0 min-h-[40px] sm:min-h-[44px]"
                 >
                   {typeSelectionMode === 'custom' &&
                   selectedCategoryTypes.length > 0 ? (
@@ -1644,24 +1643,16 @@ export const FolderBrowserModal: React.FC<FolderBrowserModalProps> = ({
                         전체 선택
                       </button>
                     </div>
-                  ) : (
-                    <div className="flex items-center justify-between w-full gap-2 text-[11.5px] text-ds-ink/52">
-                      <span>
-                        {actionToast ? (
-                          <span className="inline-flex items-center gap-1.5 font-semibold ds-accent-text">
-                            <CheckCircle2 className="w-3.5 h-3.5" />
-                            <span>{actionToast}</span>
-                          </span>
-                        ) : (
-                          '전체 유형이 선택되어 있습니다. 왼쪽에서 특정 유형을 누르면 해당 유형만 모아볼 수 있습니다.'
-                        )}
-                      </span>
-                      <span className="tabular-nums shrink-0 font-semibold ds-accent-text">
-                        {viewMode === 'list' ? '리스트 보기' : '카드 보기'} · 전체 선택 중
+                  ) : actionToast ? (
+                    <div className="flex items-center w-full gap-2 text-[11.5px]">
+                      <span className="inline-flex items-center gap-1.5 font-semibold ds-accent-text">
+                        <CheckCircle2 className="w-3.5 h-3.5" />
+                        <span>{actionToast}</span>
                       </span>
                     </div>
-                  )}
+                  ) : null}
                 </div>
+                )}
 
                 {/* Multi-Select Faceted Filter Bar (프로젝트 · 부서 · 게시자 — OR within, AND across) */}
                 <div
@@ -2490,10 +2481,10 @@ export const FolderBrowserModal: React.FC<FolderBrowserModalProps> = ({
                           })}
                         </div>
 
-                        {/* Desktop / Tablet Landscape 8-Column Table (md+) */}
+                        {/* Desktop / Tablet Landscape Table (md+, 호버 시 우측 플로팅 관리 바) */}
                         <div className="hidden md:block w-full h-full overflow-x-auto mr-scroll">
-                        <table className="w-full min-w-[880px] border-collapse text-left text-xs">
-                          <thead className="sticky top-0 z-10 ds-modal-shell border-b border-ds-ink/14 text-[11px] text-ds-ink/65">
+                        <table className="w-full min-w-[760px] border-collapse text-left text-xs">
+                          <thead className="sticky top-0 z-30 ds-modal-shell border-b border-ds-ink/14 text-[11px] text-ds-ink/65">
                             <tr>
                               {(
                                 [
@@ -2570,10 +2561,9 @@ export const FolderBrowserModal: React.FC<FolderBrowserModalProps> = ({
                               })}
                               <th
                                 scope="col"
-                                className="px-3 py-2.5 font-semibold text-right whitespace-nowrap w-[160px]"
-                              >
-                                관리
-                              </th>
+                                aria-label="관리"
+                                className="w-0 p-0"
+                              />
                             </tr>
                           </thead>
 
@@ -2743,26 +2733,34 @@ export const FolderBrowserModal: React.FC<FolderBrowserModalProps> = ({
                                     </span>
                                   </td>
 
-                                  {/* 8. 관리 (AS-IS 스타일 권한별 인라인 아이콘) */}
-                                  <td className="px-3 py-2.5 text-right whitespace-nowrap">
-                                    <div className="inline-flex justify-end">
-                                      <DocumentInlineActions
-                                        doc={doc}
-                                        viewer={viewerContext}
-                                        onDownload={handleDownloadDocument}
-                                        onEditInfo={(target) =>
-                                          setEditingInfoDocId(target.id)
-                                        }
-                                        onManageScope={(target) =>
-                                          setManagingScopeDocId(target.id)
-                                        }
-                                        onAddToUserFolder={(target) =>
-                                          setAddingFolderDocId(target.id)
-                                        }
-                                        onRequestDelete={(target) =>
-                                          setDeleteRequestDocId(target.id)
-                                        }
-                                      />
+                                  {/* 8. 관리 (tr 호버 시 보이는 표의 제일 우측에 플로팅 노출) */}
+                                  <td className="sticky right-0 z-20 w-0 p-0 align-middle border-0 pointer-events-none">
+                                    <div className="relative w-0 h-0">
+                                      <div
+                                        className="absolute right-2 top-1/2 -translate-y-1/2 flex items-center px-1.5 py-1 rounded-xl ds-modal-shell border border-ds-border-subtle shadow-[0_8px_22px_-6px_rgba(0,0,0,0.45)] opacity-0 translate-x-1 pointer-events-none group-hover:opacity-100 group-hover:translate-x-0 group-hover:pointer-events-auto group-focus-within:opacity-100 group-focus-within:translate-x-0 group-focus-within:pointer-events-auto transition-all duration-150 whitespace-nowrap"
+                                        style={{
+                                          backdropFilter: 'blur(16px)',
+                                          WebkitBackdropFilter: 'blur(16px)',
+                                        }}
+                                      >
+                                        <DocumentInlineActions
+                                          doc={doc}
+                                          viewer={viewerContext}
+                                          onDownload={handleDownloadDocument}
+                                          onEditInfo={(target) =>
+                                            setEditingInfoDocId(target.id)
+                                          }
+                                          onManageScope={(target) =>
+                                            setManagingScopeDocId(target.id)
+                                          }
+                                          onAddToUserFolder={(target) =>
+                                            setAddingFolderDocId(target.id)
+                                          }
+                                          onRequestDelete={(target) =>
+                                            setDeleteRequestDocId(target.id)
+                                          }
+                                        />
+                                      </div>
                                     </div>
                                   </td>
                                 </tr>
@@ -2859,7 +2857,27 @@ export const FolderBrowserModal: React.FC<FolderBrowserModalProps> = ({
                 : 'max-w-[1360px]'
             }`}
           >
-            {/* LEFT: MINIATURIZED ANCESTOR LEVEL STACKS (desktop/tablet; mobile uses top breadcrumb + back button) */}
+            {/* MOBILE LEFT: COMPACT BACK TO PREVIOUS FOLDER BUTTON (symmetrical to right + 새 폴더) */}
+            {ancestorLevels.length > 0 && (
+              <div className="sm:hidden shrink-0 pb-1.5">
+                <button
+                  type="button"
+                  onClick={handleGoUpOneLevel}
+                  aria-label={`${ancestorLevels[ancestorLevels.length - 1].parentLabel} 폴더로 돌아가기`}
+                  title={`${ancestorLevels[ancestorLevels.length - 1].parentLabel} 폴더로 돌아가기`}
+                  className="w-[46px] h-[76px] rounded-lg border ds-surface-deep hover:border-ds-border-accent text-ds-ink/85 hover:text-ds-ink active:scale-95 flex flex-col items-center justify-center gap-1 px-1 transition-all cursor-pointer shadow-lg"
+                >
+                  <span className="w-6 h-6 rounded-full bg-ds-ink/12 border border-ds-ink/20 flex items-center justify-center shrink-0">
+                    <ArrowLeft className="w-3.5 h-3.5" />
+                  </span>
+                  <span className="text-[9px] font-medium leading-tight text-center w-full truncate">
+                    {ancestorLevels[ancestorLevels.length - 1].parentLabel}
+                  </span>
+                </button>
+              </div>
+            )}
+
+            {/* LEFT: MINIATURIZED ANCESTOR LEVEL STACKS (desktop/tablet) */}
             <AnimatePresence initial={false}>
               {ancestorLevels.map((lvl) => {
                 // Show up to 5 representative mini folders around the elevated folder so dense levels stay compact!
@@ -2936,12 +2954,12 @@ export const FolderBrowserModal: React.FC<FolderBrowserModalProps> = ({
                                 damping: 22,
                               }}
                               title={mini.name}
-                              className={`relative w-[36px] h-[46px] rounded-b-xs rounded-tr-xs rounded-tl-none border transition-shadow cursor-pointer ${
+                              className={`group/mini relative w-[36px] h-[46px] rounded-b-xs rounded-tr-xs rounded-tl-none border transition-shadow cursor-pointer hover:z-40 ${
                                 mIdx > 0 ? '-ml-3.5' : ''
                               } ${
                                 isEntered
                                   ? 'z-20 border-ds-ink/65'
-                                  : 'z-10 border-ds-ink/18 opacity-72 hover:opacity-95'
+                                  : 'z-10 border-ds-ink/18 opacity-72 hover:opacity-100'
                               }`}
                               style={{
                                 background: pal.front,
@@ -2951,6 +2969,13 @@ export const FolderBrowserModal: React.FC<FolderBrowserModalProps> = ({
                                   : `0 4px 12px ${alpha(FOUNDATION_COLORS.black, 0.45)}`,
                               }}
                             >
+                              {/* Instant Custom Hover Tooltip showing exact folder name */}
+                              <span
+                                role="tooltip"
+                                className="pointer-events-none opacity-0 group-hover/mini:opacity-100 group-focus-visible/mini:opacity-100 transition-opacity duration-150 absolute -top-9 left-1/2 -translate-x-1/2 z-50 px-2.5 py-1 rounded-lg ds-modal-shell border border-ds-ink/20 shadow-xl text-[11px] font-semibold text-ds-ink whitespace-nowrap"
+                              >
+                                {mini.name}
+                              </span>
                               {/* Miniature beveled folder tab ear + metallic accent strip */}
                               <span
                                 className="absolute -top-[7px] -left-[1px] w-4 h-[9px] rounded-t-xs border-t border-l border-r border-ds-ink/25 overflow-hidden"
