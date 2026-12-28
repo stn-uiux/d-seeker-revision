@@ -5556,8 +5556,8 @@ export default function App() {
         const isOrbVisible =
           isLoggedIn &&
           !(
-            (isProfileEditOpen || mobileSubOverlayCount > 0) &&
-            isMobileViewport &&
+            ((isProfileEditOpen && isMobileViewport) ||
+              (mobileSubOverlayCount > 0 && viewport.w < 1024)) &&
             !isChatOpen
           );
         const showOrbToast = Boolean(
