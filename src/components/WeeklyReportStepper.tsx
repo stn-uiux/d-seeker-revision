@@ -447,7 +447,7 @@ export const WeeklyReportStepper: React.FC<WeeklyReportStepperProps> = ({
         <div className="flex items-center justify-between gap-2">
           <nav
             aria-label="주간보고 작성 흐름"
-            className="flex items-center gap-1 overflow-x-auto py-1 -my-1 flex-1 min-w-0"
+            className="flex items-center justify-between sm:justify-start gap-0.5 sm:gap-1 py-1 -my-1 flex-1 min-w-0"
           >
             {FLOW_STEPS.map((item, idx) => {
               const active = step === item.id;
@@ -461,7 +461,7 @@ export const WeeklyReportStepper: React.FC<WeeklyReportStepperProps> = ({
                     type="button"
                     onClick={() => onStepChange(item.id)}
                     aria-current={active ? 'step' : undefined}
-                    className={`group rounded-full pl-1.5 pr-3.5 py-1.5 flex items-center gap-2 shrink-0 cursor-pointer ${
+                    className={`group rounded-2xl sm:rounded-full px-1.5 py-1.5 sm:pl-1.5 sm:pr-3.5 sm:py-1.5 min-w-[44px] sm:min-w-0 flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-2 shrink-0 cursor-pointer ${
                       active
                         ? 'ds-stepper-node-active'
                         : done
@@ -484,7 +484,7 @@ export const WeeklyReportStepper: React.FC<WeeklyReportStepperProps> = ({
                         <Icon className="w-3.5 h-3.5" />
                       )}
                     </span>
-                    <span className="text-xs font-bold tracking-tight whitespace-nowrap">
+                    <span className="text-[10.5px] sm:text-xs font-bold tracking-tight whitespace-nowrap leading-none">
                       {item.label}
                     </span>
                   </button>
@@ -494,7 +494,7 @@ export const WeeklyReportStepper: React.FC<WeeklyReportStepperProps> = ({
                       viewBox="0 0 22 12"
                       fill="none"
                       aria-hidden="true"
-                      className={`w-4.5 h-3 shrink-0 transition-colors ${
+                      className={`w-3 sm:w-4.5 h-2.5 sm:h-3 shrink-0 transition-colors ${
                         connectorLit ? 'ds-accent-icon' : 'text-ds-ink/22'
                       }`}
                     >
