@@ -197,7 +197,7 @@ export const DashboardIconSidebar: React.FC<DashboardIconSidebarProps> = ({
                 aria-current={active ? 'page' : undefined}
                 className={`group relative w-full py-2 px-1 rounded-2xl flex flex-col items-center justify-center gap-1 transition-all cursor-pointer ${
                   active
-                    ? 'bg-ds-accent/16 text-ds-ink shadow-xs'
+                    ? 'ds-nav-item-active bg-ds-accent/16 text-ds-ink shadow-xs'
                     : 'text-ds-ink/60 hover:text-ds-ink hover:bg-ds-ink/[0.08]'
                 }`}
               >

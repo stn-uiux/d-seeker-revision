@@ -80,8 +80,8 @@
        TIER 1: FOUNDATION PRIMITIVES (--fd-*)
        Initial SSR/first-paint defaults synchronized with foundation.ts
        ======================================================================== */
-    --fd-font-display: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
-    --fd-font-body: 'DM Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+    --fd-font-display: 'Pretendard Variable', Pretendard, -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+    --fd-font-body: 'Pretendard Variable', Pretendard, -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
     --fd-font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 
     --fd-text-primary: #ffffff;
@@ -111,6 +111,9 @@
     --fd-radius-3xl: 28px;
     --fd-radius-4xl: 32px;
     --fd-radius-full: 9999px;
+
+    /* Unified Component Button Radius Token (all .ds-btn-* action buttons share 12px unless explicitly rounded-full) */
+    --cmp-btn-radius: var(--fd-radius-md);
 
     --fd-blur-xs: 4px;
     --fd-blur-sm: 10px;
@@ -479,6 +482,40 @@
   background-blend-mode: normal;
   mix-blend-mode: multiply;
   opacity: min(1, calc(var(--ds-dashboard-wave-opacity, 0.15) * 4.5));
+}
+
+/* D-Seeker Signature ('지금') Theme: Cyan -> Blue -> Violet Active Gradient Accents */
+:root[data-ds-theme="current"] .ds-btn-accent {
+  background: linear-gradient(135deg, #22d3ee 0%, #3b82f6 52%, #8b5cf6 100%);
+  color: #ffffff;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  box-shadow: 0 6px 20px -4px rgba(59, 130, 246, 0.45);
+}
+
+:root[data-ds-theme="current"] .ds-btn-accent:hover {
+  background: linear-gradient(135deg, #38bdf8 0%, #4f46e5 55%, #9333ea 100%);
+}
+
+:root[data-ds-theme="current"] .ds-nav-item-active {
+  background: linear-gradient(135deg, #22d3ee 0%, #3b82f6 52%, #8b5cf6 100%) !important;
+  color: #ffffff !important;
+  box-shadow: 0 8px 22px -6px rgba(139, 92, 246, 0.55);
+}
+
+:root[data-ds-theme="current"] .ds-nav-item-active svg,
+:root[data-ds-theme="current"] .ds-nav-item-active span {
+  color: #ffffff !important;
+}
+
+:root[data-ds-theme="current"] .ds-surface-card-active {
+  background: linear-gradient(
+    135deg,
+    rgba(34, 211, 238, 0.2) 0%,
+    rgba(59, 130, 246, 0.22) 52%,
+    rgba(139, 92, 246, 0.24) 100%
+  );
+  border-color: rgba(56, 189, 248, 0.34);
+  box-shadow: 0 6px 20px -6px rgba(139, 92, 246, 0.32);
 }
 
 /* 2D flat Dashboard Mode cards can safely use GPU backdrop blur (never inside 3D preserve-3d walls) */

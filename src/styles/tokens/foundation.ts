@@ -47,21 +47,21 @@ export const FOUNDATION_COLORS = {
     950: '#020617',
   },
 
-  /** Deep Luminous Navy — base palette for '지금' (Luminous Hall) */
+  /** Deep Midnight Obsidian-Navy — sleek dark base palette for '지금' (D-Seeker Signature) */
   navy: {
-    950: '#020617',
-    925: '#070d24',
-    900: '#091224',
-    850: '#0d1526',
-    800: '#0e1933',
-    750: '#101e38',
-    700: '#121e38',
-    650: '#15284c',
-    600: '#1a2640',
-    500: '#2445b5',
-    400: '#406098',
-    200: '#c4dcff',
-    100: '#d4e4ff',
+    950: '#060913',
+    925: '#0a0f1d',
+    900: '#0d1324',
+    850: '#10182c',
+    800: '#141d34',
+    750: '#17223d',
+    700: '#1b2745',
+    650: '#213054',
+    600: '#273860',
+    500: '#354d82',
+    400: '#4f6aa3',
+    200: '#cbd5e1',
+    100: '#e2e8f0',
   },
 
   /** Ocean Teal — coastal accent reference */
@@ -436,79 +436,79 @@ export const DOC_GRAPHIC_PALETTE = {
     frontBottom: '#f1ede4',
   },
 
-  // Custom 3D archival folder palettes — Dark Mode themes (original glossy archival palette)
+  // Custom 3D archival folder palettes — Dark Mode themes (luminous frosted cyan / violet / mint)
   archivalFolders: [
     {
-      name: '샴페인 브론즈',
-      back: 'linear-gradient(165deg, rgba(64, 52, 42, 0.92) 0%, rgba(30, 24, 20, 0.96) 100%)',
+      name: '오로라 민트',
+      back: 'linear-gradient(165deg, rgba(20, 78, 76, 0.94) 0%, rgba(12, 34, 42, 0.96) 100%)',
       front:
-        'linear-gradient(155deg, rgba(84, 68, 54, 0.72) 0%, rgba(36, 30, 26, 0.82) 52%, rgba(18, 16, 15, 0.94) 100%)',
+        'linear-gradient(155deg, rgba(52, 211, 153, 0.62) 0%, rgba(20, 148, 136, 0.72) 48%, rgba(15, 38, 52, 0.94) 100%)',
       innerVoid:
-        'linear-gradient(180deg, rgba(10, 9, 8, 0.88) 0%, rgba(28, 23, 19, 0.72) 100%)',
-      accent: '#E2B478',
-      accentSoft: 'rgba(226, 180, 120, 0.24)',
-      glow: 'rgba(226, 180, 120, 0.34)',
-      swatch: '#D9A76A',
+        'linear-gradient(180deg, rgba(8, 22, 28, 0.88) 0%, rgba(18, 56, 56, 0.7) 100%)',
+      accent: '#34D399',
+      accentSoft: 'rgba(52, 211, 153, 0.24)',
+      glow: 'rgba(52, 211, 153, 0.36)',
+      swatch: '#10B981',
     },
     {
-      name: '글래스 코발트',
-      back: 'linear-gradient(165deg, rgba(32, 48, 72, 0.92) 0%, rgba(15, 22, 36, 0.96) 100%)',
+      name: '프로스트 시안블루',
+      back: 'linear-gradient(165deg, rgba(24, 72, 118, 0.94) 0%, rgba(14, 28, 52, 0.96) 100%)',
       front:
-        'linear-gradient(155deg, rgba(52, 78, 114, 0.7) 0%, rgba(22, 34, 54, 0.82) 52%, rgba(12, 18, 30, 0.94) 100%)',
+        'linear-gradient(155deg, rgba(56, 189, 248, 0.68) 0%, rgba(37, 99, 235, 0.72) 48%, rgba(16, 28, 56, 0.94) 100%)',
       innerVoid:
-        'linear-gradient(180deg, rgba(7, 11, 20, 0.88) 0%, rgba(18, 28, 44, 0.72) 100%)',
-      accent: '#60C3FF',
-      accentSoft: 'rgba(96, 195, 255, 0.24)',
-      glow: 'rgba(96, 195, 255, 0.36)',
+        'linear-gradient(180deg, rgba(8, 16, 32, 0.88) 0%, rgba(20, 52, 92, 0.72) 100%)',
+      accent: '#38BDF8',
+      accentSoft: 'rgba(56, 189, 248, 0.24)',
+      glow: 'rgba(56, 189, 248, 0.38)',
       swatch: '#38BDF8',
     },
     {
-      name: '월넛 에스프레소',
-      back: 'linear-gradient(165deg, rgba(58, 40, 32, 0.92) 0%, rgba(26, 18, 15, 0.96) 100%)',
+      name: '라벤더 바이올렛',
+      back: 'linear-gradient(165deg, rgba(66, 46, 114, 0.94) 0%, rgba(22, 18, 48, 0.96) 100%)',
       front:
-        'linear-gradient(155deg, rgba(78, 54, 42, 0.72) 0%, rgba(36, 25, 20, 0.84) 52%, rgba(18, 13, 11, 0.94) 100%)',
+        'linear-gradient(155deg, rgba(167, 139, 250, 0.66) 0%, rgba(109, 40, 217, 0.72) 48%, rgba(22, 18, 50, 0.94) 100%)',
       innerVoid:
-        'linear-gradient(180deg, rgba(12, 8, 6, 0.9) 0%, rgba(30, 20, 16, 0.72) 100%)',
-      accent: '#F59E6C',
-      accentSoft: 'rgba(245, 158, 108, 0.24)',
-      glow: 'rgba(245, 158, 108, 0.34)',
-      swatch: '#D97757',
+        'linear-gradient(180deg, rgba(14, 10, 30, 0.9) 0%, rgba(46, 32, 82, 0.72) 100%)',
+      accent: '#C4B5FD',
+      accentSoft: 'rgba(167, 139, 250, 0.24)',
+      glow: 'rgba(139, 92, 246, 0.38)',
+      swatch: '#8B5CF6',
     },
     {
-      name: '옵시디언 티타늄',
-      back: 'linear-gradient(165deg, rgba(48, 54, 66, 0.92) 0%, rgba(20, 24, 32, 0.96) 100%)',
+      name: '스틸 사파이어',
+      back: 'linear-gradient(165deg, rgba(38, 58, 92, 0.94) 0%, rgba(16, 24, 42, 0.96) 100%)',
       front:
-        'linear-gradient(155deg, rgba(68, 76, 92, 0.68) 0%, rgba(28, 33, 42, 0.82) 52%, rgba(14, 17, 24, 0.94) 100%)',
+        'linear-gradient(155deg, rgba(96, 165, 250, 0.56) 0%, rgba(44, 68, 112, 0.76) 52%, rgba(16, 22, 40, 0.94) 100%)',
       innerVoid:
-        'linear-gradient(180deg, rgba(8, 10, 14, 0.9) 0%, rgba(22, 26, 34, 0.72) 100%)',
-      accent: '#CBD5E1',
-      accentSoft: 'rgba(203, 213, 225, 0.22)',
-      glow: 'rgba(203, 213, 225, 0.3)',
-      swatch: '#94A3B8',
+        'linear-gradient(180deg, rgba(10, 14, 26, 0.9) 0%, rgba(26, 40, 68, 0.72) 100%)',
+      accent: '#93C5FD',
+      accentSoft: 'rgba(147, 197, 253, 0.22)',
+      glow: 'rgba(96, 165, 250, 0.32)',
+      swatch: '#60A5FA',
     },
     {
-      name: '딥 에메랄드',
-      back: 'linear-gradient(165deg, rgba(24, 58, 52, 0.92) 0%, rgba(12, 28, 26, 0.96) 100%)',
+      name: '에메랄드 글래스',
+      back: 'linear-gradient(165deg, rgba(20, 82, 74, 0.94) 0%, rgba(12, 32, 36, 0.96) 100%)',
       front:
-        'linear-gradient(155deg, rgba(36, 82, 72, 0.7) 0%, rgba(18, 42, 38, 0.82) 52%, rgba(10, 22, 20, 0.94) 100%)',
+        'linear-gradient(155deg, rgba(45, 212, 191, 0.62) 0%, rgba(13, 148, 136, 0.72) 50%, rgba(14, 34, 42, 0.94) 100%)',
       innerVoid:
-        'linear-gradient(180deg, rgba(6, 15, 14, 0.9) 0%, rgba(16, 36, 32, 0.72) 100%)',
-      accent: '#4ADEA8',
-      accentSoft: 'rgba(74, 222, 168, 0.24)',
-      glow: 'rgba(74, 222, 168, 0.34)',
-      swatch: '#34D399',
+        'linear-gradient(180deg, rgba(8, 22, 26, 0.9) 0%, rgba(18, 58, 56, 0.72) 100%)',
+      accent: '#2DD4BF',
+      accentSoft: 'rgba(45, 212, 191, 0.24)',
+      glow: 'rgba(45, 212, 191, 0.34)',
+      swatch: '#14B8A6',
     },
     {
-      name: '인디고 벨벳',
-      back: 'linear-gradient(165deg, rgba(46, 40, 74, 0.92) 0%, rgba(20, 18, 36, 0.96) 100%)',
+      name: '코스믹 퍼플',
+      back: 'linear-gradient(165deg, rgba(76, 42, 108, 0.94) 0%, rgba(24, 16, 44, 0.96) 100%)',
       front:
-        'linear-gradient(155deg, rgba(68, 58, 106, 0.7) 0%, rgba(30, 26, 52, 0.82) 52%, rgba(14, 13, 26, 0.94) 100%)',
+        'linear-gradient(155deg, rgba(192, 132, 252, 0.6) 0%, rgba(126, 34, 206, 0.72) 50%, rgba(24, 16, 46, 0.94) 100%)',
       innerVoid:
-        'linear-gradient(180deg, rgba(9, 8, 18, 0.9) 0%, rgba(24, 20, 42, 0.72) 100%)',
-      accent: '#B49BFF',
-      accentSoft: 'rgba(180, 155, 255, 0.24)',
-      glow: 'rgba(180, 155, 255, 0.34)',
-      swatch: '#A78BFA',
+        'linear-gradient(180deg, rgba(16, 10, 28, 0.9) 0%, rgba(52, 28, 78, 0.72) 100%)',
+      accent: '#D8B4FE',
+      accentSoft: 'rgba(216, 180, 254, 0.24)',
+      glow: 'rgba(168, 85, 247, 0.34)',
+      swatch: '#A855F7',
     },
   ] as const,
 
@@ -637,8 +637,8 @@ export const DOC_GRAPHIC_PALETTE = {
 
 export const FOUNDATION_TYPOGRAPHY = {
   fontFamily: {
-    display: "'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif",
-    body: "'DM Sans', -apple-system, BlinkMacSystemFont, sans-serif",
+    display: "'Pretendard Variable', Pretendard, -apple-system, BlinkMacSystemFont, system-ui, sans-serif",
+    body: "'Pretendard Variable', Pretendard, -apple-system, BlinkMacSystemFont, system-ui, sans-serif",
     mono: "ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace",
   },
   fontSize: {
