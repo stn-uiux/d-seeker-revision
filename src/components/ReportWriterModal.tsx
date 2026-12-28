@@ -543,35 +543,35 @@ export const ReportWriterModal: React.FC<ReportWriterModalProps> = ({
           {screen === 'hub' && (
             <div
               data-scroll-area
-              className="flex-1 min-h-0 overflow-y-auto mr-scroll px-5 sm:px-8 py-8 sm:py-12"
+              className="flex-1 min-h-0 overflow-y-auto mr-scroll px-4 sm:px-8 py-5 sm:py-12"
             >
-              <div className="max-w-[960px] mx-auto flex flex-col gap-10">
+              <div className="max-w-[960px] mx-auto flex flex-col gap-6 sm:gap-10">
                 {/* Centered Hero Prompt (Matches Reference Screenshot) */}
-                <div className="text-center flex flex-col items-center gap-2">
-                  <h2 className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-ds-ink text-balance">
+                <div className="text-center flex flex-col items-center gap-1.5 sm:gap-2">
+                  <h2 className="font-display text-xl sm:text-3xl font-bold tracking-tight text-ds-ink text-balance">
                     어떤 보고서를 작성할까요?
                   </h2>
-                  <p className="text-sm text-ds-ink/65">
+                  <p className="text-xs sm:text-sm text-ds-ink/65">
                     업무에 필요한 보고서를 쉽고 빠르게 작성하세요.
                   </p>
                 </div>
 
-                {/* 3 Primary Report Type Action Cards (Real-3D Animated Frosted Glass Icons) */}
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                {/* 3 Primary Report Type Action Cards (Horizontal compact row on mobile, 3-col vertical cards on sm+) */}
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 sm:gap-4">
                   {/* Card 1: 주간보고 */}
                   <button
                     type="button"
                     onClick={() => handleOpenNew('weekly')}
-                    className="group rounded-2xl bg-ds-surface hover:bg-ds-surface-hover border border-ds-ink/14 hover:border-blue-400/55 px-6 py-7 flex flex-col items-center text-center gap-3 transition-all duration-200 hover:-translate-y-0.5 cursor-pointer"
+                    className="group rounded-2xl bg-ds-surface hover:bg-ds-surface-hover border border-ds-ink/14 hover:border-ds-border-accent px-4 py-3.5 sm:px-6 sm:py-7 flex flex-row sm:flex-col items-center sm:text-center gap-3.5 sm:gap-3 transition-all duration-200 hover:-translate-y-0.5 cursor-pointer"
                   >
                     <Report3DGlassIcon
                       variant="weekly"
-                      className="w-24 h-24 transition-transform duration-200 ease-out group-hover:-translate-y-1 group-hover:scale-105"
+                      className="w-12 h-12 sm:w-24 sm:h-24 shrink-0 transition-transform duration-200 ease-out group-hover:-translate-y-1 group-hover:scale-105"
                     />
-                    <span className="font-display text-lg font-bold text-ds-ink">
+                    <span className="flex-1 sm:flex-initial text-left sm:text-center font-display text-[15px] sm:text-lg font-bold text-ds-ink">
                       주간보고
                     </span>
-                    <ArrowRight className="w-4 h-4 text-blue-400/80 group-hover:translate-x-1 transition-transform" />
+                    <ArrowRight className="w-4 h-4 ds-accent-icon shrink-0 group-hover:translate-x-1 transition-transform" />
                   </button>
 
                   {/* Card 2: 월간보고 (준비 중 — 클릭 비활성화) */}
@@ -580,32 +580,32 @@ export const ReportWriterModal: React.FC<ReportWriterModalProps> = ({
                     disabled
                     aria-disabled="true"
                     title="월간보고 기능은 준비 중입니다"
-                    className="rounded-2xl bg-ds-surface border border-ds-ink/10 px-6 py-7 flex flex-col items-center text-center gap-3 opacity-55 cursor-not-allowed"
+                    className="rounded-2xl bg-ds-surface border border-ds-ink/10 px-4 py-3.5 sm:px-6 sm:py-7 flex flex-row sm:flex-col items-center sm:text-center gap-3.5 sm:gap-3 opacity-55 cursor-not-allowed"
                   >
                     <Report3DGlassIcon
                       variant="monthly"
-                      className="w-24 h-24"
+                      className="w-12 h-12 sm:w-24 sm:h-24 shrink-0"
                     />
-                    <span className="font-display text-lg font-bold text-ds-ink">
+                    <span className="flex-1 sm:flex-initial text-left sm:text-center font-display text-[15px] sm:text-lg font-bold text-ds-ink">
                       월간보고
                     </span>
-                    <ArrowRight className="w-4 h-4 text-ds-ink/35" />
+                    <ArrowRight className="w-4 h-4 text-ds-ink/35 shrink-0" />
                   </button>
 
                   {/* Card 3: 이전 보고서 활용 */}
                   <button
                     type="button"
                     onClick={() => setScreen('from-previous')}
-                    className="group rounded-2xl bg-ds-surface hover:bg-ds-surface-hover border border-ds-ink/14 hover:border-blue-400/55 px-6 py-7 flex flex-col items-center text-center gap-3 transition-all duration-200 hover:-translate-y-0.5 cursor-pointer"
+                    className="group rounded-2xl bg-ds-surface hover:bg-ds-surface-hover border border-ds-ink/14 hover:border-ds-border-accent px-4 py-3.5 sm:px-6 sm:py-7 flex flex-row sm:flex-col items-center sm:text-center gap-3.5 sm:gap-3 transition-all duration-200 hover:-translate-y-0.5 cursor-pointer"
                   >
                     <Report3DGlassIcon
                       variant="previous"
-                      className="w-24 h-24 transition-transform duration-200 ease-out group-hover:-translate-y-1 group-hover:scale-105"
+                      className="w-12 h-12 sm:w-24 sm:h-24 shrink-0 transition-transform duration-200 ease-out group-hover:-translate-y-1 group-hover:scale-105"
                     />
-                    <span className="font-display text-lg font-bold text-ds-ink">
+                    <span className="flex-1 sm:flex-initial text-left sm:text-center font-display text-[15px] sm:text-lg font-bold text-ds-ink">
                       이전 보고서 활용
                     </span>
-                    <ArrowRight className="w-4 h-4 text-blue-400/80 group-hover:translate-x-1 transition-transform" />
+                    <ArrowRight className="w-4 h-4 ds-accent-icon shrink-0 group-hover:translate-x-1 transition-transform" />
                   </button>
                 </div>
 
