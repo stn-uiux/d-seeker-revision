@@ -23,6 +23,7 @@ import {
   RotateCcw,
   Search,
   Settings,
+  Sparkles,
   Sun,
   Upload,
   X,
@@ -5553,13 +5554,22 @@ export default function App() {
         )
           ? 'urgent'
           : 'normal';
+        const useCompactAiPill = Boolean(
+          isLoggedIn &&
+            hasAnyDetailModalOpen &&
+            !isChatOpen &&
+            !isOrbLockedInDesktopDashboardNav
+        );
+        const isSuppressedBySubOverlay = Boolean(
+          (isProfileEditOpen && isMobileViewport) ||
+            (mobileSubOverlayCount > 0 && viewport.w < 1024)
+        );
         const isOrbVisible =
           isLoggedIn &&
-          !(
-            ((isProfileEditOpen && isMobileViewport) ||
-              (mobileSubOverlayCount > 0 && viewport.w < 1024)) &&
-            !isChatOpen
-          );
+          !((isSuppressedBySubOverlay || useCompactAiPill) && !isChatOpen);
+        const showDetailAiPill = Boolean(
+          useCompactAiPill && !isSuppressedBySubOverlay
+        );
         const showOrbToast = Boolean(
           isOrbVisible && visibleToastAlert && !isChatOpen
         );
@@ -5569,6 +5579,7 @@ export default function App() {
         const toastOnRightSide = activeOrbAnchorCenter.x < viewport.w * 0.45;
 
         return (
+          <>
           <motion.div
             data-ui-chrome
             aria-hidden={!isOrbVisible}
@@ -5821,7 +5832,7 @@ export default function App() {
               alertUrgency={activeOrbUrgency}
               alertCount={pendingOrbAlerts.length}
               hideTooltip={showOrbToast}
-              paused={!isLoggedIn}
+              paused={!isLoggedIn || !isOrbVisible}
               onClick={() => {
                 if (orbSuppressClickRef.current) return;
                 if (hasUnreadOrbAlert && !isChatOpen) {
@@ -5841,6 +5852,45 @@ export default function App() {
               }}
             />
           </motion.div>
+
+          {/* Compact Right-Edge Center AI Dock Tab on Detail/Service Screens — zero top/bottom collision */}
+          <AnimatePresence>
+            {showDetailAiPill && (
+              <motion.button
+                key="detail-ai-pill"
+                type="button"
+                data-ui-chrome
+                initial={{ opacity: 0, x: 20 }}
+                animate={{ opacity: 1, x: 0 }}
+                exit={{ opacity: 0, x: 20 }}
+                transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
+                onClick={() => {
+                  if (hasUnreadOrbAlert) {
+                    handleOpenOrbAlertInChat();
+                    return;
+                  }
+                  setOpenPopover(null);
+                  setChatMode('mini');
+                  setIsChatOpen(true);
+                }}
+                aria-label="AI 에이전트 대화 열기"
+                title="AI 에이전트 대화 열기"
+                className="fixed right-0 top-1/2 -translate-y-1/2 z-[150] pointer-events-auto mr-glass-pill pl-2 pr-1.5 py-2.5 rounded-l-2xl rounded-r-none border-r-0 text-[10px] font-bold tracking-tight text-ds-ink/90 hover:text-ds-ink flex flex-col items-center justify-center gap-1 shadow-lg cursor-pointer transition-all hover:pl-2.5 active:scale-95"
+              >
+                <span className="relative flex items-center justify-center">
+                  <Sparkles className="w-3.5 h-3.5 ds-accent-icon shrink-0" />
+                  {hasUnreadOrbAlert && (
+                    <span
+                      aria-hidden="true"
+                      className="absolute -top-1 -right-1 w-1.5 h-1.5 rounded-full bg-status-danger ring-1 ring-ds-base"
+                    />
+                  )}
+                </span>
+                <span className="leading-none">AI</span>
+              </motion.button>
+            )}
+          </AnimatePresence>
+          </>
         );
       })()}
 
