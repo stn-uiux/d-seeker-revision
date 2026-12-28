@@ -479,7 +479,10 @@ export const TriWallRoomStage: React.FC<TriWallRoomStageProps> = React.memo(({
     Map<string, Map<'left' | 'front' | 'right', HTMLDivElement>>
   >(new Map());
   const lastScrollTopRef = useRef<Map<string, number>>(new Map());
-  const programmaticTargetRef = useRef<WeakMap<HTMLDivElement, number>>(
+  const activeScrollSourceRef = useRef<
+    Map<string, { el: HTMLDivElement; ts: number }>
+  >(new Map());
+  const wheelCleanupRef = useRef<WeakMap<HTMLDivElement, () => void>>(
     new WeakMap()
   );
 
@@ -494,12 +497,60 @@ export const TriWallRoomStage: React.FC<TriWallRoomStageProps> = React.memo(({
         wallMap = new Map();
         scrollRegistryRef.current.set(syncId, wallMap);
       }
+
+      const prevNode = wallMap.get(wallKey);
+      if (prevNode && prevNode !== node) {
+        wheelCleanupRef.current.get(prevNode)?.();
+        wheelCleanupRef.current.delete(prevNode);
+      }
+
       if (node) {
         wallMap.set(wallKey, node);
         const saved = lastScrollTopRef.current.get(syncId);
         if (saved !== undefined && Math.abs(node.scrollTop - saved) > 0.5) {
-          programmaticTargetRef.current.set(node, saved);
           node.scrollTop = saved;
+        }
+
+        // Synchronous wheel handler: updates all mirrored walls in the exact same paint frame
+        // so corner-folded widgets never split or lag behind each other during wheel scrolling.
+        if (!wheelCleanupRef.current.has(node)) {
+          const handleWheel = (e: WheelEvent) => {
+            if (Math.abs(e.deltaY) < Math.abs(e.deltaX) || e.deltaY === 0) {
+              return;
+            }
+            const maxScroll = node.scrollHeight - node.clientHeight;
+            if (maxScroll <= 1) return;
+
+            const lineScale =
+              e.deltaMode === 1 ? 18 : e.deltaMode === 2 ? node.clientHeight : 1;
+            const deltaPx = e.deltaY * lineScale;
+            const nextTop = Math.max(
+              0,
+              Math.min(maxScroll, node.scrollTop + deltaPx)
+            );
+
+            // Prevent single-wall compositor scroll so both sides of the corner crease move in lockstep
+            e.preventDefault();
+            e.stopPropagation();
+
+            const now = performance.now();
+            activeScrollSourceRef.current.set(syncId, { el: node, ts: now });
+            lastScrollTopRef.current.set(syncId, nextTop);
+
+            const peers = scrollRegistryRef.current.get(syncId);
+            if (peers) {
+              peers.forEach((peer) => {
+                peer.scrollTop = nextTop;
+              });
+            } else {
+              node.scrollTop = nextTop;
+            }
+          };
+
+          node.addEventListener('wheel', handleWheel, { passive: false });
+          wheelCleanupRef.current.set(node, () => {
+            node.removeEventListener('wheel', handleWheel);
+          });
         }
       } else {
         wallMap.delete(wallKey);
@@ -510,20 +561,21 @@ export const TriWallRoomStage: React.FC<TriWallRoomStageProps> = React.memo(({
 
   const syncScrollArea = useCallback(
     (syncId: string, sourceEl: HTMLDivElement) => {
-      const currentTop = sourceEl.scrollTop;
-      const expected = programmaticTargetRef.current.get(sourceEl);
-      if (expected !== undefined && Math.abs(currentTop - expected) <= 1) {
-        programmaticTargetRef.current.delete(sourceEl);
+      const now = performance.now();
+      const active = activeScrollSourceRef.current.get(syncId);
+      // Ignore echo scroll events from mirrored peers while another wall is the active scroll source
+      if (active && active.el !== sourceEl && now - active.ts < 140) {
         return;
       }
-      programmaticTargetRef.current.delete(sourceEl);
+
+      const currentTop = sourceEl.scrollTop;
+      activeScrollSourceRef.current.set(syncId, { el: sourceEl, ts: now });
       lastScrollTopRef.current.set(syncId, currentTop);
 
       const wallMap = scrollRegistryRef.current.get(syncId);
       if (!wallMap) return;
       wallMap.forEach((peer) => {
         if (peer !== sourceEl && Math.abs(peer.scrollTop - currentTop) > 0.5) {
-          programmaticTargetRef.current.set(peer, currentTop);
           peer.scrollTop = currentTop;
         }
       });
