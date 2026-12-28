@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
   Building2,
@@ -203,6 +204,16 @@ export const UserHierarchyModal: React.FC<UserHierarchyModalProps> = ({
   const [pinnedUserId, setPinnedUserId] = useState<string | null>(
     currentUserId
   );
+  // Mobile (< 768px) user detail bottom sheet — opens only when user taps a member
+  const [mobileDetailSheetOpen, setMobileDetailSheetOpen] =
+    useState<boolean>(false);
+
+  const handleSelectMember = (userId: string) => {
+    setPinnedUserId(userId);
+    if (typeof window !== 'undefined' && window.innerWidth < 768) {
+      setMobileDetailSheetOpen(true);
+    }
+  };
 
   // Selected department & optional sub-team in Department Organization Tree View
   const [projectedDept, setProjectedDept] =
@@ -316,7 +327,11 @@ export const UserHierarchyModal: React.FC<UserHierarchyModalProps> = ({
 
   // Whenever the modal opens or logged-in user changes, focus self first across all views
   useEffect(() => {
-    if (!isOpen) return;
+    if (!isOpen) {
+      setMobileDetailSheetOpen(false);
+      return;
+    }
+    setMobileDetailSheetOpen(false);
     setHoveredUserId(null);
     setPinnedUserId(currentUserId);
     setProjectedDept(currentUserDepartment);
@@ -866,7 +881,10 @@ export const UserHierarchyModal: React.FC<UserHierarchyModalProps> = ({
     });
   };
 
-  const renderInspectorStrip = (variant: 'full' | 'pane') => {
+  const renderInspectorStrip = (
+    variant: 'full' | 'pane',
+    isMobileSheet = false
+  ) => {
     if (!inspectedUser) return null;
     const roleCfg = SYSTEM_ROLE_CONFIG_MAP[inspectedUser.systemRole];
     const canInspectScope = canInspectUserViewScope(
@@ -891,7 +909,11 @@ export const UserHierarchyModal: React.FC<UserHierarchyModalProps> = ({
         initial={{ opacity: 0.72, y: 3 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
-        className="ds-surface-card rounded-2xl px-4 sm:px-5 py-3 text-ds-ink shrink-0 flex flex-col gap-3"
+        className={`${
+          isMobileSheet
+            ? 'flex flex-col gap-3 px-4 py-3 text-ds-ink'
+            : 'hidden md:flex ds-surface-card rounded-2xl px-4 sm:px-5 py-3 text-ds-ink shrink-0 flex-col gap-3'
+        }`}
       >
         {/* Row 1: Identity (left) + Managed Project Badge & Prev/Next (right) */}
         <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2.5">
@@ -1192,22 +1214,26 @@ export const UserHierarchyModal: React.FC<UserHierarchyModalProps> = ({
           className="fixed inset-0 z-[55] w-screen h-[100dvh] flex flex-col overflow-hidden pointer-events-auto text-ds-ink ds-modal-shell"
         >
           {/* ==================== FULL-WIDTH TOP BAR (MATCHES DOC AUTOGEN / PARTNER / PROJECT) ==================== */}
-          <header className="px-5 sm:px-10 py-4 border-b border-ds-ink/10 flex items-center justify-between gap-4 shrink-0">
+          <header className="px-3 sm:px-10 py-2.5 sm:py-4 border-b border-ds-ink/10 flex items-center justify-between gap-2 sm:gap-4 shrink-0">
             <div className="flex items-center gap-3.5 min-w-0">
-              <div className="bg-ds-ink/[0.06] border border-ds-ink/14 p-1 rounded-xl flex items-center gap-0.5 shrink-0 overflow-x-auto">
+              <div
+                className="bg-ds-ink/[0.06] border border-ds-ink/14 p-1 rounded-xl flex items-center gap-0.5 max-w-full overflow-x-auto"
+                style={{ scrollbarWidth: 'none' }}
+              >
                 <button
                   type="button"
                   onClick={() => {
                     if (viewMode !== 'rank') triggerOrbScatter({ mode: 'rank' });
                   }}
-                  className={`px-3 sm:px-3.5 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap transition-all cursor-pointer ${
+                  className={`px-2.5 sm:px-3.5 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1 sm:gap-1.5 whitespace-nowrap shrink-0 transition-all cursor-pointer ${
                     viewMode === 'rank'
                       ? 'ds-btn-solid shadow-sm'
                       : 'text-ds-ink/75 hover:text-ds-ink hover:bg-ds-ink/10'
                   }`}
                 >
                   <Layers className="w-3.5 h-3.5 shrink-0" />
-                  <span>직급 계층도</span>
+                  <span className="sm:hidden">직급</span>
+                  <span className="hidden sm:inline">직급 계층도</span>
                 </button>
                 <button
                   type="button"
@@ -1215,14 +1241,15 @@ export const UserHierarchyModal: React.FC<UserHierarchyModalProps> = ({
                     if (viewMode !== 'department')
                       triggerOrbScatter({ mode: 'department' });
                   }}
-                  className={`px-3 sm:px-3.5 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap transition-all cursor-pointer ${
+                  className={`px-2.5 sm:px-3.5 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1 sm:gap-1.5 whitespace-nowrap shrink-0 transition-all cursor-pointer ${
                     viewMode === 'department'
                       ? 'ds-btn-solid shadow-sm'
                       : 'text-ds-ink/75 hover:text-ds-ink hover:bg-ds-ink/10'
                   }`}
                 >
                   <Building2 className="w-3.5 h-3.5 shrink-0" />
-                  <span>부서 구성도</span>
+                  <span className="sm:hidden">부서</span>
+                  <span className="hidden sm:inline">부서 구성도</span>
                 </button>
                 <button
                   type="button"
@@ -1230,14 +1257,15 @@ export const UserHierarchyModal: React.FC<UserHierarchyModalProps> = ({
                     if (viewMode !== 'permission')
                       triggerOrbScatter({ mode: 'permission' });
                   }}
-                  className={`px-3 sm:px-3.5 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap transition-all cursor-pointer ${
+                  className={`px-2.5 sm:px-3.5 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1 sm:gap-1.5 whitespace-nowrap shrink-0 transition-all cursor-pointer ${
                     viewMode === 'permission'
                       ? 'ds-btn-solid shadow-sm'
                       : 'text-ds-ink/75 hover:text-ds-ink hover:bg-ds-ink/10'
                   }`}
                 >
                   <Shield className="w-3.5 h-3.5 shrink-0" />
-                  <span>권한 계층도</span>
+                  <span className="sm:hidden">권한</span>
+                  <span className="hidden sm:inline">권한 계층도</span>
                 </button>
               </div>
 
@@ -1254,26 +1282,16 @@ export const UserHierarchyModal: React.FC<UserHierarchyModalProps> = ({
               </div>
             </div>
 
-            <div className="flex items-center gap-2 shrink-0">
-              <SystemRoleBadge
-                role={currentSystemRole}
-                size="sm"
-                className="hidden sm:inline-flex h-8 px-2.5 rounded-xl"
-                title={
-                  canManageUsers
-                    ? '사용자 관리 권한으로 직급·권한·열람 범위·프로젝트 관리자 지정이 가능합니다.'
-                    : '조회 전용 권한입니다. 관리 기능은 시스템운용자 이상만 사용할 수 있습니다.'
-                }
-              />
-
+            <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
               {canManageUsers && (
                 <button
                   type="button"
                   onClick={() => setIsAddingUser(true)}
-                  className="h-8 px-3.5 rounded-xl ds-btn-accent active:scale-[0.98] text-xs font-semibold flex items-center gap-1.5 transition-all cursor-pointer whitespace-nowrap shrink-0"
+                  className="h-8 px-2.5 sm:px-3.5 rounded-xl ds-btn-accent active:scale-[0.98] text-xs font-semibold flex items-center gap-1 sm:gap-1.5 transition-all cursor-pointer whitespace-nowrap shrink-0"
                 >
                   <Plus className="w-3.5 h-3.5 shrink-0" />
-                  <span>사용자 등록</span>
+                  <span className="sm:hidden">등록</span>
+                  <span className="hidden sm:inline">사용자 등록</span>
                 </button>
               )}
 
@@ -1281,10 +1299,10 @@ export const UserHierarchyModal: React.FC<UserHierarchyModalProps> = ({
                 type="button"
                 onClick={onClose}
                 aria-label="사용자 구성도 닫기"
-                className="h-8 px-3 rounded-xl bg-ds-ink/[0.07] hover:bg-ds-ink/[0.15] border border-ds-ink/14 text-xs font-medium text-ds-ink/85 hover:text-ds-ink flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                className="h-8 w-8 sm:w-auto sm:px-3 rounded-xl bg-ds-ink/[0.07] hover:bg-ds-ink/[0.15] border border-ds-ink/14 text-xs font-medium text-ds-ink/85 hover:text-ds-ink flex items-center justify-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap shrink-0"
               >
                 <X className="w-3.5 h-3.5 shrink-0" />
-                <span>닫기</span>
+                <span className="hidden sm:inline">닫기</span>
               </button>
             </div>
           </header>
@@ -1297,10 +1315,10 @@ export const UserHierarchyModal: React.FC<UserHierarchyModalProps> = ({
               className="pointer-events-none absolute top-0 left-1/2 -translate-x-1/2 w-[min(92%,880px)] h-[220px] rounded-full opacity-45 ds-horizon-glow"
             />
 
-            <div className="relative z-10 w-full max-w-[1200px] mx-auto px-5 sm:px-10 pt-5 sm:pt-6 pb-3 flex-1 min-h-0 flex flex-col gap-4">
+            <div className="relative z-10 w-full max-w-[1200px] mx-auto px-3 sm:px-5 md:px-10 pt-2.5 md:pt-6 pb-2 md:pb-3 flex-1 min-h-0 flex flex-col gap-2.5 md:gap-4">
               {/* ==================== HERO SEARCH & UNIFIED FILTER DROPDOWN STRIP ==================== */}
-              <div className="flex flex-col items-center gap-3 shrink-0">
-                <div className="flex flex-col items-center gap-1 text-center">
+              <div className="flex flex-col items-center gap-2 md:gap-3 shrink-0">
+                <div className="hidden md:flex flex-col items-center gap-1 text-center">
                   <h1 className="font-display text-xl sm:text-2xl font-bold tracking-tight text-ds-ink">
                     사용자 구성도
                   </h1>
@@ -1310,7 +1328,7 @@ export const UserHierarchyModal: React.FC<UserHierarchyModalProps> = ({
                 </div>
 
                 {/* Centered Pill Search Bar */}
-                <div className="w-full max-w-[680px] flex items-center gap-2 p-1.5 pl-4 sm:pl-5 rounded-full ds-search-bar">
+                <div className="w-full max-w-[680px] flex items-center gap-2 p-1 md:p-1.5 pl-3.5 sm:pl-5 rounded-full ds-search-bar">
                   <Search className="w-4 h-4 ds-accent-icon opacity-80 shrink-0" />
                   <input
                     type="text"
@@ -1320,9 +1338,9 @@ export const UserHierarchyModal: React.FC<UserHierarchyModalProps> = ({
                       setTierPages({});
                       setPermissionListLimit(60);
                     }}
-                    placeholder="이름, 사번, 부서, 직급, 권한, 이메일로 검색하세요"
+                    placeholder="이름, 사번, 부서, 직급, 권한, 이메일 검색"
                     aria-label="사용자 검색"
-                    className="flex-1 min-w-0 bg-transparent text-xs sm:text-sm text-ds-ink placeholder:text-ds-ink/45 focus:outline-none py-1.5"
+                    className="flex-1 min-w-0 bg-transparent text-xs sm:text-sm text-ds-ink placeholder:text-ds-ink/45 focus:outline-none py-1 md:py-1.5"
                   />
                   {searchQuery && (
                     <button
@@ -1340,8 +1358,11 @@ export const UserHierarchyModal: React.FC<UserHierarchyModalProps> = ({
                   )}
                 </div>
 
-                {/* Unified Design System Filter Dropdowns */}
-                <div className="w-full flex flex-wrap items-center justify-center gap-2">
+                {/* Unified Design System Filter Dropdowns (1-row swipeable on mobile, centered wrap on desktop) */}
+                <div
+                  className="w-full flex flex-nowrap md:flex-wrap items-center justify-start md:justify-center gap-1.5 md:gap-2 overflow-x-auto pb-0.5 md:pb-0"
+                  style={{ scrollbarWidth: 'none' }}
+                >
                   <DSDropdown
                     pill
                     size="sm"
@@ -1533,11 +1554,12 @@ export const UserHierarchyModal: React.FC<UserHierarchyModalProps> = ({
                               }}
                             />
 
-                            {/* Paginated Row of 5~10 Luminous Portrait Orbs + Intuitive More-Members Ellipsis Trail */}
+                            {/* Paginated Row of Luminous Portrait Orbs — optically dead-center over the trapezoid shelf */}
                             <div
-                              className="relative z-10 flex items-center justify-center gap-2 sm:gap-3.5 md:gap-4 pb-1 sm:pb-1.5"
+                              className="relative z-10 flex items-center justify-center pb-1 sm:pb-1.5"
                               style={{ width: `${layout.widthPct}%` }}
                             >
+                              <div className="relative inline-flex items-center justify-center gap-2 sm:gap-3.5 md:gap-4">
                               {startIdx > 0 && (
                                 <button
                                   type="button"
@@ -1546,7 +1568,7 @@ export const UserHierarchyModal: React.FC<UserHierarchyModalProps> = ({
                                   }
                                   title={`${cfg.rank} 이전 ${startIdx.toLocaleString()}명 더 보기`}
                                   aria-label={`${cfg.rank} 이전 ${startIdx}명 보기`}
-                                  className="group/more flex items-center gap-1.5 px-1.5 py-1 rounded-full hover:bg-ds-ink/10 transition-colors cursor-pointer shrink-0"
+                                  className="group/more hidden sm:flex absolute right-full mr-1.5 top-1/2 -translate-y-1/2 items-center gap-1.5 px-1.5 py-1 rounded-full hover:bg-ds-ink/10 transition-colors cursor-pointer shrink-0 whitespace-nowrap"
                                 >
                                   <span className="text-[10px] sm:text-[10.5px] font-medium text-ds-ink/55 group-hover/more:text-ds-ink tabular-nums">
                                     +{startIdx.toLocaleString()}
@@ -1618,7 +1640,7 @@ export const UserHierarchyModal: React.FC<UserHierarchyModalProps> = ({
                                         curr === user.id ? null : curr
                                       )
                                     }
-                                    onClick={() => setPinnedUserId(user.id)}
+                                    onClick={() => handleSelectMember(user.id)}
                                     title={`${user.name} (${user.rank} · 권한 ${user.systemRole} · ${user.department})`}
                                     aria-label={`${user.name} ${user.rank} ${user.systemRole} ${user.department} 상세 보기`}
                                     className="group relative flex flex-col items-center justify-center cursor-pointer focus:outline-none"
@@ -1664,7 +1686,7 @@ export const UserHierarchyModal: React.FC<UserHierarchyModalProps> = ({
                                   }
                                   title={`${cfg.rank} ${(tierUsers.length - (startIdx + visibleUsers.length)).toLocaleString()}명 더 보기`}
                                   aria-label={`${cfg.rank} 다음 ${(tierUsers.length - (startIdx + visibleUsers.length)).toLocaleString()}명 더 보기`}
-                                  className="group/more flex items-center gap-1.5 px-1.5 py-1 rounded-full hover:bg-ds-ink/10 transition-colors cursor-pointer shrink-0"
+                                  className="group/more hidden sm:flex absolute left-full ml-1.5 top-1/2 -translate-y-1/2 items-center gap-1.5 px-1.5 py-1 rounded-full hover:bg-ds-ink/10 transition-colors cursor-pointer shrink-0 whitespace-nowrap"
                                 >
                                   <span
                                     aria-hidden="true"
@@ -1702,6 +1724,7 @@ export const UserHierarchyModal: React.FC<UserHierarchyModalProps> = ({
                                   </span>
                                 </button>
                               )}
+                              </div>
                             </div>
                           </div>
 
@@ -2071,7 +2094,7 @@ export const UserHierarchyModal: React.FC<UserHierarchyModalProps> = ({
                                             curr === user.id ? null : curr
                                           )
                                         }
-                                        onClick={() => setPinnedUserId(user.id)}
+                                        onClick={() => handleSelectMember(user.id)}
                                         className={`flex flex-col items-center gap-2 rounded-xl py-2.5 px-2 transition-colors cursor-pointer focus:outline-none ${
                                           isActive
                                             ? 'bg-ds-ink/14 border border-ds-ink/25 shadow-sm'
@@ -2477,7 +2500,7 @@ export const UserHierarchyModal: React.FC<UserHierarchyModalProps> = ({
                                       key={user.id}
                                       role="button"
                                       tabIndex={0}
-                                      onClick={() => setPinnedUserId(user.id)}
+                                      onClick={() => handleSelectMember(user.id)}
                                       onKeyDown={(e) => {
                                         if (
                                           e.key === 'Enter' ||
@@ -2586,34 +2609,6 @@ export const UserHierarchyModal: React.FC<UserHierarchyModalProps> = ({
               </div>
             </div>
           </div>
-
-          {/* ==================== FULL-WIDTH ANCHORED FOOTER ==================== */}
-          <footer className="px-5 sm:px-10 py-3 border-t border-ds-ink/10 shrink-0">
-            <div className="w-full max-w-[1200px] mx-auto flex flex-wrap items-center justify-between gap-2 text-xs text-ds-ink/55">
-              <span className="tabular-nums">
-                {appliedViewMode === 'rank'
-                  ? `표시 중 ${filteredUsers.length.toLocaleString()}명 · 직급별 최대 5~10명씩 표시되며 직급과 시스템 권한은 독립 관리됩니다`
-                  : appliedViewMode === 'department'
-                    ? `${projectedTeam ? `${projectedDept} › ${projectedTeam}` : projectedDept} 전체 ${projectedMembers.length.toLocaleString()}명 표시 중 · 구성원 클릭 시 직급·권한·열람 범위를 확인할 수 있습니다`
-                    : permissionSubMode === 'byRole'
-                      ? `${selectedRoleBucket} 권한 ${activePermissionMembers.length.toLocaleString()}명 표시 중`
-                      : `${ORG_SCOPE_MAP[selectedScopeBucket]?.label ?? selectedScopeBucket} 열람 가능 인원 ${activePermissionMembers.length.toLocaleString()}명 표시 중`}
-              </span>
-
-              <div className="flex items-center gap-2 shrink-0">
-                {appliedViewMode === 'rank' && hasPagedTiers && (
-                  <button
-                    type="button"
-                    onClick={() => setTierPages({})}
-                    className="h-7 px-3 rounded-full ds-btn-ghost text-[11px] font-medium flex items-center gap-1.5 cursor-pointer"
-                  >
-                    <RotateCcw className="w-3 h-3" />
-                    <span>1페이지로</span>
-                  </button>
-                )}
-              </div>
-            </div>
-          </footer>
 
           {/* ==================== INLINE USER REGISTRATION MODAL (z-[200], ADMIN ONLY) ==================== */}
           <AnimatePresence>
@@ -2797,6 +2792,68 @@ export const UserHierarchyModal: React.FC<UserHierarchyModalProps> = ({
               setAssigningProjectAdminUserId(null);
             }}
           />
+          {/* ==================== MOBILE (< 768px) USER DETAIL BOTTOM SHEET (PORTALED) ==================== */}
+          {typeof document !== 'undefined' &&
+            createPortal(
+              <AnimatePresence>
+                {mobileDetailSheetOpen &&
+                  inspectedUser &&
+                  !editingScopeUserId &&
+                  !assigningProjectAdminUserId && (
+                    <motion.div
+                      key="mobile-user-detail-sheet"
+                      data-ui-chrome
+                      initial={{ opacity: 0 }}
+                      animate={{ opacity: 1 }}
+                      exit={{ opacity: 0 }}
+                      transition={{ duration: 0.16 }}
+                      onPointerDown={(e) => e.stopPropagation()}
+                      onClick={() => setMobileDetailSheetOpen(false)}
+                      className="md:hidden fixed inset-0 z-[240] pointer-events-auto ds-modal-scrim flex items-end"
+                    >
+                      <motion.section
+                        role="dialog"
+                        aria-modal="true"
+                        aria-label={`${inspectedUser.name} 상세 정보`}
+                        initial={{ y: '100%' }}
+                        animate={{ y: 0 }}
+                        exit={{ y: '100%' }}
+                        transition={{ type: 'spring', stiffness: 340, damping: 34 }}
+                        onClick={(e) => e.stopPropagation()}
+                        className="w-full max-h-[82dvh] rounded-t-3xl ds-sheet-up border-t border-ds-border shadow-2xl text-ds-ink flex flex-col overflow-hidden"
+                      >
+                        <div className="pt-2.5 pb-2 px-4 border-b border-ds-ink/10 flex flex-col gap-1.5 shrink-0">
+                          <span
+                            aria-hidden="true"
+                            className="w-10 h-1 rounded-full bg-ds-ink/20 mx-auto"
+                          />
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="font-display text-xs font-semibold text-ds-ink/70">
+                              구성원 상세 정보
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => setMobileDetailSheetOpen(false)}
+                              aria-label="상세 정보 닫기"
+                              className="w-8 h-8 -mr-1 rounded-xl ds-btn-ghost flex items-center justify-center cursor-pointer"
+                            >
+                              <X className="w-4 h-4" />
+                            </button>
+                          </div>
+                        </div>
+
+                        <div
+                          data-scroll-area
+                          className="flex-1 min-h-0 overflow-y-auto mr-scroll pb-[max(1rem,env(safe-area-inset-bottom))]"
+                        >
+                          {renderInspectorStrip('full', true)}
+                        </div>
+                      </motion.section>
+                    </motion.div>
+                  )}
+              </AnimatePresence>,
+              document.body
+            )}
         </motion.div>
       )}
     </AnimatePresence>
