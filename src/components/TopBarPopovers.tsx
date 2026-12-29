@@ -1,15 +1,19 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   AlertTriangle,
+  ArrowUpRight,
   BellRing,
   Check,
   Clock,
   FileText,
   FolderKanban,
+  FolderOpen,
   HelpCircle,
   Lock,
   LogOut,
   Pencil,
+  Search,
   Shield,
   Sparkles,
   Upload,
@@ -557,88 +561,284 @@ export const DocumentHistoryModal: React.FC<DocumentHistoryModalProps> = ({
   onClose,
   onOpenFolder,
 }) => {
-  if (!isOpen) return null;
+  const [filterType, setFilterType] = useState<'all' | 'upload' | 'edit'>('all');
+  const [searchQuery, setSearchQuery] = useState('');
 
-  return (
+  const counts = useMemo(() => {
+    let upload = 0;
+    let edit = 0;
+    for (const item of items) {
+      if (item.type === 'upload') upload += 1;
+      else if (item.type === 'edit') edit += 1;
+    }
+    return { all: items.length, upload, edit };
+  }, [items]);
+
+  const filteredItems = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return items.filter((item) => {
+      if (filterType !== 'all' && item.type !== filterType) return false;
+      if (!q) return true;
+      return (
+        item.fileName.toLowerCase().includes(q) ||
+        item.title.toLowerCase().includes(q) ||
+        item.actor.toLowerCase().includes(q) ||
+        (item.extra?.toLowerCase().includes(q) ?? false)
+      );
+    });
+  }, [items, filterType, searchQuery]);
+
+  const groupedByDate = useMemo(() => {
+    const map = new Map<string, NotificationItem[]>();
+    for (const item of filteredItems) {
+      const key = item.date || '기타';
+      const bucket = map.get(key);
+      if (bucket) bucket.push(item);
+      else map.set(key, [item]);
+    }
+    return Array.from(map.entries());
+  }, [filteredItems]);
+
+  if (!isOpen || typeof document === 'undefined') return null;
+
+  const getActionMeta = (item: NotificationItem) => {
+    if (item.type === 'upload') {
+      return {
+        label: '등록',
+        icon: <Upload className="w-3.5 h-3.5" />,
+        iconClass: 'bg-ds-accent/12 text-ds-accent-text border-ds-accent/25',
+        pillClass: 'bg-ds-accent/12 ds-accent-text',
+      };
+    }
+    if (item.type === 'urgent-report') {
+      return {
+        label: '긴급',
+        icon: <AlertTriangle className="w-3.5 h-3.5" />,
+        iconClass:
+          'bg-status-danger-soft text-status-danger-text border-status-danger/25',
+        pillClass: 'bg-status-danger-soft text-status-danger-text',
+      };
+    }
+    if (item.type === 'project-admin') {
+      return {
+        label: '권한',
+        icon: <Shield className="w-3.5 h-3.5" />,
+        iconClass:
+          'bg-status-warning-soft text-status-warning-text border-status-warning/25',
+        pillClass: 'bg-status-warning-soft text-status-warning-text',
+      };
+    }
+    return {
+      label: '수정',
+      icon: <Pencil className="w-3.5 h-3.5" />,
+      iconClass: 'bg-ds-ink/[0.06] text-ds-ink/70 border-ds-ink/12',
+      pillClass: 'bg-ds-ink/[0.08] text-ds-ink/75',
+    };
+  };
+
+  return createPortal(
     <div
       data-ui-chrome
-      className="fixed inset-0 z-[120] ds-modal-scrim flex items-center justify-center p-4"
+      onPointerDown={(e) => e.stopPropagation()}
+      className="fixed inset-0 z-[240] ds-modal-scrim flex items-end sm:items-center justify-center sm:p-4"
       onClick={onClose}
     >
-      <div
-        className="mr-glass-card w-[min(480px,94vw)] max-h-[80dvh] rounded-3xl p-5 text-ds-ink flex flex-col gap-4"
+      <section
+        role="dialog"
+        aria-modal="true"
+        aria-label="문서 변동 내역"
+        className="ds-modal-shell w-full sm:w-[min(620px,94vw)] max-h-[86dvh] sm:max-h-[80dvh] rounded-t-3xl sm:rounded-2xl border border-ds-border-default shadow-2xl text-ds-ink flex flex-col overflow-hidden"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-center justify-between gap-3">
-          <div className="flex items-center gap-2">
-            <Clock className="w-4 h-4 ds-accent-icon" />
-            <h2 className="font-display text-base font-semibold">
-              내 문서 변동 내역 전체 보기
+        {/* Header */}
+        <header className="px-5 pt-4 pb-3.5 border-b border-ds-border-subtle flex items-center justify-between gap-3 shrink-0">
+          <div className="flex items-baseline gap-2.5 min-w-0">
+            <h2 className="font-display text-[15px] sm:text-base font-semibold tracking-tight text-ds-ink truncate">
+              문서 변동 내역
             </h2>
+            <span className="text-xs text-ds-ink/45 tabular-nums shrink-0">
+              {filteredItems.length}건
+            </span>
           </div>
           <button
             type="button"
             onClick={onClose}
             aria-label="닫기"
-            className="p-1.5 rounded-full hover:bg-ds-ink/12 text-ds-ink/65 hover:text-ds-ink cursor-pointer"
+            className="w-8 h-8 -mr-1 rounded-xl ds-btn-ghost flex items-center justify-center cursor-pointer shrink-0"
           >
             <X className="w-4 h-4" />
           </button>
-        </div>
+        </header>
 
-        <div className="flex-1 min-h-0 overflow-y-auto mr-scroll flex flex-col gap-1.5 pr-1">
-          {items.map((item) => (
-            <div
-              key={item.id}
-              className="rounded-xl ds-surface-card px-3.5 py-2.5 flex items-center gap-3"
-            >
-              <span className="w-9 h-9 rounded-xl ds-accent-badge flex items-center justify-center shrink-0">
-                {item.type === 'upload' ? (
-                  <Upload className="w-4 h-4" />
-                ) : (
-                  <Pencil className="w-4 h-4" />
-                )}
-              </span>
-              <div className="flex-1 min-w-0">
-                <div className="text-xs font-semibold text-ds-ink">
-                  {item.title}
-                </div>
-                <div className="text-[11px] text-ds-ink/60 truncate mt-0.5 tabular-nums">
-                  {[
-                    `'${item.fileName}'`,
-                    item.actor,
-                    item.date,
-                    item.extra,
-                  ]
-                    .filter(Boolean)
-                    .join(' · ')}
-                </div>
-              </div>
+        {/* Filter & Search Toolbar */}
+        <div className="px-5 py-2.5 border-b border-ds-border-subtle flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 shrink-0">
+          <div
+            role="tablist"
+            aria-label="변동 유형 필터"
+            className="inline-flex items-center gap-1 self-start"
+          >
+            {(
+              [
+                { id: 'all', label: '전체', count: counts.all },
+                { id: 'upload', label: '등록', count: counts.upload },
+                { id: 'edit', label: '수정', count: counts.edit },
+              ] as const
+            ).map((tab) => {
+              const active = filterType === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  onClick={() => setFilterType(tab.id)}
+                  className={`px-2.5 py-1 rounded-lg text-xs font-medium inline-flex items-center gap-1.5 transition-colors cursor-pointer ${
+                    active
+                      ? 'bg-ds-ink/12 text-ds-ink font-semibold'
+                      : 'text-ds-ink/55 hover:text-ds-ink hover:bg-ds-ink/[0.05]'
+                  }`}
+                >
+                  <span>{tab.label}</span>
+                  <span
+                    className={`text-[10.5px] tabular-nums ${
+                      active ? 'text-ds-ink/75' : 'text-ds-ink/38'
+                    }`}
+                  >
+                    {tab.count}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="flex items-center gap-1.5 px-2.5 h-8 sm:w-[220px] rounded-xl ds-input">
+            <Search className="w-3.5 h-3.5 text-ds-ink/40 shrink-0" />
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="문서명, 작성자 검색"
+              aria-label="문서 변동 내역 검색"
+              className="flex-1 min-w-0 bg-transparent text-xs text-ds-ink placeholder:text-ds-ink/40 focus:outline-none"
+            />
+            {searchQuery && (
               <button
                 type="button"
-                onClick={() => {
-                  onClose();
-                  onOpenFolder();
-                }}
-                className="ds-btn-ghost px-2.5 py-1 rounded-lg text-[11px] font-medium cursor-pointer shrink-0"
+                onClick={() => setSearchQuery('')}
+                aria-label="검색어 지우기"
+                className="text-ds-ink/45 hover:text-ds-ink cursor-pointer"
               >
-                폴더 열기
+                <X className="w-3 h-3" />
               </button>
-            </div>
-          ))}
+            )}
+          </div>
         </div>
 
-        <div className="flex justify-end">
+        {/* Date-Grouped Flat Activity Timeline */}
+        <div
+          data-scroll-area
+          className="flex-1 min-h-0 overflow-y-auto mr-scroll px-5 py-3"
+        >
+          {groupedByDate.length > 0 ? (
+            <div className="flex flex-col gap-5">
+              {groupedByDate.map(([dateLabel, dayItems]) => (
+                <div key={dateLabel} className="flex flex-col">
+                  <div className="flex items-center gap-2 pb-1.5">
+                    <span className="text-[11px] font-semibold text-ds-ink/45 tracking-wide tabular-nums">
+                      {dateLabel.replaceAll('-', '.')}
+                    </span>
+                    <span className="flex-1 h-px bg-ds-ink/[0.07]" />
+                  </div>
+
+                  <div className="divide-y divide-ds-ink/[0.06]">
+                    {dayItems.map((item) => {
+                      const meta = getActionMeta(item);
+                      return (
+                        <button
+                          key={item.id}
+                          type="button"
+                          onClick={() => {
+                            onClose();
+                            onOpenFolder();
+                          }}
+                          className="group w-full py-2.5 px-2 -mx-2 rounded-xl hover:bg-ds-ink/[0.05] transition-colors flex items-center gap-3 text-left cursor-pointer"
+                        >
+                          <span
+                            className={`w-7 h-7 rounded-full border flex items-center justify-center shrink-0 ${meta.iconClass}`}
+                          >
+                            {meta.icon}
+                          </span>
+
+                          <div className="flex-1 min-w-0">
+                            <div className="flex items-center gap-1.5 min-w-0">
+                              {item.unread && (
+                                <span
+                                  aria-label="읽지 않음"
+                                  className="w-1.5 h-1.5 rounded-full bg-ds-accent shrink-0"
+                                />
+                              )}
+                              <span className="text-[13px] font-semibold text-ds-ink group-hover:text-ds-accent-text transition-colors truncate">
+                                {item.fileName}
+                              </span>
+                              <span
+                                className={`px-1.5 py-0.5 rounded-md text-[10px] font-semibold shrink-0 ${meta.pillClass}`}
+                              >
+                                {meta.label}
+                              </span>
+                            </div>
+
+                            <div className="text-[11.5px] text-ds-ink/52 truncate mt-0.5">
+                              {[
+                                item.actor,
+                                item.title,
+                                item.extra ? `항목: ${item.extra}` : null,
+                              ]
+                                .filter(Boolean)
+                                .join(' · ')}
+                            </div>
+                          </div>
+
+                          <span className="inline-flex items-center gap-1 text-[11px] font-medium text-ds-ink/40 sm:opacity-0 sm:group-hover:opacity-100 group-hover:text-ds-accent-text transition-all shrink-0">
+                            <span className="hidden sm:inline">문서함</span>
+                            <ArrowUpRight className="w-3.5 h-3.5" />
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <div className="py-12 text-center flex flex-col items-center gap-1.5">
+              <Clock className="w-5 h-5 text-ds-ink/30" />
+              <p className="text-xs font-medium text-ds-ink/60">
+                조건에 맞는 문서 변동 내역이 없습니다.
+              </p>
+            </div>
+          )}
+        </div>
+
+        {/* Minimal Footer */}
+        <footer className="px-5 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] border-t border-ds-border-subtle flex items-center justify-between gap-3 shrink-0">
+          <span className="text-[11px] text-ds-ink/45">
+            항목을 클릭하면 문서 폴더로 바로 이동합니다
+          </span>
           <button
             type="button"
-            onClick={onClose}
-            className="ds-btn-solid px-4 py-2 rounded-xl text-xs font-semibold cursor-pointer"
+            onClick={() => {
+              onClose();
+              onOpenFolder();
+            }}
+            className="ds-btn-ghost px-3 py-1.5 rounded-xl text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer shrink-0"
           >
-            확인
+            <FolderOpen className="w-3.5 h-3.5 opacity-75" />
+            <span>문서함 열기</span>
           </button>
-        </div>
-      </div>
-    </div>
+        </footer>
+      </section>
+    </div>,
+    document.body
   );
 };
 
