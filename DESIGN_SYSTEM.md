@@ -26,7 +26,7 @@ D-Seeker 디자인 시스템은 **Foundation → Semantic → Component** 3계�
 
 | ID | 표시명 | 부제 | 톤 (`tone`) | 기본 배경 (`--ds-bg-base`) | 기본 텍스트 (`--ds-ink`) | 대표 액센트 (`--ds-accent`) |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| **`current`** *(기본)* | 지금 | 루미너스 홀 | `dark` | `#0a0f1d` (`navy.925`) | `#ffffff` | `#38bdf8` (`sky.400`) + 시그니처 그라데이션 |
+| **`current`** *(기본)* | 지금 | 루미너스 홀 | `dark` | `#111829` (`navy.925`) | `#ffffff` | `#38bdf8` (`sky.400`) + 시그니처 그라데이션 |
 | **`resort`** | 휴양지 | 화이트 리조트 | `light` | `#f8fafc` (`pearl.100`) | `#0f172a` (`slate.900`) | `#2563eb` (`blue.600`) |
 | **`server`** | 서버실 | 사이버 관제 | `dark` | `#051014` (`cyber.900`) | `#ffffff` | `#34d399` (`emerald.300`) |
 | **`living`** | 집 거실 | 따뜻한 라운지 | `dark` | `#140d09` (`walnut.900`) | `#ffffff` | `#fbbf24` (`amber.400`) |
@@ -39,11 +39,16 @@ D-Seeker 디자인 시스템은 **Foundation → Semantic → Component** 3계�
 - **`.ds-nav-item-active`**: `linear-gradient(135deg, #22d3ee 0%, #3b82f6 52%, #8b5cf6 100%)` + 아이콘/라벨 `#ffffff`
 - **`.ds-surface-card-active`**: `rgba(34,211,238,0.20) → rgba(59,130,246,0.22) → rgba(139,92,246,0.24)` + 테두리 `rgba(56,189,248,0.34)`
 
-### 2.2 대시보드 모드 3D 웨이브 배경 블렌드
+### 2.2 대시보드 모드 3D 웨이브 배경 & 5개 테마 대비 규칙
 - 공통 무채색 웨이브 이미지: `src/assets/images/dashboard-wave.webp` (단일 자산으로 전 테마 공유)
 - 강도 제어 변수: `--ds-dashboard-wave-opacity` (기본값 `0.15`)
-- **다크 톤**: `background-blend-mode: soft-light`로 테마 배경색과 합성
-- **라이트 톤(`resort`)**: `mix-blend-mode: multiply`로 흰색 배경에서도 자연스러운 입체 음영 유지
+- **다크 4개 테마 (`current` / `server` / `living` / `office`)**:
+  - 배경(`.ds-dashboard-backdrop`)을 한 단계 밝고 입체감 있는 테마 톤으로 띄우고, 위젯 카드(`.mr-glass-card`)는 더 어둡고 묵직한 반투명 스모크 글래스(`84%~90%`)로 눌러 배경-위젯 대비를 선명하게 유지합니다.
+  - 데스크톱 좌측 사이드바(`aside[aria-label="대시보드 좌측 메뉴"]`)는 딥 네이비 기준 앵커를 유지합니다.
+  - 웨이브 이미지는 `background-blend-mode: soft-light`로 합성합니다.
+- **라이트 테마 (`resort`, `data-ds-tone="light"`)**:
+  - 배경은 부드러운 쿨 그레이(`#ebeef3 → #e0e5ec → #d6dce6`)로 낮춰 순백색 유리 위젯 카드가 깔끔하게 떠오르도록 구성하며, 웨이브 이미지는 `mix-blend-mode: multiply`로 합성합니다.
+  - 다크 모드 기준의 `bg-ds-ink/*`·`border-ds-ink/*` 투명도가 라이트 모드에서 과도하게 진해지지 않도록 `:root[data-ds-tone="light"]` 전역 보정 레이어(`src/index.css`)로 회색 배경(`2.6%~7.5%`) 및 테두리(`6.8%~15%`)를 자동 완화합니다.
 
 ---
 
