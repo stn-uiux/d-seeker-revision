@@ -176,9 +176,12 @@ export const DashboardIconSidebar: React.FC<DashboardIconSidebarProps> = ({
           onClick={() => onSelectModule('home')}
           title="D-Seeker 대시보드 홈"
           aria-label="D-Seeker 대시보드 홈"
-          className="w-11 h-11 rounded-2xl hover:bg-ds-ink/[0.08] flex items-center justify-center mb-2.5 shrink-0 cursor-pointer transition-all hover:scale-105 active:scale-95"
+          className="w-[68px] py-1.5 rounded-2xl hover:bg-ds-ink/[0.08] flex flex-col items-center justify-center gap-1 mb-2 shrink-0 cursor-pointer transition-all hover:scale-105 active:scale-95"
         >
-          <DSeekerOrbLogo className="w-9 h-9 shrink-0 overflow-visible" />
+          <DSeekerOrbLogo className="w-8 h-8 shrink-0 overflow-visible" />
+          <span className="font-display text-[9.5px] font-semibold tracking-tight text-ds-ink/75 leading-none whitespace-nowrap">
+            D-Seeker
+          </span>
         </button>
 
         <div className="w-8 h-px bg-ds-ink/10 mb-2.5 shrink-0" />
