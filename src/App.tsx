@@ -1586,6 +1586,24 @@ export default function App() {
         glideToAnchor(anchors[nextIdx].id);
         return;
       }
+      // Mobile (< 768px) spatial mode: advance strictly 1 card at a time, centered cleanly
+      if (viewportRef.current.w < 768) {
+        const anchors = dynamicAnchorsRef.current;
+        if (anchors.length === 0) return;
+        const currentCenter = frontWidthRef.current / 2 - targetScrollXRef.current;
+        let closestIdx = 0;
+        let bestDist = Infinity;
+        for (let i = 0; i < anchors.length; i++) {
+          const d = Math.abs(anchors[i].centerX - currentCenter);
+          if (d < bestDist) {
+            bestDist = d;
+            closestIdx = i;
+          }
+        }
+        const nextIdx = clamp(closestIdx + direction, 0, anchors.length - 1);
+        glideToAnchor(anchors[nextIdx].id);
+        return;
+      }
       const { minScroll, maxScroll } = getBounds(frontWidthRef.current);
       setAutoFlow(false);
       autoFlowRef.current = false;
@@ -2152,10 +2170,49 @@ export default function App() {
   };
 
   const handleStagePointerUp = () => {
+    const wasHorizontalDrag = dragAxisRef.current === 'x';
+    const startScroll = dragStartScrollRef.current;
     isDraggingRef.current = false;
     dragAxisRef.current = 'none';
     dragPointerIdRef.current = null;
     dragCapturedRef.current = false;
+
+    // Mobile (< 768px) spatial mode: snap cleanly to a single centered card on swipe release
+    if (
+      wasHorizontalDrag &&
+      mainViewModeRef.current === 'spatial' &&
+      viewportRef.current.w < 768
+    ) {
+      const anchors = dynamicAnchorsRef.current;
+      if (anchors.length === 0) return;
+      const startCenter = frontWidthRef.current / 2 - startScroll;
+      const currentCenter = frontWidthRef.current / 2 - targetScrollXRef.current;
+
+      const findClosestIdx = (centerPos: number) => {
+        let idx = 0;
+        let best = Infinity;
+        for (let i = 0; i < anchors.length; i++) {
+          const d = Math.abs(anchors[i].centerX - centerPos);
+          if (d < best) {
+            best = d;
+            idx = i;
+          }
+        }
+        return idx;
+      };
+
+      const startIdx = findClosestIdx(startCenter);
+      const nearestIdx = findClosestIdx(currentCenter);
+      const deltaScroll = targetScrollXRef.current - startScroll;
+
+      let targetIdx = nearestIdx;
+      // Short decisive flick (> 48px) advances/retreats by 1 card even if not past midpoint
+      if (targetIdx === startIdx && Math.abs(deltaScroll) > 48) {
+        const swipeDir = deltaScroll < 0 ? 1 : -1;
+        targetIdx = clamp(startIdx + swipeDir, 0, anchors.length - 1);
+      }
+      glideToAnchor(anchors[targetIdx].id);
+    }
   };
 
   const updateState = useCallback((patch: Partial<BedroomState>) => {
