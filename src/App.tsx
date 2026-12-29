@@ -4124,7 +4124,7 @@ export default function App() {
                 : ''
             }`}
           >
-            <div className="flex flex-nowrap items-center justify-center gap-1.5 sm:gap-2 max-w-[calc(100vw-16px)]">
+            <div className="flex flex-nowrap items-center justify-center gap-2 max-w-[calc(100vw-16px)]">
               {/* Session Countdown Timer Pill (isolated component so 1s ticks never re-render the 3-wall stage) */}
               <SessionTimerPill
                 isLoggedIn={isLoggedIn}

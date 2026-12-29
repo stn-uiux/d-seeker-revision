@@ -262,9 +262,9 @@ export const DashboardIconSidebar: React.FC<DashboardIconSidebarProps> = ({
         </div>
 
         {/* Right: Session Clock + Search + Notifications + Theme Settings + Profile */}
-        <div className="flex items-center gap-1 shrink-0">
+        <div className="flex items-center gap-1.5 shrink-0">
           {sessionTimerSlot && (
-            <div className="hidden min-[400px]:block scale-[0.84] origin-right -mr-1.5 shrink-0">
+            <div className="hidden min-[400px]:block scale-[0.84] origin-right -ml-3 mr-0.5 shrink-0">
               {sessionTimerSlot}
             </div>
           )}
