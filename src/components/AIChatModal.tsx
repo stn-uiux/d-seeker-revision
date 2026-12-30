@@ -40,6 +40,7 @@ import {
   UserRank,
 } from '../data/users';
 import { SystemRoleIcon } from './SystemRoleBadge';
+import { DSBadge, DSButton } from './ui/DesignSystem';
 import {
   canUserAccessDocument,
   DocumentViewerContext,
@@ -947,7 +948,9 @@ export const AIChatModal: React.FC<AIChatModalProps> = ({
     <div
       data-scroll-area
       className={`flex-1 overflow-y-auto mr-scroll ${
-        compact ? 'px-3.5 py-3.5 space-y-3.5' : 'px-5 sm:px-7 py-5 space-y-5'
+        compact
+          ? 'px-3.5 pt-3.5 pb-5 space-y-3.5'
+          : 'px-5 sm:px-7 pt-5 pb-6 space-y-5'
       }`}
     >
       {activeThread.messages.map((msg) => {
@@ -961,11 +964,11 @@ export const AIChatModal: React.FC<AIChatModalProps> = ({
               className={`${
                 compact
                   ? 'max-w-[90%] rounded-xl px-3 py-2 text-[12.5px] leading-relaxed'
-                  : 'max-w-[84%] rounded-lg px-4 py-3 text-[13.5px] leading-relaxed'
+                  : 'max-w-[84%] rounded-xl px-4 py-3 text-[13.5px] leading-relaxed'
               } ${
                 isUser
                   ? 'ds-surface-card-active text-ds-ink rounded-tr-xs'
-                  : 'bg-ds-ink/9 border border-ds-ink/14 text-ds-ink/92 rounded-tl-xs'
+                  : 'ds-surface-card text-ds-ink/92 rounded-tl-xs'
               }`}
             >
               {msg.attachedDocTitle && (
@@ -1054,8 +1057,9 @@ export const AIChatModal: React.FC<AIChatModalProps> = ({
 
                     {!card.resolved ? (
                       <div className="flex items-center gap-2">
-                        <button
-                          type="button"
+                        <DSButton
+                          variant={isUrgentReport ? 'danger' : 'accent'}
+                          size="xs"
                           onClick={() =>
                             handleResolveAlertCard(
                               activeThread.id,
@@ -1064,11 +1068,9 @@ export const AIChatModal: React.FC<AIChatModalProps> = ({
                               card
                             )
                           }
-                          className={`${
-                            isUrgentReport
-                              ? 'ds-btn-danger-solid'
-                              : 'ds-btn-accent'
-                          } flex-1 py-1.5 px-3 rounded-lg text-[11.5px] font-semibold flex items-center justify-center gap-1 transition-all cursor-pointer whitespace-nowrap`}
+                          className={`flex-1 py-1.5 ${
+                            isUrgentReport ? 'ds-btn-danger-solid' : ''
+                          }`}
                         >
                           <span>
                             {isUrgentReport
@@ -1076,9 +1078,10 @@ export const AIChatModal: React.FC<AIChatModalProps> = ({
                               : '프로젝트로 이동하기'}
                           </span>
                           <ArrowUpRight className="w-3.5 h-3.5 shrink-0" />
-                        </button>
-                        <button
-                          type="button"
+                        </DSButton>
+                        <DSButton
+                          variant="ghost"
+                          size="xs"
                           onClick={() =>
                             handleResolveAlertCard(
                               activeThread.id,
@@ -1087,10 +1090,10 @@ export const AIChatModal: React.FC<AIChatModalProps> = ({
                               card
                             )
                           }
-                          className="ds-btn-ghost py-1.5 px-3 rounded-lg text-[11.5px] font-medium cursor-pointer whitespace-nowrap"
+                          className="py-1.5"
                         >
                           나중에
-                        </button>
+                        </DSButton>
                       </div>
                     ) : (
                       <div className="flex items-center justify-between gap-2 text-[11px]">
@@ -1178,7 +1181,7 @@ export const AIChatModal: React.FC<AIChatModalProps> = ({
                 </div>
               )}
             </div>
-            <span className="text-[10px] text-ds-ink/40 mt-1 px-1 tabular-nums">
+            <span className="text-[10.5px] text-ds-ink/55 mt-1 px-1 tabular-nums">
               {msg.timestamp}
             </span>
           </div>
@@ -1202,11 +1205,18 @@ export const AIChatModal: React.FC<AIChatModalProps> = ({
     </div>
   );
 
-  const renderComposer = (compact: boolean) => (
+  const renderComposer = (compact: boolean) => {
+    const canSubmit = !isSending && Boolean(inputValue.trim());
+    return (
     <div
       className={`${
-        compact ? 'px-3 pb-3 pt-1.5' : 'px-5 sm:px-7 pb-5 pt-2'
-      } shrink-0 relative`}
+        compact
+          ? 'px-3 pt-2 pb-[max(0.75rem,env(safe-area-inset-bottom))]'
+          : 'px-5 sm:px-7 pt-3 pb-[max(1.25rem,env(safe-area-inset-bottom))]'
+      } shrink-0 relative border-t border-ds-border-subtle`}
+      style={{
+        background: 'color-mix(in srgb, var(--ds-bg-base) 96%, transparent)',
+      }}
     >
       {/* Document Attachment Popover */}
       {attachOpen && (
@@ -1317,11 +1327,15 @@ export const AIChatModal: React.FC<AIChatModalProps> = ({
 
         <button
           type="submit"
-          disabled={isSending || !inputValue.trim()}
+          disabled={!canSubmit}
           aria-label="메시지 전송"
-          className={`ds-btn-accent ${
+          className={`${
             compact ? 'w-8 h-8' : 'w-10 h-10'
-          } rounded-full disabled:opacity-40 disabled:cursor-not-allowed flex items-center justify-center transition-all cursor-pointer shrink-0`}
+          } rounded-full flex items-center justify-center transition-all shrink-0 ${
+            canSubmit
+              ? 'ds-btn-accent cursor-pointer'
+              : 'bg-ds-ink/[0.08] text-ds-ink/35 border border-ds-border-subtle cursor-not-allowed'
+          }`}
         >
           {isSending ? (
             <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -1331,7 +1345,8 @@ export const AIChatModal: React.FC<AIChatModalProps> = ({
         </button>
       </form>
     </div>
-  );
+    );
+  };
 
   const pinnedThreads = useMemo(
     () =>
@@ -1510,7 +1525,7 @@ export const AIChatModal: React.FC<AIChatModalProps> = ({
     const pad = isMobileViewport ? 12 : 16;
     const topSafe = isMobileViewport ? 60 : pad;
     const bottomSafe = isMobileViewport ? 20 : pad;
-    const panelW = Math.min(372, Math.max(280, viewport.w - pad * 2));
+    const panelW = Math.min(396, Math.max(300, viewport.w - pad * 2));
     const maxPanelH = Math.min(
       504,
       Math.max(260, viewport.h - topSafe - bottomSafe - 24)
@@ -1585,7 +1600,7 @@ export const AIChatModal: React.FC<AIChatModalProps> = ({
               : { type: 'spring', stiffness: 320, damping: 28 }
           }
           onPointerDown={(e) => e.stopPropagation()}
-          className={`fixed top-0 left-0 z-[400] mr-glass-card rounded-2xl text-ds-ink flex flex-col overflow-hidden pointer-events-auto shadow-[0_22px_60px_rgba(0,0,0,0.48)] ${
+          className={`fixed top-0 left-0 z-[400] ds-modal-shell border border-ds-border-default rounded-2xl text-ds-ink flex flex-col overflow-hidden pointer-events-auto shadow-[0_22px_56px_-12px_rgba(0,0,0,0.42)] ${
             isDraggingAnchor ? 'select-none' : ''
           }`}
           style={{
@@ -1593,6 +1608,7 @@ export const AIChatModal: React.FC<AIChatModalProps> = ({
             top: `${miniGeometry.top}px`,
             width: `${miniGeometry.width}px`,
             height: `${miniGeometry.height}px`,
+            background: 'color-mix(in srgb, var(--ds-bg-base) 96%, transparent)',
             transformOrigin: `${miniGeometry.originX}px ${miniGeometry.originY}px`,
             transition: isDraggingAnchor
               ? 'none'
@@ -1616,31 +1632,30 @@ export const AIChatModal: React.FC<AIChatModalProps> = ({
               onHeaderDragStart?.(e);
             }}
             title="상단 바 또는 AI 구슬을 드래그해 자유롭게 이동할 수 있습니다"
-            className={`flex items-center justify-between gap-2 px-3.5 py-2.5 border-b border-ds-ink/10 shrink-0 select-none touch-none ${
+            className={`flex items-center justify-between gap-2 px-3.5 py-2.5 border-b border-ds-border-subtle shrink-0 select-none touch-none ${
               isDraggingAnchor ? 'cursor-grabbing' : 'cursor-grab'
             }`}
+            style={{
+              background: 'color-mix(in srgb, var(--ds-bg-base) 98%, transparent)',
+            }}
           >
             <div className="flex items-center gap-1.5 min-w-0">
               <GripHorizontal className="w-3.5 h-3.5 text-ds-ink/38 shrink-0" />
               <span
-                className="w-2.5 h-2.5 rounded-full shrink-0"
+                className="w-2 h-2 rounded-full shrink-0"
                 style={{
                   backgroundColor: activeOrbHex,
-                  boxShadow: `0 0 10px ${activeOrbHex}`,
                 }}
               />
-              <SystemRoleIcon
-                role={activeSystemRole}
-                className="w-3.5 h-3.5 shrink-0 text-ds-ink/75"
-              />
-              <div className="flex items-center gap-1.5 min-w-0">
-                <h2 className="font-display text-[14px] font-semibold tracking-tight text-ds-ink truncate">
-                  AI 에이전트
-                </h2>
-                <span className="ds-accent-badge px-1.5 py-0.5 rounded-full text-[10px] font-medium whitespace-nowrap shrink-0">
-                  출처 기반
-                </span>
-              </div>
+              <h2 className="font-display text-[14px] font-semibold tracking-tight text-ds-ink whitespace-nowrap shrink-0">
+                AI 에이전트
+              </h2>
+              <DSBadge
+                tone="accent"
+                className="hidden min-[360px]:inline-flex rounded-full px-1.5 py-0.5 text-[10px] font-medium whitespace-nowrap shrink-0"
+              >
+                출처 기반
+              </DSBadge>
             </div>
 
             <div className="flex items-center gap-1 shrink-0">
@@ -1649,7 +1664,7 @@ export const AIChatModal: React.FC<AIChatModalProps> = ({
                 onClick={handleNewConversation}
                 title="새 대화 시작"
                 aria-label="새 대화 시작"
-                className="w-7 h-7 rounded-lg bg-ds-ink/7 hover:bg-ds-ink/16 border border-ds-ink/10 flex items-center justify-center text-ds-ink/75 hover:text-ds-ink transition-colors cursor-pointer"
+                className="w-7 h-7 rounded-lg ds-btn-ghost flex items-center justify-center cursor-pointer"
               >
                 <Plus className="w-3.5 h-3.5" />
               </button>
@@ -1658,17 +1673,17 @@ export const AIChatModal: React.FC<AIChatModalProps> = ({
                 onClick={handleOpenHistoryPopup}
                 title="이전 대화 항목 보기 (팝업 확장)"
                 aria-label="이전 대화 항목 보기"
-                className="h-7 px-2 rounded-lg bg-ds-ink/7 hover:bg-ds-ink/16 border border-ds-ink/10 flex items-center gap-1 text-[11px] font-medium text-ds-ink/80 hover:text-ds-ink transition-colors cursor-pointer whitespace-nowrap"
+                className="h-7 px-2 rounded-lg ds-btn-ghost flex items-center gap-1 text-[11px] font-medium cursor-pointer whitespace-nowrap"
               >
                 <History className="w-3.5 h-3.5 shrink-0" />
-                <span>이전 대화</span>
+                <span className="hidden min-[360px]:inline">이전 대화</span>
               </button>
               <button
                 type="button"
                 onClick={handleExpandPopup}
                 title="전체 팝업으로 확장"
                 aria-label="전체 팝업으로 확장"
-                className="w-7 h-7 rounded-lg bg-ds-ink/7 hover:bg-ds-ink/16 border border-ds-ink/10 flex items-center justify-center text-ds-ink/75 hover:text-ds-ink transition-colors cursor-pointer"
+                className="w-7 h-7 rounded-lg ds-btn-ghost flex items-center justify-center cursor-pointer"
               >
                 <Maximize2 className="w-3.5 h-3.5" />
               </button>
@@ -1677,7 +1692,7 @@ export const AIChatModal: React.FC<AIChatModalProps> = ({
                 onClick={onClose}
                 title="미니 대화창 닫기"
                 aria-label="미니 대화창 닫기"
-                className="w-7 h-7 rounded-lg bg-ds-ink/7 hover:bg-ds-ink/16 border border-ds-ink/10 flex items-center justify-center text-ds-ink/75 hover:text-ds-ink transition-colors cursor-pointer"
+                className="w-7 h-7 rounded-lg ds-btn-ghost flex items-center justify-center cursor-pointer"
               >
                 <X className="w-3.5 h-3.5" />
               </button>
@@ -1789,51 +1804,58 @@ export const AIChatModal: React.FC<AIChatModalProps> = ({
             className="ds-modal-scrim fixed inset-0 pointer-events-auto"
           />
 
-          {/* Main Spatial Glass AI Chatbot Window */}
+          {/* Main Spatial Glass AI Agent Window (High-opacity shell prevents dashboard bleed-through) */}
           <motion.section
             ref={panelRef}
             role="dialog"
             aria-modal="true"
-            aria-label="AI 챗봇 (출처 기반)"
+            aria-label="AI 에이전트 (출처 기반)"
             initial={{ opacity: 0, scale: 0.94, y: 18 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={{ opacity: 0, scale: 0.95, y: 14 }}
             transition={{ type: 'spring', stiffness: 290, damping: 28 }}
-            className="mr-glass-card relative z-10 pointer-events-auto flex flex-col overflow-hidden rounded-3xl text-ds-ink w-[94vw] max-w-[1060px] h-[min(76vh,680px)]"
+            className="ds-modal-shell border border-ds-border-default shadow-2xl relative z-10 pointer-events-auto flex flex-col overflow-hidden rounded-2xl sm:rounded-3xl text-ds-ink w-[94vw] max-w-[1060px] h-[min(82dvh,680px)] sm:h-[min(76vh,680px)]"
+            style={{
+              background: 'color-mix(in srgb, var(--ds-bg-base) 97%, transparent)',
+            }}
           >
             {/* ==================== HEADER ==================== */}
-            <div className="flex items-center justify-between px-5 py-3.5 border-b border-ds-ink/10 shrink-0">
-              <div className="flex items-center gap-3 min-w-0">
-                <div className="ds-btn-accent w-9 h-9 rounded-md flex items-center justify-center shrink-0">
-                  <Search className="w-4.5 h-4.5 stroke-[2.4]" />
+            <div
+              className="flex items-center justify-between gap-2 px-4 sm:px-5 py-3 sm:py-3.5 border-b border-ds-border-subtle shrink-0"
+              style={{
+                background: 'color-mix(in srgb, var(--ds-bg-base) 99%, transparent)',
+              }}
+            >
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div className="w-8 h-8 rounded-xl bg-ds-ink/[0.06] border border-ds-border-subtle flex items-center justify-center shrink-0">
+                  <span
+                    className="w-2.5 h-2.5 rounded-full shrink-0"
+                    style={{ backgroundColor: activeOrbHex }}
+                  />
                 </div>
-                <div className="flex items-center gap-2.5 min-w-0 flex-wrap">
-                  <h2 className="font-display text-[17px] font-semibold tracking-tight text-ds-ink whitespace-nowrap">
-                    AI 챗봇
+                <div className="flex items-center gap-2 min-w-0 flex-wrap">
+                  <h2 className="font-display text-[16px] sm:text-[17px] font-semibold tracking-tight text-ds-ink whitespace-nowrap">
+                    AI 에이전트
                   </h2>
-                  <span className="ds-accent-badge px-2.5 py-0.5 rounded-full text-[11px] font-medium whitespace-nowrap">
+                  <DSBadge
+                    tone="accent"
+                    className="rounded-full px-2.5 py-0.5 text-[11px] font-medium whitespace-nowrap"
+                  >
                     출처 기반
-                  </span>
+                  </DSBadge>
                   <button
                     type="button"
                     onClick={onOpenSettings}
                     title="계정 메뉴에서 시스템 권한 변경"
-                    className="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-ds-ink/[0.07] hover:bg-ds-ink/[0.12] border border-ds-ink/14 text-[11px] font-medium text-ds-ink/88 hover:text-ds-ink transition-colors cursor-pointer whitespace-nowrap ml-1"
+                    className="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg ds-btn-ghost text-[11px] font-medium cursor-pointer whitespace-nowrap ml-0.5"
                   >
-                    <span
-                      className="w-2 h-2 rounded-full shrink-0"
-                      style={{
-                        backgroundColor: activeOrbHex,
-                        boxShadow: `0 0 8px ${activeOrbHex}`,
-                      }}
-                    />
-                    <span>{activeRankLabel}</span>
-                    <span aria-hidden="true" className="opacity-40">·</span>
                     <SystemRoleIcon
                       role={activeSystemRole}
                       className="w-3 h-3 shrink-0 text-ds-ink/75"
                     />
-                    <span>
+                    <span>{activeRankLabel}</span>
+                    <span aria-hidden="true" className="opacity-40">·</span>
+                    <span className="tabular-nums">
                       {activeSystemRole} ({accessibleDocs.length}/
                       {documents.length}건 열람)
                     </span>
@@ -1841,25 +1863,25 @@ export const AIChatModal: React.FC<AIChatModalProps> = ({
                 </div>
               </div>
 
-              <div className="flex items-center gap-2 shrink-0">
+              <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
                 {/* Mobile History Drawer Toggle */}
                 <button
                   type="button"
                   onClick={() => setMobileHistoryOpen((prev) => !prev)}
                   aria-label="대화 내역 열기"
-                  className="md:hidden h-9 px-2.5 rounded-xl bg-ds-ink/8 hover:bg-ds-ink/16 border border-ds-ink/12 flex items-center gap-1.5 text-[12px] text-ds-ink/85 hover:text-ds-ink transition-colors cursor-pointer"
+                  className="md:hidden h-8 sm:h-9 px-2.5 rounded-xl ds-btn-ghost flex items-center gap-1.5 text-[12px] cursor-pointer"
                 >
                   <History className="w-4 h-4" />
                   <span>내역</span>
                 </button>
 
-                {/* Collapse back to top-right non-blocking Mini Window */}
+                {/* Collapse back to non-blocking Mini Window */}
                 <button
                   type="button"
                   onClick={() => onChangeMode('mini')}
                   title="미니 대화창으로 축소"
                   aria-label="미니 대화창으로 축소"
-                  className="h-9 px-3 rounded-xl bg-ds-ink/8 hover:bg-ds-ink/16 border border-ds-ink/12 flex items-center gap-1.5 text-[12px] font-medium text-ds-ink/85 hover:text-ds-ink transition-colors cursor-pointer"
+                  className="h-8 sm:h-9 px-2.5 sm:px-3 rounded-xl ds-btn-ghost flex items-center gap-1.5 text-[12px] font-medium cursor-pointer"
                 >
                   <Minimize2 className="w-3.5 h-3.5" />
                   <span className="hidden sm:inline whitespace-nowrap">
@@ -1870,10 +1892,10 @@ export const AIChatModal: React.FC<AIChatModalProps> = ({
                 <button
                   type="button"
                   onClick={onClose}
-                  aria-label="AI 챗봇 닫기"
-                  className="w-9 h-9 rounded-xl bg-ds-ink/8 hover:bg-ds-ink/16 border border-ds-ink/12 flex items-center justify-center text-ds-ink/80 hover:text-ds-ink transition-colors cursor-pointer"
+                  aria-label="AI 에이전트 닫기"
+                  className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl ds-btn-ghost flex items-center justify-center cursor-pointer"
                 >
-                  <X className="w-4.5 h-4.5" />
+                  <X className="w-4 h-4 sm:w-4.5 sm:h-4.5" />
                 </button>
               </div>
             </div>
@@ -1881,19 +1903,24 @@ export const AIChatModal: React.FC<AIChatModalProps> = ({
             {/* ==================== BODY (LEFT SIDEBAR + RIGHT CHAT AREA) ==================== */}
             <div className="flex flex-1 min-h-0 relative">
               {/* Desktop Left Sidebar: New Chat + Grouped History */}
-              <aside className="hidden md:flex w-[236px] shrink-0 border-r border-ds-ink/10 px-4 py-4 flex-col justify-between bg-ds-ink/[0.04]">
+              <aside className="hidden md:flex w-[236px] shrink-0 border-r border-ds-border-subtle px-4 py-4 flex-col justify-between bg-ds-surface-deep/55">
                 {renderHistoryList()}
               </aside>
 
               {/* Mobile Slide-Over History Drawer inside Popup */}
               {mobileHistoryOpen && (
                 <div className="md:hidden absolute inset-0 z-30 flex">
-                  <div className="w-[250px] max-w-[82%] h-full ds-modal-shell border-r border-ds-ink/12 px-4 py-4 flex flex-col justify-between shadow-2xl">
+                  <div
+                    className="w-[250px] max-w-[82%] h-full ds-modal-shell border-r border-ds-border-default px-4 py-4 flex flex-col justify-between shadow-2xl"
+                    style={{
+                      background: 'color-mix(in srgb, var(--ds-bg-base) 98%, transparent)',
+                    }}
+                  >
                     {renderHistoryList(() => setMobileHistoryOpen(false))}
                   </div>
                   <div
                     onClick={() => setMobileHistoryOpen(false)}
-                    className="flex-1 bg-black/45"
+                    className="flex-1 ds-modal-scrim"
                   />
                 </div>
               )}
