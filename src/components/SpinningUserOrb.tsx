@@ -50,7 +50,9 @@ export const SpinningUserOrb: React.FC<SpinningUserOrbProps> = React.memo(({
 
   return (
     <div
-      className="relative inline-flex items-center justify-center select-none pointer-events-none overflow-visible"
+      className={`relative inline-flex items-center justify-center select-none pointer-events-none overflow-visible ${
+        isHighlighted ? 'orb-spin-active' : ''
+      }`}
       style={{
         width: `${size}px`,
         height: `${size}px`,

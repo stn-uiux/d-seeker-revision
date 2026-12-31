@@ -275,7 +275,7 @@ export const Report3DGlassIcon: React.FC<Report3DGlassIconProps> = ({
             height="9.1"
             rx="2.8"
             fill="#1444c8"
-            filter={`url(#${uid}-blur)`}
+            opacity="0.22"
           />
 
           {/* Row 1: Real 3D Extruded Full-Week Cobalt Prism Bar Popping Out */}
@@ -428,7 +428,7 @@ export const Report3DGlassIcon: React.FC<Report3DGlassIconProps> = ({
                   height="7"
                   rx="2.1"
                   fill={isHero ? '#1444c8' : '#3b82f6'}
-                  filter={`url(#${uid}-blur)`}
+                  opacity="0.22"
                 />
 
                 <g
@@ -494,7 +494,7 @@ export const Report3DGlassIcon: React.FC<Report3DGlassIconProps> = ({
           cy="49.5"
           r="22.2"
           fill="#1444c8"
-          filter={`url(#${uid}-blur)`}
+          opacity="0.22"
         />
 
         {/* 1. Popping & Twisting 3D Counter-Clockwise Royal-Cobalt Rewind Arrow */}

@@ -116,6 +116,7 @@ const MiniPartnerOrbitWidget: React.FC<{
     const ry = 42;
     const centerY = 128;
 
+    const stageRef = useRef<HTMLElement | null>(null);
     const nodeRefs = useRef<Array<HTMLDivElement | null>>([]);
 
     useEffect(() => {
@@ -149,10 +150,11 @@ const MiniPartnerOrbitWidget: React.FC<{
 
       let rafId = 0;
       let lastEmit = 0;
-      const FRAME_MS = 45; // Smooth ~22fps direct DOM update with ZERO React re-renders
+      let isInView = true;
+      const FRAME_MS = 50; // Smooth ~20fps direct DOM update with ZERO React re-renders
 
       const tick = (now: number) => {
-        if (document.hidden) {
+        if (document.hidden || !isInView) {
           rafId = 0;
           return;
         }
@@ -164,28 +166,46 @@ const MiniPartnerOrbitWidget: React.FC<{
       };
 
       const start = () => {
-        if (!document.hidden && rafId === 0) {
+        if (!document.hidden && isInView && rafId === 0) {
           lastEmit = 0;
           rafId = window.requestAnimationFrame(tick);
         }
       };
 
+      const stop = () => {
+        if (rafId !== 0) {
+          window.cancelAnimationFrame(rafId);
+          rafId = 0;
+        }
+      };
+
       const onVisibility = () => {
         if (document.hidden) {
-          if (rafId !== 0) {
-            window.cancelAnimationFrame(rafId);
-            rafId = 0;
-          }
+          stop();
         } else {
           start();
         }
       };
 
+      let io: IntersectionObserver | null = null;
+      if (typeof IntersectionObserver !== 'undefined' && stageRef.current) {
+        io = new IntersectionObserver(
+          (entries) => {
+            isInView = entries[0]?.isIntersecting ?? true;
+            if (isInView) start();
+            else stop();
+          },
+          { threshold: 0.05 }
+        );
+        io.observe(stageRef.current);
+      }
+
       start();
       document.addEventListener('visibilitychange', onVisibility);
       return () => {
+        io?.disconnect();
         document.removeEventListener('visibilitychange', onVisibility);
-        if (rafId !== 0) window.cancelAnimationFrame(rafId);
+        stop();
       };
     }, [count, isPaused, favOnly, favoritePartnerIds]);
 
@@ -196,6 +216,7 @@ const MiniPartnerOrbitWidget: React.FC<{
 
     return (
       <section
+        ref={stageRef}
         onPointerDown={stopDrag}
         className="mr-glass-card w-[310px] h-full shrink-0 rounded-3xl p-5 flex flex-col justify-between text-ds-ink"
       >
