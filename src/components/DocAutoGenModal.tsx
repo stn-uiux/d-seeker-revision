@@ -920,8 +920,9 @@ export const DocAutoGenModal: React.FC<DocAutoGenModalProps> = ({
           data-ui-chrome
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
-          exit={{ opacity: 0 }}
-          transition={{ duration: 0.25 }}
+          exit={{ opacity: 0, transition: { duration: 0.08 } }}
+          transition={{ duration: 0.14 }}
+          style={{ backgroundColor: 'var(--ds-bg-base)' }}
           className="fixed inset-0 z-[55] w-screen h-[100dvh] flex flex-col overflow-hidden pointer-events-auto text-ds-ink ds-modal-shell"
         >
           {/* Hidden shared file picker for 내 자료 추가 */}
@@ -979,13 +980,18 @@ export const DocAutoGenModal: React.FC<DocAutoGenModalProps> = ({
                           className="pointer-events-none absolute top-0 left-1/2 -translate-x-1/2 w-[min(92%,880px)] h-[240px] rounded-full opacity-55 ds-horizon-glow"
                         />
 
-                        {/* Hero Centerpiece: D-Seeker Logo + Search Pill + Recent Searches */}
-                        <div className="relative z-10 flex flex-col items-center gap-5">
-                          <div className="flex items-center gap-3">
-                            <DSeekerHeroOrb size={44} />
-                            <h1 className="font-display text-3xl sm:text-[34px] font-bold tracking-tight text-ds-ink">
-                              D-Seeker
-                            </h1>
+                        {/* Hero Centerpiece: Slide Search Title + Search Pill + Recent Searches */}
+                        <div className="relative z-10 flex flex-col items-center gap-4 sm:gap-5">
+                          <div className="flex flex-col items-center gap-1.5 text-center">
+                            <div className="flex items-center gap-2.5">
+                              <DSeekerHeroOrb size={36} />
+                              <h1 className="font-display text-2xl sm:text-[30px] font-bold tracking-tight text-ds-ink">
+                                장표 검색
+                              </h1>
+                            </div>
+                            <p className="text-xs sm:text-[13px] text-ds-ink/65 break-keep">
+                              자연어 질문 또는 상세 필터로 필요한 장표를 빠르게 찾아 합본할 수 있습니다.
+                            </p>
                           </div>
 
                           <form
@@ -1053,29 +1059,25 @@ export const DocAutoGenModal: React.FC<DocAutoGenModalProps> = ({
                           </div>
                         </div>
 
-                        {/* 4-Column Feature Cards Grid */}
-                        <div className="relative z-10 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 items-stretch">
+                        {/* 4-Column Compact Functional Feature Cards Grid (Zero Decorative Wireframe Slop) */}
+                        <div className="relative z-10 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5 items-stretch">
                           {/* Card 1: 이렇게 물어보세요 */}
-                          <section className="mr-glass-card rounded-xl p-5 flex flex-col justify-between gap-4 text-ds-ink">
-                            <div className="flex flex-col gap-2">
+                          <section className="ds-surface-card ds-surface-static rounded-2xl p-4 sm:p-5 flex flex-col justify-between gap-4 text-ds-ink">
+                            <div className="flex flex-col gap-1.5">
                               <button
                                 type="button"
                                 onClick={() => runAiSearch(EXAMPLE_QUERY_SETS[exampleSetIdx][0])}
                                 className="flex items-center justify-between gap-2 text-left group cursor-pointer"
                               >
-                                <span className="flex items-center gap-2 font-display text-[15px] font-bold text-ds-ink">
+                                <span className="flex items-center gap-2 font-display text-[14.5px] font-bold text-ds-ink">
                                   <MessageSquare className="w-4 h-4 ds-accent-icon shrink-0" />
                                   <span>이렇게 물어보세요</span>
                                 </span>
-                                <ArrowRight className="w-4 h-4 text-ds-ink/55 group-hover:text-ds-ink group-hover:translate-x-0.5 transition-all shrink-0" />
+                                <ArrowRight className="w-4 h-4 text-ds-ink/50 group-hover:text-ds-ink group-hover:translate-x-0.5 transition-all shrink-0" />
                               </button>
-                              <p className="text-[11.5px] text-ds-ink/65 leading-relaxed">
-                                자연어 질문 예시를 참고해 원하는 자료를 찾아보세요.
+                              <p className="text-[11.5px] text-ds-ink/65 leading-relaxed break-keep">
+                                자연어 질문 예시를 눌러 원하는 장표를 바로 찾아보세요.
                               </p>
-                            </div>
-
-                            <div className="my-1">
-                              <ChatExamplesIllustration />
                             </div>
 
                             <div className="flex flex-wrap items-center gap-1.5">
@@ -1084,7 +1086,7 @@ export const DocAutoGenModal: React.FC<DocAutoGenModalProps> = ({
                                   key={prompt}
                                   type="button"
                                   onClick={() => runAiSearch(prompt)}
-                                  className="px-2.5 py-1.5 rounded-xl bg-ds-ink/[0.08] hover:bg-ds-ink/[0.18] border border-ds-ink/14 text-[11px] text-ds-ink/90 hover:text-ds-ink transition-colors cursor-pointer text-left"
+                                  className="px-2.5 py-1.5 rounded-xl bg-ds-ink/[0.06] hover:bg-ds-ink/[0.14] border border-ds-border-subtle text-[11px] text-ds-ink/90 hover:text-ds-ink transition-colors cursor-pointer text-left break-keep"
                                 >
                                   {prompt}
                                 </button>
@@ -1104,30 +1106,26 @@ export const DocAutoGenModal: React.FC<DocAutoGenModalProps> = ({
                           </section>
 
                           {/* Card 2: 상세 필터 · 직접검색 */}
-                          <section className="mr-glass-card rounded-xl p-5 flex flex-col justify-between gap-4 text-ds-ink">
-                            <div className="flex flex-col gap-2">
+                          <section className="ds-surface-card ds-surface-static rounded-2xl p-4 sm:p-5 flex flex-col justify-between gap-4 text-ds-ink">
+                            <div className="flex flex-col gap-1.5">
                               <button
                                 type="button"
                                 onClick={() => setShowHubDirectSearch((p) => !p)}
                                 className="flex items-center justify-between gap-2 text-left group cursor-pointer"
                               >
-                                <span className="flex items-center gap-2 font-display text-[15px] font-bold text-ds-ink">
+                                <span className="flex items-center gap-2 font-display text-[14.5px] font-bold text-ds-ink">
                                   <SlidersHorizontal className="w-4 h-4 ds-accent-icon shrink-0" />
                                   <span>상세 필터 · 직접검색</span>
                                 </span>
-                                <ArrowRight className="w-4 h-4 text-ds-ink/55 group-hover:text-ds-ink group-hover:translate-x-0.5 transition-all shrink-0" />
+                                <ArrowRight className="w-4 h-4 text-ds-ink/50 group-hover:text-ds-ink group-hover:translate-x-0.5 transition-all shrink-0" />
                               </button>
-                              <p className="text-[11.5px] text-ds-ink/65 leading-relaxed">
-                                유형, 장비, 연도 등 조건을 지정해 필요한 자료를 정확히 검색하세요.
+                              <p className="text-[11.5px] text-ds-ink/65 leading-relaxed break-keep">
+                                유형·장비·연도 조건으로 필요한 자료를 정확히 좁혀 검색하세요.
                               </p>
                             </div>
 
-                            {!showHubDirectSearch ? (
-                              <div className="my-1">
-                                <ChecklistFilterIllustration />
-                              </div>
-                            ) : (
-                              <div className="flex flex-col gap-2 my-1">
+                            {showHubDirectSearch && (
+                              <div className="flex flex-col gap-2">
                                 <input
                                   type="text"
                                   value={keywordInput}
@@ -1139,20 +1137,20 @@ export const DocAutoGenModal: React.FC<DocAutoGenModalProps> = ({
                                     }
                                   }}
                                   placeholder="키워드 직접 입력 (예: NMS 연동)"
-                                  className="w-full h-8 rounded-lg ds-input px-2.5 text-[11px] text-ds-ink placeholder:text-ds-ink/40 focus:outline-none"
+                                  className="w-full h-8 rounded-lg ds-input px-2.5 text-[11px] text-ds-ink placeholder:text-ds-ink/45 focus:outline-none"
                                 />
                                 <input
                                   type="text"
                                   value={fileNameFilter}
                                   onChange={(e) => setFileNameFilter(e.target.value)}
                                   placeholder="파일명 필터 (선택)"
-                                  className="w-full h-8 rounded-lg ds-input px-2.5 text-[11px] text-ds-ink placeholder:text-ds-ink/40 focus:outline-none"
+                                  className="w-full h-8 rounded-lg ds-input px-2.5 text-[11px] text-ds-ink placeholder:text-ds-ink/45 focus:outline-none"
                                 />
                                 <div className="flex items-center gap-1.5">
                                   <button
                                     type="button"
                                     onClick={runDetailSearch}
-                                    className="flex-1 h-8 rounded-lg ds-btn-solid text-[11px] font-bold cursor-pointer"
+                                    className="flex-1 h-8 rounded-lg ds-btn-accent text-[11px] font-bold cursor-pointer"
                                   >
                                     필터 적용 검색
                                   </button>
@@ -1223,40 +1221,34 @@ export const DocAutoGenModal: React.FC<DocAutoGenModalProps> = ({
                           </section>
 
                           {/* Card 3: 추천 검색어 */}
-                          <section className="mr-glass-card rounded-xl p-5 flex flex-col justify-between gap-4 text-ds-ink">
-                            <div className="flex flex-col gap-2">
+                          <section className="ds-surface-card ds-surface-static rounded-2xl p-4 sm:p-5 flex flex-col justify-between gap-4 text-ds-ink">
+                            <div className="flex flex-col gap-1.5">
                               <button
                                 type="button"
                                 onClick={() => runAiSearch(RECOMMENDED_KEYWORDS[0])}
                                 className="flex items-center justify-between gap-2 text-left group cursor-pointer"
                               >
-                                <span className="flex items-center gap-2 font-display text-[15px] font-bold text-ds-ink">
+                                <span className="flex items-center gap-2 font-display text-[14.5px] font-bold text-ds-ink">
                                   <Tag className="w-4 h-4 ds-accent-icon shrink-0" />
                                   <span>추천 검색어</span>
                                 </span>
-                                <ArrowRight className="w-4 h-4 text-ds-ink/55 group-hover:text-ds-ink group-hover:translate-x-0.5 transition-all shrink-0" />
+                                <ArrowRight className="w-4 h-4 text-ds-ink/50 group-hover:text-ds-ink group-hover:translate-x-0.5 transition-all shrink-0" />
                               </button>
-                              <p className="text-[11.5px] text-ds-ink/65 leading-relaxed">
-                                자주 찾는 주제를 선택하면 바로 검색할 수 있습니다.
+                              <p className="text-[11.5px] text-ds-ink/65 leading-relaxed break-keep">
+                                자주 찾는 주제를 선택하면 즉시 장표를 검색합니다.
                               </p>
                             </div>
-
-                            {!showAllRecommended && (
-                              <div className="my-1">
-                                <FloatingPillsIllustration />
-                              </div>
-                            )}
 
                             <div className="flex flex-wrap items-center gap-1.5">
                               {(showAllRecommended
                                 ? RECOMMENDED_KEYWORDS
-                                : RECOMMENDED_KEYWORDS.slice(0, 4)
+                                : RECOMMENDED_KEYWORDS.slice(0, 6)
                               ).map((kw) => (
                                 <button
                                   key={kw}
                                   type="button"
                                   onClick={() => runAiSearch(kw)}
-                                  className="px-2.5 py-1.5 rounded-xl ds-btn-ghost text-[11px] cursor-pointer whitespace-nowrap"
+                                  className="px-2.5 py-1.5 rounded-xl bg-ds-ink/[0.06] hover:bg-ds-ink/[0.14] border border-ds-border-subtle text-[11px] text-ds-ink/85 hover:text-ds-ink transition-colors cursor-pointer whitespace-nowrap"
                                 >
                                   {kw}
                                 </button>
@@ -1265,44 +1257,40 @@ export const DocAutoGenModal: React.FC<DocAutoGenModalProps> = ({
                                 type="button"
                                 onClick={() => setShowAllRecommended((p) => !p)}
                                 aria-label="추천 검색어 더보기"
-                                className="px-2.5 py-1.5 rounded-xl ds-btn-ghost text-[11px] cursor-pointer"
+                                className="px-2.5 py-1.5 rounded-xl ds-btn-soft text-[11px] font-semibold cursor-pointer whitespace-nowrap"
                               >
-                                {showAllRecommended ? '접기' : '···'}
+                                {showAllRecommended ? '접기' : '더보기'}
                               </button>
                             </div>
                           </section>
 
                           {/* Card 4: 내 자료 추가 */}
-                          <section className="mr-glass-card rounded-xl p-5 flex flex-col justify-between gap-4 text-ds-ink">
-                            <div className="flex flex-col gap-2">
+                          <section className="ds-surface-card ds-surface-static rounded-2xl p-4 sm:p-5 flex flex-col justify-between gap-4 text-ds-ink">
+                            <div className="flex flex-col gap-1.5">
                               <button
                                 type="button"
                                 onClick={() => fileInputRef.current?.click()}
                                 className="flex items-center justify-between gap-2 text-left group cursor-pointer"
                               >
-                                <span className="flex items-center gap-2 font-display text-[15px] font-bold text-ds-ink">
+                                <span className="flex items-center gap-2 font-display text-[14.5px] font-bold text-ds-ink">
                                   <FolderOpen className="w-4 h-4 ds-accent-icon shrink-0" />
                                   <span>내 자료 추가</span>
                                 </span>
-                                <ArrowRight className="w-4 h-4 text-ds-ink/55 group-hover:text-ds-ink group-hover:translate-x-0.5 transition-all shrink-0" />
+                                <ArrowRight className="w-4 h-4 text-ds-ink/50 group-hover:text-ds-ink group-hover:translate-x-0.5 transition-all shrink-0" />
                               </button>
-                              <p className="text-[11.5px] text-ds-ink/65 leading-relaxed">
-                                내 문서(PPT/PDF/문서)를 추가해 함께 검색할 수 있습니다.
+                              <p className="text-[11.5px] text-ds-ink/65 leading-relaxed break-keep">
+                                보유 중인 PPT·PDF·문서 파일을 추가해 함께 검색할 수 있습니다.
                               </p>
-                            </div>
-
-                            <div className="my-1">
-                              <UploadFolderIllustration />
                             </div>
 
                             <div className="flex items-center gap-2">
                               <button
                                 type="button"
                                 onClick={() => fileInputRef.current?.click()}
-                                className="flex-1 min-w-0 h-9 rounded-xl ds-btn-ghost px-2.5 text-left text-[11px] flex items-center gap-1.5 truncate cursor-pointer"
+                                className="flex-1 min-w-0 h-9 rounded-xl ds-input px-2.5 text-left text-[11px] flex items-center gap-1.5 truncate cursor-pointer hover:border-ds-border-accent transition-colors"
                               >
                                 <FilePlus2 className="w-3.5 h-3.5 ds-accent-icon opacity-85 shrink-0" />
-                                <span className="truncate">
+                                <span className="truncate text-ds-ink/85">
                                   {pendingFiles.length > 0
                                     ? pendingFiles.map((f) => f.name).join(', ')
                                     : 'PPT/PDF/문서 파일 선택'}
@@ -1312,7 +1300,7 @@ export const DocAutoGenModal: React.FC<DocAutoGenModalProps> = ({
                                 type="button"
                                 onClick={handleAddUserFiles}
                                 disabled={pendingFiles.length === 0}
-                                className="h-9 px-3 rounded-xl ds-btn-solid disabled:opacity-40 text-[11px] font-bold flex items-center gap-1 cursor-pointer shrink-0 whitespace-nowrap"
+                                className="h-9 px-3 rounded-xl ds-btn-accent disabled:opacity-40 text-[11px] font-bold flex items-center gap-1 cursor-pointer shrink-0 whitespace-nowrap"
                               >
                                 <Plus className="w-3.5 h-3.5" />
                                 <span>추가</span>
@@ -2127,7 +2115,7 @@ export const DocAutoGenModal: React.FC<DocAutoGenModalProps> = ({
                 animate={{ opacity: 1 }}
                 exit={{ opacity: 0 }}
                 onClick={() => setPreviewSlide(null)}
-                className="fixed inset-0 z-[210] bg-black/78 backdrop-blur-md flex items-center justify-center p-2.5 sm:p-4"
+                className="fixed inset-0 z-[210] ds-modal-scrim backdrop-blur-md flex items-center justify-center p-2.5 sm:p-4"
               >
                 <motion.div
                   initial={{ opacity: 0, scale: 0.94, y: 12 }}

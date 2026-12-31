@@ -437,7 +437,8 @@ export const ReportWriterModal: React.FC<ReportWriterModalProps> = ({
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
-          transition={{ duration: 0.2 }}
+          transition={{ duration: 0.14 }}
+          style={{ backgroundColor: 'var(--ds-bg-base)' }}
           className="fixed inset-0 z-50 w-screen h-[100dvh] ds-modal-shell text-ds-ink flex flex-col overflow-hidden"
           role="dialog"
           aria-modal="true"
@@ -580,16 +581,18 @@ export const ReportWriterModal: React.FC<ReportWriterModalProps> = ({
                     disabled
                     aria-disabled="true"
                     title="월간보고 기능은 준비 중입니다"
-                    className="rounded-2xl bg-ds-surface border border-ds-ink/10 px-4 py-3.5 sm:px-6 sm:py-7 flex flex-row sm:flex-col items-center sm:text-center gap-3.5 sm:gap-3 opacity-55 cursor-not-allowed"
+                    className="rounded-2xl bg-ds-surface/75 border border-ds-border-subtle px-4 py-3.5 sm:px-6 sm:py-7 flex flex-row sm:flex-col items-center sm:text-center gap-3.5 sm:gap-3 opacity-65 cursor-not-allowed"
                   >
                     <Report3DGlassIcon
                       variant="monthly"
-                      className="w-12 h-12 sm:w-24 sm:h-24 shrink-0"
+                      className="w-12 h-12 sm:w-24 sm:h-24 shrink-0 grayscale-[30%]"
                     />
                     <span className="flex-1 sm:flex-initial text-left sm:text-center font-display text-[15px] sm:text-lg font-bold text-ds-ink">
                       월간보고
                     </span>
-                    <ArrowRight className="w-4 h-4 text-ds-ink/35 shrink-0" />
+                    <span className="px-2.5 py-0.5 rounded-full bg-ds-ink/[0.08] border border-ds-border-subtle text-[11px] font-semibold text-ds-ink/65 shrink-0 whitespace-nowrap">
+                      준비 중
+                    </span>
                   </button>
 
                   {/* Card 3: 이전 보고서 활용 */}
@@ -635,7 +638,7 @@ export const ReportWriterModal: React.FC<ReportWriterModalProps> = ({
                         />
                       </div>
 
-                      {/* Segmented Status Filter (using new ds-segment tokens) */}
+                      {/* Segmented Status Filter (theme-adaptive semantic active pill) */}
                       <div className="ds-segment-group" role="tablist">
                         {(['all', '작성 중', '작성 완료'] as const).map(
                           (st) => {
@@ -649,7 +652,7 @@ export const ReportWriterModal: React.FC<ReportWriterModalProps> = ({
                                 onClick={() => setStatusFilter(st)}
                                 className={`ds-segment-item h-7 px-2.5 text-[11.5px] font-semibold transition-all cursor-pointer whitespace-nowrap ${
                                   active
-                                    ? 'ds-btn-solid shadow-xs'
+                                    ? 'ds-surface-card-active text-ds-ink shadow-xs'
                                     : 'text-ds-ink/65 hover:text-ds-ink'
                                 }`}
                               >
@@ -662,49 +665,50 @@ export const ReportWriterModal: React.FC<ReportWriterModalProps> = ({
                     </div>
                   </div>
 
-                  {/* Reports List */}
-                  <div className="flex flex-col gap-2.5">
-                    {filteredReports.length > 0 ? (
-                      filteredReports.map((report) => {
+                  {/* Reports List — Flat Divided List (Zero Card-in-Card Repetition) */}
+                  {filteredReports.length > 0 ? (
+                    <div className="rounded-2xl bg-ds-surface border border-ds-border-subtle divide-y divide-ds-border-subtle overflow-hidden">
+                      {filteredReports.map((report) => {
                         const isComplete = report.status === '작성 완료';
                         return (
                           <div
                             key={report.id}
-                            className="group rounded-xl bg-ds-surface hover:bg-ds-surface-hover border border-ds-ink/12 hover:border-ds-ink/25 px-4 sm:px-5 py-3.5 flex items-center justify-between gap-3 transition-all"
+                            className="group hover:bg-ds-surface-hover px-4 sm:px-5 py-3 flex items-center justify-between gap-3 transition-colors"
                           >
                             <button
                               type="button"
                               onClick={() => handleOpenExisting(report)}
-                              className="flex items-start gap-3.5 min-w-0 flex-1 text-left cursor-pointer"
+                              className="flex items-start gap-3 min-w-0 flex-1 text-left cursor-pointer"
                             >
-                              <FileText className="w-4.5 h-4.5 text-ds-ink/50 group-hover:text-ds-ink/85 shrink-0 mt-0.5 transition-colors" />
+                              <FileText className="w-4 h-4 text-ds-ink/45 group-hover:text-ds-accent shrink-0 mt-0.5 transition-colors" />
                               <div className="min-w-0 flex flex-col gap-0.5">
-                                <span className="text-sm font-semibold text-ds-ink truncate">
+                                <span className="text-[13.5px] sm:text-sm font-semibold text-ds-ink group-hover:text-ds-accent-text truncate transition-colors">
                                   {report.title}
                                 </span>
-                                <div className="flex flex-wrap items-center gap-2 text-xs text-ds-ink/55 tabular-nums">
-                                  <span>{report.period}</span>
-                                  <span aria-hidden="true">·</span>
-                                  <span>
+                                <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11.5px] text-ds-ink/60 tabular-nums">
+                                  <span className="whitespace-nowrap">{report.period}</span>
+                                  <span aria-hidden="true" className="text-ds-ink/30">·</span>
+                                  <span className="whitespace-nowrap">
                                     {report.type === 'weekly'
                                       ? '주간보고'
                                       : '월간보고'}
                                   </span>
-                                  <span aria-hidden="true">·</span>
-                                  <span>{report.author}</span>
+                                  <span aria-hidden="true" className="text-ds-ink/30">·</span>
+                                  <span className="whitespace-nowrap">{report.author}</span>
                                 </div>
                               </div>
                             </button>
 
-                            <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+                            <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
                               <button
                                 type="button"
                                 onClick={() => handleCreateFromPrevious(report)}
                                 title="이 보고서를 기반으로 새 보고서 작성"
-                                className="hidden sm:inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-ds-ink/6 hover:bg-ds-ink/14 text-[11px] font-medium text-ds-ink/70 hover:text-ds-ink transition-colors cursor-pointer"
+                                aria-label={`${report.title} 복제 작성`}
+                                className="inline-flex items-center gap-1 px-2 sm:px-2.5 py-1 rounded-lg bg-ds-ink/[0.06] hover:bg-ds-accent/20 text-[11px] font-medium text-ds-ink/75 hover:text-ds-ink transition-all cursor-pointer sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100"
                               >
                                 <Copy className="w-3 h-3" />
-                                <span>복제 작성</span>
+                                <span className="hidden sm:inline">복제 작성</span>
                               </button>
 
                               <button
@@ -726,25 +730,25 @@ export const ReportWriterModal: React.FC<ReportWriterModalProps> = ({
                             </div>
                           </div>
                         );
-                      })
-                    ) : (
-                      <div className="rounded-xl border border-dashed border-ds-ink/16 py-12 text-center flex flex-col items-center gap-3">
-                        <p className="text-sm text-ds-ink/60">
-                          조건에 맞는 보고서가 없습니다.
-                        </p>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setSearchQuery('');
-                            setStatusFilter('all');
-                          }}
-                          className="h-8 px-4 rounded-full ds-btn-solid text-xs font-semibold cursor-pointer"
-                        >
-                          전체 보고서 보기
-                        </button>
-                      </div>
-                    )}
-                  </div>
+                      })}
+                    </div>
+                  ) : (
+                    <div className="rounded-2xl border border-dashed border-ds-border py-12 text-center flex flex-col items-center gap-3">
+                      <p className="text-sm text-ds-ink/60">
+                        조건에 맞는 보고서가 없습니다.
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSearchQuery('');
+                          setStatusFilter('all');
+                        }}
+                        className="h-8 px-4 rounded-full ds-btn-soft text-xs font-semibold cursor-pointer"
+                      >
+                        전체 보고서 보기
+                      </button>
+                    </div>
+                  )}
                 </div>
               </div>
             </div>
@@ -771,11 +775,11 @@ export const ReportWriterModal: React.FC<ReportWriterModalProps> = ({
                   {reports.map((report) => (
                     <div
                       key={report.id}
-                      className="rounded-2xl bg-ds-surface border border-ds-ink/14 p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 hover:border-violet-400/50 transition-colors"
+                      className="rounded-2xl bg-ds-surface border border-ds-border-subtle p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 hover:border-ds-border-accent transition-colors"
                     >
                       <div className="min-w-0 flex flex-col gap-1.5">
                         <div className="flex items-center gap-2 text-xs text-ds-ink/55 tabular-nums">
-                          <span className="font-semibold text-violet-400">
+                          <span className="font-semibold ds-accent-text">
                             {report.type === 'weekly' ? '주간보고' : '월간보고'}
                           </span>
                           <span aria-hidden="true">·</span>
@@ -1109,7 +1113,7 @@ export const ReportWriterModal: React.FC<ReportWriterModalProps> = ({
                       : null;
 
                   return (
-                    <article className="w-full max-w-[620px] min-h-[780px] rounded-lg bg-paper-soft text-slate-900 border border-slate-900/12 shadow-xl p-9 flex flex-col gap-6">
+                    <article className="w-full max-w-[620px] min-h-[580px] rounded-xl bg-paper-soft text-paper-ink border border-paper-border shadow-lg p-8 flex flex-col gap-5">
                       {/* Dynamic HWP Template Header Styling */}
                       {activeTemplate?.layoutStyle === 'hs-cover' ? (
                         <div className="border-2 border-slate-800 rounded-sm p-4 flex flex-col gap-3">
@@ -1228,10 +1232,10 @@ export const ReportWriterModal: React.FC<ReportWriterModalProps> = ({
 
                       {/* Section 1: Summary */}
                       <section className="flex flex-col gap-2">
-                        <h3 className="text-xs font-bold text-slate-900">
+                        <h3 className="text-xs font-bold text-paper-ink">
                           01. 핵심 요약
                         </h3>
-                        <p className="text-[13px] leading-relaxed text-slate-700 whitespace-pre-wrap">
+                        <p className="text-[13px] leading-relaxed text-paper-ink/80 whitespace-pre-wrap break-keep">
                           {draft.summary ||
                             '좌측 단계에서 사업·양식·기간을 선택하고 초안을 만들면 보고서 내용이 실시간으로 채워집니다.'}
                         </p>
@@ -1282,11 +1286,11 @@ export const ReportWriterModal: React.FC<ReportWriterModalProps> = ({
                       </section>
 
                       {/* Section 4: Issues & Reference Attachments Footer */}
-                      <section className="flex flex-col gap-2 mt-auto pt-4 border-t border-slate-200">
-                        <h3 className="text-xs font-bold text-slate-900">
+                      <section className="flex flex-col gap-2 pt-4 border-t border-paper-border">
+                        <h3 className="text-xs font-bold text-paper-ink">
                           04. 이슈 및 협조 요청 사항
                         </h3>
-                        <p className="text-[12.5px] leading-relaxed text-slate-600 whitespace-pre-wrap">
+                        <p className="text-[12.5px] leading-relaxed text-paper-ink-muted whitespace-pre-wrap break-keep">
                           {draft.issues || '특이사항 없음'}
                         </p>
 

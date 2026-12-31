@@ -1524,17 +1524,17 @@ export const ProposalGeneratorTab: React.FC<ProposalGeneratorTabProps> = ({
                   className="pointer-events-none absolute top-[120px] left-1/2 -translate-x-1/2 w-[min(94%,900px)] h-[220px] rounded-full opacity-55 ds-horizon-glow"
                 />
 
-                {/* Top Sub-Banner (Image 2: 제안서 자동 생성 + 간단/상세) */}
-                <div className="relative z-10 flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-ds-ink/10">
+                {/* Top Sub-Banner (제안서 자동 생성 + 간단/상세) */}
+                <div className="relative z-10 flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-ds-border-subtle">
                   <div className="flex flex-wrap items-center gap-2.5 min-w-0">
-                    <span className="flex items-center gap-2 font-display text-base font-bold tracking-tight text-ds-ink whitespace-nowrap">
-                      <Sparkles className="w-4 h-4 ds-accent-icon shrink-0" />
+                    <h1 className="flex items-center gap-2 font-display text-lg sm:text-xl font-bold tracking-tight text-ds-ink whitespace-nowrap">
+                      <Sparkles className="w-4.5 h-4.5 ds-accent-icon shrink-0" />
                       <span>제안서 자동 생성</span>
-                    </span>
+                    </h1>
                     <span aria-hidden="true" className="hidden sm:inline text-ds-ink/25">|</span>
-                    <span className="text-xs text-ds-ink/60 truncate">
+                    <span className="text-xs text-ds-ink/65 break-keep">
                       {detailMode
-                        ? '자연어로 요청한 내용을 바탕으로 제안서를 자동으로 생성합니다.'
+                        ? '자연어로 요청한 내용을 바탕으로 제안서를 자동으로 구성합니다.'
                         : '자연어로 요청만 쓰고 바로 제안서를 생성하세요.'}
                     </span>
                   </div>
@@ -1680,29 +1680,25 @@ export const ProposalGeneratorTab: React.FC<ProposalGeneratorTabProps> = ({
                   </div>
                 </div>
 
-                {/* 4-Column Feature Cards Grid (Image 2 Structure) */}
-                <div className="relative z-10 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 items-stretch">
+                {/* 4-Column Compact Functional Feature Cards Grid (Zero Decorative Wireframe Slop) */}
+                <div className="relative z-10 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5 items-stretch">
                   {/* Card 1: 목차/섹션 구성 */}
-                  <section className="mr-glass-card rounded-xl p-5 flex flex-col justify-between gap-4 text-ds-ink">
-                    <div className="flex flex-col gap-2">
+                  <section className="ds-surface-card ds-surface-static rounded-2xl p-4 sm:p-5 flex flex-col justify-between gap-4 text-ds-ink">
+                    <div className="flex flex-col gap-1.5">
                       <button
                         type="button"
                         onClick={() => setActiveToolModal('sections')}
                         className="flex items-center justify-between gap-2 text-left group cursor-pointer"
                       >
-                        <span className="flex items-center gap-2 font-display text-[15px] font-bold text-ds-ink">
+                        <span className="flex items-center gap-2 font-display text-[14.5px] font-bold text-ds-ink">
                           <Layers className="w-4 h-4 ds-accent-icon shrink-0" />
                           <span>목차/섹션 구성</span>
                         </span>
-                        <ArrowRight className="w-4 h-4 text-ds-ink/55 group-hover:text-ds-ink group-hover:translate-x-0.5 transition-all shrink-0" />
+                        <ArrowRight className="w-4 h-4 text-ds-ink/50 group-hover:text-ds-ink group-hover:translate-x-0.5 transition-all shrink-0" />
                       </button>
-                      <p className="text-[11.5px] text-ds-ink/65 leading-relaxed">
+                      <p className="text-[11.5px] text-ds-ink/65 leading-relaxed break-keep">
                         요청에 맞는 제안서 목차를 자동으로 구성하고 편집합니다.
                       </p>
-                    </div>
-
-                    <div className="my-1">
-                      <OutlineCardIllustration />
                     </div>
 
                     <button
@@ -1716,26 +1712,22 @@ export const ProposalGeneratorTab: React.FC<ProposalGeneratorTabProps> = ({
                   </section>
 
                   {/* Card 2: 고급 설정 */}
-                  <section className="mr-glass-card rounded-xl p-5 flex flex-col justify-between gap-4 text-ds-ink">
-                    <div className="flex flex-col gap-2">
+                  <section className="ds-surface-card ds-surface-static rounded-2xl p-4 sm:p-5 flex flex-col justify-between gap-4 text-ds-ink">
+                    <div className="flex flex-col gap-1.5">
                       <button
                         type="button"
                         onClick={() => setActiveToolModal('advanced')}
                         className="flex items-center justify-between gap-2 text-left group cursor-pointer"
                       >
-                        <span className="flex items-center gap-2 font-display text-[15px] font-bold text-ds-ink">
+                        <span className="flex items-center gap-2 font-display text-[14.5px] font-bold text-ds-ink">
                           <SlidersHorizontal className="w-4 h-4 ds-accent-icon shrink-0" />
                           <span>고급 설정</span>
                         </span>
-                        <ArrowRight className="w-4 h-4 text-ds-ink/55 group-hover:text-ds-ink group-hover:translate-x-0.5 transition-all shrink-0" />
+                        <ArrowRight className="w-4 h-4 text-ds-ink/50 group-hover:text-ds-ink group-hover:translate-x-0.5 transition-all shrink-0" />
                       </button>
-                      <p className="text-[11.5px] text-ds-ink/65 leading-relaxed">
-                        장표 테마, 출력 형식, 간지, 장수 제한 등 세부 조건을 설정할 수 있습니다.
+                      <p className="text-[11.5px] text-ds-ink/65 leading-relaxed break-keep">
+                        장표 테마·출력 형식·간지·장수 제한 등 세부 조건을 설정합니다.
                       </p>
-                    </div>
-
-                    <div className="my-1">
-                      <AdvancedSettingsIllustration />
                     </div>
 
                     <button
@@ -1744,31 +1736,30 @@ export const ProposalGeneratorTab: React.FC<ProposalGeneratorTabProps> = ({
                       className="w-full h-9 rounded-xl ds-btn-ghost text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
                     >
                       <Settings className="w-3.5 h-3.5 ds-accent-icon" />
-                      <span>상세 설정 ({currentThemeLabel})</span>
+                      <span>상세 설정</span>
+                      <span className="text-[10.5px] text-ds-ink/55 font-medium">
+                        · {currentThemeLabel}
+                      </span>
                     </button>
                   </section>
 
                   {/* Card 3: 보조 기능 */}
-                  <section className="mr-glass-card rounded-xl p-5 flex flex-col justify-between gap-4 text-ds-ink">
-                    <div className="flex flex-col gap-2">
+                  <section className="ds-surface-card ds-surface-static rounded-2xl p-4 sm:p-5 flex flex-col justify-between gap-4 text-ds-ink">
+                    <div className="flex flex-col gap-1.5">
                       <button
                         type="button"
                         onClick={handleRunKitSearch}
                         className="flex items-center justify-between gap-2 text-left group cursor-pointer"
                       >
-                        <span className="flex items-center gap-2 font-display text-[15px] font-bold text-ds-ink">
+                        <span className="flex items-center gap-2 font-display text-[14.5px] font-bold text-ds-ink">
                           <FolderOpen className="w-4 h-4 ds-accent-icon shrink-0" />
                           <span>보조 기능</span>
                         </span>
-                        <ArrowRight className="w-4 h-4 text-ds-ink/55 group-hover:text-ds-ink group-hover:translate-x-0.5 transition-all shrink-0" />
+                        <ArrowRight className="w-4 h-4 text-ds-ink/50 group-hover:text-ds-ink group-hover:translate-x-0.5 transition-all shrink-0" />
                       </button>
-                      <p className="text-[11.5px] text-ds-ink/65 leading-relaxed">
-                        관련 자료를 찾아 활용하거나, 원본 덱을 기반으로 내용을 확장합니다.
+                      <p className="text-[11.5px] text-ds-ink/65 leading-relaxed break-keep">
+                        관련 자료를 찾아 활용하거나 원본 덱을 기반으로 내용을 확장합니다.
                       </p>
-                    </div>
-
-                    <div className="my-1">
-                      <AuxSearchComposeIllustration />
                     </div>
 
                     <div className="grid grid-cols-2 gap-1.5">
@@ -1792,8 +1783,8 @@ export const ProposalGeneratorTab: React.FC<ProposalGeneratorTabProps> = ({
                   </section>
 
                   {/* Card 4: 자료 저장소 스캔 */}
-                  <section className="mr-glass-card rounded-xl p-5 flex flex-col justify-between gap-4 text-ds-ink">
-                    <div className="flex flex-col gap-2">
+                  <section className="ds-surface-card ds-surface-static rounded-2xl p-4 sm:p-5 flex flex-col justify-between gap-4 text-ds-ink">
+                    <div className="flex flex-col gap-1.5">
                       <button
                         type="button"
                         onClick={() => {
@@ -1802,19 +1793,15 @@ export const ProposalGeneratorTab: React.FC<ProposalGeneratorTabProps> = ({
                         }}
                         className="flex items-center justify-between gap-2 text-left group cursor-pointer"
                       >
-                        <span className="flex items-center gap-2 font-display text-[15px] font-bold text-ds-ink">
+                        <span className="flex items-center gap-2 font-display text-[14.5px] font-bold text-ds-ink">
                           <Server className="w-4 h-4 ds-accent-icon shrink-0" />
                           <span>자료 저장소 스캔</span>
                         </span>
-                        <ArrowRight className="w-4 h-4 text-ds-ink/55 group-hover:text-ds-ink group-hover:translate-x-0.5 transition-all shrink-0" />
+                        <ArrowRight className="w-4 h-4 text-ds-ink/50 group-hover:text-ds-ink group-hover:translate-x-0.5 transition-all shrink-0" />
                       </button>
-                      <p className="text-[11.5px] text-ds-ink/65 leading-relaxed">
-                        사내/RAID 폴더에서 인덱싱 가능한 문서를 찾아 추가로 활용합니다.
+                      <p className="text-[11.5px] text-ds-ink/65 leading-relaxed break-keep">
+                        사내·RAID 폴더에서 인덱싱 가능한 문서를 찾아 추가로 활용합니다.
                       </p>
-                    </div>
-
-                    <div className="my-1">
-                      <RaidServerFolderIllustration />
                     </div>
 
                     <button
@@ -3681,7 +3668,7 @@ export const ProposalGeneratorTab: React.FC<ProposalGeneratorTabProps> = ({
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             onClick={() => setActiveToolModal(null)}
-            className="fixed inset-0 z-[205] bg-black/72 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4"
+            className="fixed inset-0 z-[205] ds-modal-scrim backdrop-blur-sm flex items-center justify-center p-3 sm:p-4"
           >
             <motion.div
               initial={{ opacity: 0, scale: 0.96, y: 12 }}
@@ -3999,7 +3986,7 @@ export const ProposalGeneratorTab: React.FC<ProposalGeneratorTabProps> = ({
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             onClick={() => setPvIndex(null)}
-            className="fixed inset-0 z-[210] bg-black/80 backdrop-blur-md flex items-center justify-center p-2 sm:p-4"
+            className="fixed inset-0 z-[210] ds-modal-scrim backdrop-blur-md flex items-center justify-center p-2 sm:p-4"
           >
             <motion.div
               initial={{ opacity: 0, scale: 0.95, y: 12 }}
@@ -4277,7 +4264,7 @@ export const ProposalGeneratorTab: React.FC<ProposalGeneratorTabProps> = ({
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             onClick={() => setSourceDeckPreview(null)}
-            className="fixed inset-0 z-[210] bg-black/80 backdrop-blur-md flex items-center justify-center p-2 sm:p-4"
+            className="fixed inset-0 z-[210] ds-modal-scrim backdrop-blur-md flex items-center justify-center p-2 sm:p-4"
           >
             <motion.div
               initial={{ opacity: 0, scale: 0.95, y: 12 }}
@@ -4456,7 +4443,7 @@ export const ProposalGeneratorTab: React.FC<ProposalGeneratorTabProps> = ({
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
               onClick={() => setProposalPreviewOpen(false)}
-              className="fixed inset-0 z-[212] bg-black/78 backdrop-blur-md flex items-center justify-center p-2 sm:p-5"
+              className="fixed inset-0 z-[212] ds-modal-scrim backdrop-blur-md flex items-center justify-center p-2 sm:p-5"
             >
               <motion.div
                 initial={{ opacity: 0, scale: 0.96, y: 12 }}
@@ -4767,7 +4754,7 @@ export const ProposalGeneratorTab: React.FC<ProposalGeneratorTabProps> = ({
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             onClick={() => setRegisterDocModalOpen(false)}
-            className="fixed inset-0 z-[215] bg-black/75 backdrop-blur-md flex items-center justify-center p-4"
+            className="fixed inset-0 z-[215] ds-modal-scrim backdrop-blur-md flex items-center justify-center p-4"
           >
             <motion.form
               onSubmit={handleConfirmRegisterDoc}

@@ -110,84 +110,84 @@ function inferFileKind(name: string): 'hwp' | 'excel' | 'doc' {
   return 'doc';
 }
 
-/** Crisp miniature HWP paper preview for Step 2 */
+/** Crisp miniature HWP paper preview for Step 2 (official paper design tokens) */
 const TemplateMiniThumbnail: React.FC<{ template: WeeklyReportTemplate }> = ({
   template,
 }) => {
   if (template.layoutStyle === 'fa-table') {
     return (
-      <div className="w-full h-[104px] rounded-xl bg-white border border-slate-200 p-3 flex flex-col justify-between shadow-xs overflow-hidden text-slate-800">
-        <div className="text-center text-[8.5px] font-bold tracking-tight border-b border-slate-300 pb-1">
+      <div className="w-full h-[104px] rounded-xl bg-paper-soft border border-paper-border p-3 flex flex-col justify-between shadow-xs overflow-hidden text-paper-ink">
+        <div className="text-center text-[8.5px] font-bold tracking-tight border-b border-paper-border pb-1">
           주간 업무 보고서(차)
         </div>
-        <div className="grid grid-cols-4 gap-px bg-slate-300 border border-slate-300 flex-1 my-1.5">
-          <div className="bg-slate-100" />
-          <div className="bg-slate-100 col-span-2" />
-          <div className="bg-slate-100" />
-          <div className="bg-white" />
-          <div className="bg-white col-span-2" />
-          <div className="bg-white" />
-          <div className="bg-white" />
-          <div className="bg-white col-span-2" />
-          <div className="bg-white" />
+        <div className="grid grid-cols-4 gap-px bg-paper-border border border-paper-border flex-1 my-1.5">
+          <div className="bg-paper-border/35" />
+          <div className="bg-paper-border/35 col-span-2" />
+          <div className="bg-paper-border/35" />
+          <div className="bg-paper-soft" />
+          <div className="bg-paper-soft col-span-2" />
+          <div className="bg-paper-soft" />
+          <div className="bg-paper-soft" />
+          <div className="bg-paper-soft col-span-2" />
+          <div className="bg-paper-soft" />
         </div>
-        <div className="h-1.5 w-14 mx-auto rounded-full bg-slate-200" />
+        <div className="h-1.5 w-14 mx-auto rounded-full bg-paper-border" />
       </div>
     );
   }
 
   if (template.layoutStyle === 'hs-cover') {
     return (
-      <div className="w-full h-[104px] rounded-xl bg-white border border-slate-200 p-3 flex flex-col justify-between shadow-xs overflow-hidden text-slate-800">
+      <div className="w-full h-[104px] rounded-xl bg-paper-soft border border-paper-border p-3 flex flex-col justify-between shadow-xs overflow-hidden text-paper-ink">
         <div className="flex flex-col items-center gap-0.5">
           <div className="text-[7.5px] font-bold text-center leading-tight line-clamp-1">
             K-water 초고속정보통신망
           </div>
-          <div className="text-[6.5px] font-semibold text-slate-500">
+          <div className="text-[6.5px] font-semibold text-paper-ink-muted">
             주간보고(차)
           </div>
         </div>
-        <div className="border border-slate-400 rounded-[2px] p-1.5 flex flex-col gap-1 my-1">
-          <div className="h-1.5 bg-slate-200 w-full" />
-          <div className="h-1.5 bg-slate-100 w-3/4" />
+        <div className="border border-paper-ink-muted/60 rounded-[2px] p-1.5 flex flex-col gap-1 my-1">
+          <div className="h-1.5 bg-paper-border w-full" />
+          <div className="h-1.5 bg-paper-border/50 w-3/4" />
         </div>
-        <div className="grid grid-cols-5 gap-px bg-slate-300 border border-slate-300 h-5">
-          <div className="bg-slate-100" />
-          <div className="bg-slate-100" />
-          <div className="bg-slate-100" />
-          <div className="bg-slate-100" />
-          <div className="bg-slate-100" />
+        <div className="grid grid-cols-5 gap-px bg-paper-border border border-paper-border h-5">
+          <div className="bg-paper-border/35" />
+          <div className="bg-paper-border/35" />
+          <div className="bg-paper-border/35" />
+          <div className="bg-paper-border/35" />
+          <div className="bg-paper-border/35" />
         </div>
       </div>
     );
   }
 
   return (
-    <div className="w-full h-[104px] rounded-xl bg-white border border-slate-200 p-3 flex flex-col justify-between shadow-xs overflow-hidden text-slate-800">
-      <div className="flex items-center justify-between border-b-2 border-slate-800 pb-1">
-        <div className="text-[8px] font-bold text-slate-800 truncate">
+    <div className="w-full h-[104px] rounded-xl bg-paper-soft border border-paper-border p-3 flex flex-col justify-between shadow-xs overflow-hidden text-paper-ink">
+      <div className="flex items-center justify-between border-b-2 border-paper-ink pb-1">
+        <div className="text-[8px] font-bold text-paper-ink truncate">
           국가정보통신망 백본
         </div>
-        <span className="text-[6.5px] font-bold text-slate-600">KT PM</span>
+        <span className="text-[6.5px] font-bold text-paper-ink-muted">KT PM</span>
       </div>
       <div className="flex flex-col gap-1.5 my-1.5">
         <div className="flex items-center gap-1.5">
-          <div className="w-2 h-2 rounded-[2px] bg-slate-700 shrink-0" />
-          <div className="h-1.5 flex-1 rounded-full bg-slate-200" />
+          <div className="w-2 h-2 rounded-[2px] bg-paper-ink/80 shrink-0" />
+          <div className="h-1.5 flex-1 rounded-full bg-paper-border" />
         </div>
         <div className="flex items-center gap-1.5">
-          <div className="w-2 h-2 rounded-[2px] bg-slate-400 shrink-0" />
-          <div className="h-1.5 w-4/5 rounded-full bg-slate-200" />
+          <div className="w-2 h-2 rounded-[2px] bg-paper-ink-muted/70 shrink-0" />
+          <div className="h-1.5 w-4/5 rounded-full bg-paper-border" />
         </div>
         <div className="flex items-center gap-1.5">
-          <div className="w-2 h-2 rounded-[2px] bg-slate-300 shrink-0" />
-          <div className="h-1.5 w-3/5 rounded-full bg-slate-200" />
+          <div className="w-2 h-2 rounded-[2px] bg-paper-border shrink-0" />
+          <div className="h-1.5 w-3/5 rounded-full bg-paper-border" />
         </div>
       </div>
       <div className="grid grid-cols-3 gap-1">
-        <div className="h-2.5 rounded-[2px] bg-slate-100 border border-slate-200" />
-        <div className="h-2.5 rounded-[2px] bg-slate-100 border border-slate-200" />
-        <div className="h-2.5 rounded-[2px] bg-slate-100 border border-slate-200" />
+        <div className="h-2.5 rounded-[2px] bg-paper-border/35 border border-paper-border" />
+        <div className="h-2.5 rounded-[2px] bg-paper-border/35 border border-paper-border" />
+        <div className="h-2.5 rounded-[2px] bg-paper-border/35 border border-paper-border" />
       </div>
     </div>
   );
@@ -472,7 +472,7 @@ export const WeeklyReportStepper: React.FC<WeeklyReportStepperProps> = ({
                     <span
                       className={`w-6 h-6 rounded-full flex items-center justify-center shrink-0 transition-colors ${
                         active
-                          ? 'bg-black/20 text-current'
+                          ? 'bg-ds-ink/15 text-current'
                           : done
                             ? 'bg-ds-ink/10 ds-accent-icon'
                             : 'border border-ds-ink/16 text-ds-ink/55 group-hover:text-ds-ink group-hover:border-ds-ink/30'
