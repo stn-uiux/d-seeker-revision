@@ -1650,12 +1650,14 @@ export const AIChatModal: React.FC<AIChatModalProps> = ({
               <h2 className="font-display text-[14px] font-semibold tracking-tight text-ds-ink whitespace-nowrap shrink-0">
                 AI 에이전트
               </h2>
-              <DSBadge
-                tone="accent"
-                className="hidden min-[360px]:inline-flex rounded-full px-1.5 py-0.5 text-[10px] font-medium whitespace-nowrap shrink-0"
-              >
-                출처 기반
-              </DSBadge>
+              <span className="hidden sm:inline-flex shrink-0">
+                <DSBadge
+                  tone="accent"
+                  className="rounded-full px-1.5 py-0.5 text-[10px] font-medium whitespace-nowrap"
+                >
+                  출처 기반
+                </DSBadge>
+              </span>
             </div>
 
             <div className="flex items-center gap-1 shrink-0">

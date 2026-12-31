@@ -177,10 +177,10 @@ export const BoardExplorerModal: React.FC<BoardExplorerModalProps> = ({
           exit={{ opacity: 0, transition: { duration: 0.08 } }}
           transition={{ duration: 0.14 }}
           onClick={effectiveFullscreen ? undefined : onClose}
-          className={`fixed inset-0 z-[130] flex items-center justify-center ${
+          className={`fixed inset-0 z-[130] flex justify-center ${
             effectiveFullscreen
-              ? 'p-0 bg-ds-base'
-              : 'ds-modal-scrim backdrop-blur-md p-3 sm:p-6'
+              ? 'items-stretch p-0 bg-ds-base'
+              : 'items-center ds-modal-scrim backdrop-blur-md p-3 sm:p-6'
           }`}
         >
           <motion.div
@@ -208,7 +208,7 @@ export const BoardExplorerModal: React.FC<BoardExplorerModalProps> = ({
             }
             className={`ds-modal-shell flex flex-col overflow-hidden text-ds-ink transition-all duration-200 ${
               effectiveFullscreen
-                ? 'ds-modal-shell-opaque w-full h-[100dvh] pt-[56px] md:pt-0 rounded-none border-0 shadow-none'
+                ? 'ds-modal-shell-opaque w-full h-full max-h-full pt-[56px] md:pt-0 rounded-none border-0 shadow-none'
                 : 'border border-ds-border rounded-3xl w-full max-w-[920px] h-[min(86dvh,740px)] shadow-2xl'
             }`}
           >

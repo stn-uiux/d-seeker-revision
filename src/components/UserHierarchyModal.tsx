@@ -1100,7 +1100,7 @@ export const UserHierarchyModal: React.FC<UserHierarchyModalProps> = ({
         </div>
 
         {/* Row 2: Structured Executive Metadata Grid (Rank | System Role | Viewing Scope | Email) */}
-        <dl className="grid grid-cols-2 md:grid-cols-[auto_auto_minmax(150px,1fr)_minmax(170px,auto)] items-start gap-x-5 gap-y-2.5 text-[11px] pt-2.5 border-t border-ds-border-subtle min-w-0">
+        <dl className="grid grid-cols-2 lg:grid-cols-[auto_auto_minmax(150px,1fr)_minmax(170px,auto)] items-start gap-x-5 gap-y-2.5 text-[11px] pt-2.5 border-t border-ds-border-subtle min-w-0">
           {/* HR Rank (인사 정보, independent of systemRole) */}
           <div className="shrink-0">
             <dt className="text-[10.5px] font-semibold text-ds-ink/50 mb-1.5 leading-none">
@@ -1169,7 +1169,7 @@ export const UserHierarchyModal: React.FC<UserHierarchyModalProps> = ({
           </div>
 
           {/* Document Viewing Scope (Primary Org +N tooltip + Admin Pencil) */}
-          <div className="min-w-0 md:border-l md:border-ds-border-subtle md:pl-5">
+          <div className="min-w-0 lg:border-l lg:border-ds-border-subtle lg:pl-5">
             <dt className="text-[10.5px] font-semibold text-ds-ink/50 mb-1.5 leading-none">
               열람 범위
             </dt>
@@ -1185,7 +1185,7 @@ export const UserHierarchyModal: React.FC<UserHierarchyModalProps> = ({
 
           {/* Email / Contact */}
           {isFull && (
-            <div className="min-w-0 md:border-l md:border-ds-border-subtle md:pl-5">
+            <div className="min-w-0 lg:border-l lg:border-ds-border-subtle lg:pl-5">
               <dt className="text-[10.5px] font-semibold text-ds-ink/50 mb-1.5 leading-none">
                 이메일
               </dt>
@@ -1563,7 +1563,7 @@ export const UserHierarchyModal: React.FC<UserHierarchyModalProps> = ({
                                   }
                                   title={`${cfg.rank} 이전 ${startIdx.toLocaleString()}명 더 보기`}
                                   aria-label={`${cfg.rank} 이전 ${startIdx}명 보기`}
-                                  className="group/more hidden sm:flex absolute right-full mr-1.5 top-1/2 -translate-y-1/2 items-center gap-1.5 px-1.5 py-1 rounded-full hover:bg-ds-ink/10 transition-colors cursor-pointer shrink-0 whitespace-nowrap"
+                                  className="group/more hidden xl:flex absolute right-full mr-1.5 top-1/2 -translate-y-1/2 items-center gap-1.5 px-1.5 py-1 rounded-full hover:bg-ds-ink/10 transition-colors cursor-pointer shrink-0 whitespace-nowrap"
                                 >
                                   <span className="text-[10px] sm:text-[10.5px] font-medium text-ds-ink/55 group-hover/more:text-ds-ink tabular-nums">
                                     +{startIdx.toLocaleString()}
@@ -1681,7 +1681,7 @@ export const UserHierarchyModal: React.FC<UserHierarchyModalProps> = ({
                                   }
                                   title={`${cfg.rank} ${(tierUsers.length - (startIdx + visibleUsers.length)).toLocaleString()}명 더 보기`}
                                   aria-label={`${cfg.rank} 다음 ${(tierUsers.length - (startIdx + visibleUsers.length)).toLocaleString()}명 더 보기`}
-                                  className="group/more hidden sm:flex absolute left-full ml-1.5 top-1/2 -translate-y-1/2 items-center gap-1.5 px-1.5 py-1 rounded-full hover:bg-ds-ink/10 transition-colors cursor-pointer shrink-0 whitespace-nowrap"
+                                  className="group/more hidden xl:flex absolute left-full ml-1.5 top-1/2 -translate-y-1/2 items-center gap-1.5 px-1.5 py-1 rounded-full hover:bg-ds-ink/10 transition-colors cursor-pointer shrink-0 whitespace-nowrap"
                                 >
                                   <span
                                     aria-hidden="true"
