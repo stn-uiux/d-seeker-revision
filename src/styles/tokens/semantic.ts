@@ -342,8 +342,8 @@ export const SPATIAL_DESIGN_THEMES: SpatialDesignTheme[] = [
       accentGlow: alpha(C.amber[500], 0.28),
       accentGlowSoft: alpha(C.amber[600], 0.12),
 
-      btnSolidBg: C.walnut[50],
-      btnSolidHover: C.amber[100],
+      btnSolidBg: C.white,
+      btnSolidHover: C.slate[100],
       btnSolidText: C.walnut[925],
     },
   },
@@ -403,8 +403,8 @@ export const SPATIAL_DESIGN_THEMES: SpatialDesignTheme[] = [
       accentGlow: alpha(C.brass[500], 0.26),
       accentGlowSoft: alpha(C.brass[600], 0.12),
 
-      btnSolidBg: C.charcoal[50],
-      btnSolidHover: C.brass[100],
+      btnSolidBg: C.white,
+      btnSolidHover: C.slate[100],
       btnSolidText: C.charcoal[925],
     },
   },

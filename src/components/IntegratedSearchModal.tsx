@@ -8,6 +8,8 @@ import {
   Clock,
   FileText,
   FolderKanban,
+  LayoutGrid,
+  List,
   ListFilter,
   RotateCcw,
   Search,
@@ -120,6 +122,7 @@ export const IntegratedSearchModal: React.FC<IntegratedSearchModalProps> = ({
 }) => {
   const [formatFilter, setFormatFilter] = useState<FormatFilter>('ALL');
   const [sortBy, setSortBy] = useState<SortKey>('latest');
+  const [resultViewMode, setResultViewMode] = useState<'summary' | 'list'>('summary');
   const [docTypeSearch, setDocTypeSearch] = useState<string>('');
   const [mobileFilterOpen, setMobileFilterOpen] = useState<boolean>(false);
   const [recentQueries, setRecentQueries] = useState<string[]>(
@@ -771,15 +774,238 @@ export const IntegratedSearchModal: React.FC<IntegratedSearchModalProps> = ({
                       </button>
                     ))}
                   </div>
+
+                  {/* Summary / List View Mode Toggle */}
+                  <div
+                    role="group"
+                    aria-label="검색 결과 보기 방식"
+                    className="bg-ds-ink/[0.05] border border-ds-border-subtle p-0.5 rounded-lg flex items-center gap-0.5 shrink-0"
+                  >
+                    <button
+                      type="button"
+                      onClick={() => setResultViewMode('summary')}
+                      aria-pressed={resultViewMode === 'summary'}
+                      aria-label="요약 보기"
+                      title="요약 보기"
+                      className={`w-6 h-6 rounded-md flex items-center justify-center transition-colors cursor-pointer ${
+                        resultViewMode === 'summary'
+                          ? 'ds-surface-card-active text-ds-ink shadow-xs'
+                          : 'text-ds-ink/60 hover:text-ds-ink'
+                      }`}
+                    >
+                      <LayoutGrid className="w-3.5 h-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setResultViewMode('list')}
+                      aria-pressed={resultViewMode === 'list'}
+                      aria-label="리스트 보기"
+                      title="리스트 보기"
+                      className={`w-6 h-6 rounded-md flex items-center justify-center transition-colors cursor-pointer ${
+                        resultViewMode === 'list'
+                          ? 'ds-surface-card-active text-ds-ink shadow-xs'
+                          : 'text-ds-ink/60 hover:text-ds-ink'
+                      }`}
+                    >
+                      <List className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
                 </div>
               </div>
 
-              {/* High-Density Scannable Document Rows — full-width title priority */}
+              {/* High-Density Scannable Document Rows — Summary View OR Compact List/Table View */}
               <div
                 data-scroll-area
-                className="flex-1 min-h-0 overflow-y-auto mr-scroll divide-y divide-ds-border-subtle px-2.5 sm:px-6 py-1.5"
+                className={`flex-1 min-h-0 overflow-y-auto mr-scroll ${
+                  resultViewMode === 'list'
+                    ? 'px-0 sm:px-3 py-1'
+                    : 'divide-y divide-ds-border-subtle px-2.5 sm:px-6 py-1.5'
+                }`}
               >
                 {filteredDocs.length > 0 ? (
+                  resultViewMode === 'list' ? (
+                    <>
+                      {/* Mobile Compact List (< md) */}
+                      <div className="md:hidden divide-y divide-ds-border-subtle px-2">
+                        {filteredDocs.map((doc) => {
+                          const isFav = favoriteDocIds.includes(doc.id);
+                          const isSelected = previewDoc?.id === doc.id;
+                          const docPerm =
+                            PERMISSION_LEVELS.find(
+                              (p) => p.level === doc.minPermission
+                            ) ?? PERMISSION_LEVELS[0];
+                          return (
+                            <div
+                              key={doc.id}
+                              onClick={() => setPreviewDocId(doc.id)}
+                              onDoubleClick={() => onSelectDocument(doc)}
+                              className={`py-2 px-2 rounded-lg transition-colors flex items-center gap-2 cursor-pointer ${
+                                isSelected
+                                  ? 'bg-ds-accent/[0.11] ring-1 ring-inset ring-ds-accent/25'
+                                  : 'hover:bg-ds-ink/[0.05]'
+                              }`}
+                            >
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  onToggleFavorite(doc.id);
+                                }}
+                                aria-label={isFav ? '즐겨찾기 해제' : '즐겨찾기 추가'}
+                                className="p-0.5 rounded hover:bg-ds-ink/12 cursor-pointer shrink-0"
+                              >
+                                <Star
+                                  className={`w-3.5 h-3.5 ${
+                                    isFav
+                                      ? 'text-status-warning fill-status-warning'
+                                      : 'text-ds-ink/35'
+                                  }`}
+                                />
+                              </button>
+                              <div className="min-w-0 flex-1">
+                                <div className="flex items-center gap-1.5 min-w-0">
+                                  <span className="px-1.5 py-0.5 rounded bg-ds-ink/[0.07] text-[9.5px] font-mono font-semibold text-ds-ink/75 shrink-0 leading-none">
+                                    {doc.fileFormat}
+                                  </span>
+                                  <span className="text-[12.5px] font-semibold text-ds-ink truncate">
+                                    {highlightText(doc.title, searchFilter.query)}
+                                  </span>
+                                </div>
+                                <div className="mt-0.5 flex items-center gap-1.5 text-[10.5px] text-ds-ink/58 tabular-nums truncate">
+                                  <span className="truncate">{doc.docType}</span>
+                                  <span aria-hidden="true">·</span>
+                                  <span className="shrink-0">{doc.author}</span>
+                                  <span aria-hidden="true">·</span>
+                                  <span className="shrink-0">{doc.date}</span>
+                                  <span aria-hidden="true">·</span>
+                                  <span
+                                    className="font-semibold shrink-0"
+                                    style={{ color: docPerm.swatch }}
+                                  >
+                                    Lv.{doc.minPermission}
+                                  </span>
+                                </div>
+                              </div>
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  onSelectDocument(doc);
+                                }}
+                                aria-label={`${doc.title} 열기`}
+                                className="w-7 h-7 rounded-lg bg-ds-ink/[0.06] hover:bg-ds-accent/20 text-ds-ink/75 flex items-center justify-center shrink-0 cursor-pointer"
+                              >
+                                <ArrowUpRight className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
+                          );
+                        })}
+                      </div>
+
+                      {/* Desktop Compact Table (md+) */}
+                      <div className="hidden md:block w-full overflow-x-auto mr-scroll">
+                        <table className="w-full border-collapse text-left text-xs">
+                          <thead className="sticky top-0 z-20 ds-modal-shell border-b border-ds-border-subtle text-[11px] text-ds-ink/60">
+                            <tr>
+                              <th className="py-2 pl-3 pr-1.5 w-8 font-medium" aria-label="즐겨찾기" />
+                              <th className="py-2 px-2 font-semibold">문서명</th>
+                              <th className="py-2 px-2 w-[66px] font-semibold">형식</th>
+                              <th className="py-2 px-2 w-[104px] font-semibold">문서 유형</th>
+                              <th className="py-2 px-2 w-[72px] font-semibold">게시자</th>
+                              <th className="py-2 px-2 w-[92px] font-semibold">등록일</th>
+                              <th className="py-2 pl-2 pr-3 w-[98px] text-right font-semibold">권한</th>
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-ds-border-subtle">
+                            {filteredDocs.map((doc) => {
+                              const isFav = favoriteDocIds.includes(doc.id);
+                              const isSelected = previewDoc?.id === doc.id;
+                              const docPerm =
+                                PERMISSION_LEVELS.find(
+                                  (p) => p.level === doc.minPermission
+                                ) ?? PERMISSION_LEVELS[0];
+                              return (
+                                <tr
+                                  key={doc.id}
+                                  onClick={() => setPreviewDocId(doc.id)}
+                                  onDoubleClick={() => onSelectDocument(doc)}
+                                  className={`group transition-colors cursor-pointer ${
+                                    isSelected
+                                      ? 'bg-ds-accent/[0.11]'
+                                      : 'hover:bg-ds-ink/[0.05]'
+                                  }`}
+                                >
+                                  <td className="py-2 pl-3 pr-1.5">
+                                    <button
+                                      type="button"
+                                      onClick={(e) => {
+                                        e.stopPropagation();
+                                        onToggleFavorite(doc.id);
+                                      }}
+                                      aria-label={isFav ? '즐겨찾기 해제' : '즐겨찾기 추가'}
+                                      className="p-0.5 rounded hover:bg-ds-ink/12 cursor-pointer"
+                                    >
+                                      <Star
+                                        className={`w-3.5 h-3.5 transition-colors ${
+                                          isFav
+                                            ? 'text-status-warning fill-status-warning'
+                                            : 'text-ds-ink/35 group-hover:text-ds-ink/65'
+                                        }`}
+                                      />
+                                    </button>
+                                  </td>
+                                  <td className="py-2 px-2 max-w-[260px]">
+                                    <div className="font-semibold text-ds-ink group-hover:text-ds-accent-text truncate transition-colors">
+                                      {highlightText(doc.title, searchFilter.query)}
+                                    </div>
+                                  </td>
+                                  <td className="py-2 px-2">
+                                    <span className="px-1.5 py-0.5 rounded bg-ds-ink/[0.07] text-[10px] font-mono font-semibold text-ds-ink/75">
+                                      {doc.fileFormat}
+                                    </span>
+                                  </td>
+                                  <td className="py-2 px-2 text-ds-ink/75 truncate max-w-[104px]">
+                                    {doc.docType}
+                                  </td>
+                                  <td className="py-2 px-2 text-ds-ink/70 whitespace-nowrap">
+                                    {highlightText(doc.author, searchFilter.query)}
+                                  </td>
+                                  <td className="py-2 px-2 text-ds-ink/65 tabular-nums whitespace-nowrap">
+                                    {doc.date}
+                                  </td>
+                                  <td className="py-2 pl-2 pr-3 text-right whitespace-nowrap">
+                                    <div className="inline-flex items-center justify-end gap-1.5">
+                                      <span
+                                        className="text-[11px] font-semibold tabular-nums"
+                                        style={{ color: docPerm.swatch }}
+                                      >
+                                        Lv.{doc.minPermission}
+                                      </span>
+                                      <button
+                                        type="button"
+                                        onClick={(e) => {
+                                          e.stopPropagation();
+                                          onSelectDocument(doc);
+                                        }}
+                                        className={`px-1.5 py-0.5 rounded bg-ds-ink/[0.08] hover:bg-ds-accent/20 text-[10.5px] font-semibold text-ds-ink/85 inline-flex items-center gap-0.5 transition-opacity cursor-pointer ${
+                                          isSelected
+                                            ? 'opacity-100'
+                                            : 'opacity-0 group-hover:opacity-100 group-focus-within:opacity-100'
+                                        }`}
+                                      >
+                                        <span>열기</span>
+                                        <ArrowUpRight className="w-2.5 h-2.5" />
+                                      </button>
+                                    </div>
+                                  </td>
+                                </tr>
+                              );
+                            })}
+                          </tbody>
+                        </table>
+                      </div>
+                    </>
+                  ) : (
                   filteredDocs.map((doc) => {
                     const isFav = favoriteDocIds.includes(doc.id);
                     const isSelected = previewDoc?.id === doc.id;
@@ -895,6 +1121,7 @@ export const IntegratedSearchModal: React.FC<IntegratedSearchModalProps> = ({
                       </div>
                     );
                   })
+                  )
                 ) : (
                   <div className="h-full min-h-[280px] flex flex-col items-center justify-center gap-3 text-center py-12">
                     <FileText className="w-8 h-8 text-ds-ink/35" />

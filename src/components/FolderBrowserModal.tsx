@@ -283,8 +283,9 @@ export const FolderBrowserModal: React.FC<FolderBrowserModalProps> = ({
   const [selectedProjectFilters, setSelectedProjectFilters] = useState<string[]>([]);
   const [selectedDeptFilters, setSelectedDeptFilters] = useState<string[]>([]);
   const [selectedAuthorFilters, setSelectedAuthorFilters] = useState<string[]>([]);
+  const [selectedFormatFilters, setSelectedFormatFilters] = useState<string[]>([]);
   const [openMultiFilter, setOpenMultiFilter] = useState<
-    'project' | 'dept' | 'author' | null
+    'project' | 'dept' | 'author' | 'format' | null
   >(null);
   const [multiFilterSearch, setMultiFilterSearch] = useState('');
   const multiFilterBarRef = useRef<HTMLDivElement | null>(null);
@@ -583,10 +584,59 @@ export const FolderBrowserModal: React.FC<FolderBrowserModalProps> = ({
       );
   }, [accessibleDocs]);
 
+  const normalizeFormatBucket = (rawFormat: string): string => {
+    const upper = (rawFormat ?? '').trim().toUpperCase();
+    if (upper === 'PPT' || upper === 'PPTX') return 'PPTX';
+    if (upper === 'XLS' || upper === 'XLSX') return 'XLSX';
+    if (upper === 'DOC' || upper === 'DOCX') return 'DOCX';
+    if (upper === 'HWP' || upper === 'HWPX') return 'HWP';
+    if (
+      upper === 'IMG' ||
+      upper === 'PNG' ||
+      upper === 'JPG' ||
+      upper === 'JPEG' ||
+      upper === 'WEBP' ||
+      upper === 'GIF' ||
+      upper === 'SVG'
+    ) {
+      return 'IMG';
+    }
+    return upper || '기타';
+  };
+
+  const formatDirectoryEntries = useMemo(() => {
+    const FORMAT_META: Array<{ id: string; label: string }> = [
+      { id: 'PPTX', label: 'PPT (프레젠테이션)' },
+      { id: 'PDF', label: 'PDF (문서)' },
+      { id: 'XLSX', label: 'EXCEL (엑셀)' },
+      { id: 'DOCX', label: 'WORD (워드)' },
+      { id: 'HWP', label: 'HWP (한글)' },
+      { id: 'IMG', label: 'IMG (이미지)' },
+    ];
+    const counts = new Map<string, number>();
+    for (const doc of accessibleDocs) {
+      const bucket = normalizeFormatBucket(doc.fileFormat);
+      counts.set(bucket, (counts.get(bucket) ?? 0) + 1);
+    }
+    const base = FORMAT_META.map((m) => ({
+      id: m.id,
+      label: m.label,
+      docCount: counts.get(m.id) ?? 0,
+    }));
+    const knownIds = new Set(FORMAT_META.map((m) => m.id));
+    for (const [id, docCount] of counts.entries()) {
+      if (!knownIds.has(id)) {
+        base.push({ id, label: id, docCount });
+      }
+    }
+    return base;
+  }, [accessibleDocs]);
+
   const hasMultiFilters =
     selectedProjectFilters.length > 0 ||
     selectedDeptFilters.length > 0 ||
-    selectedAuthorFilters.length > 0;
+    selectedAuthorFilters.length > 0 ||
+    selectedFormatFilters.length > 0;
 
   const toggleProjectFilter = (key: string) => {
     setSelectedProjectFilters((prev) =>
@@ -605,10 +655,18 @@ export const FolderBrowserModal: React.FC<FolderBrowserModalProps> = ({
         : [...prev, author]
     );
   };
+  const toggleFormatFilter = (formatId: string) => {
+    setSelectedFormatFilters((prev) =>
+      prev.includes(formatId)
+        ? prev.filter((k) => k !== formatId)
+        : [...prev, formatId]
+    );
+  };
   const resetAllMultiFilters = () => {
     setSelectedProjectFilters([]);
     setSelectedDeptFilters([]);
     setSelectedAuthorFilters([]);
+    setSelectedFormatFilters([]);
     setOpenMultiFilter(null);
     setMultiFilterSearch('');
   };
@@ -996,6 +1054,12 @@ export const FolderBrowserModal: React.FC<FolderBrowserModalProps> = ({
       const authorSet = new Set(selectedAuthorFilters);
       list = list.filter((doc) => authorSet.has((doc.author ?? '').trim()));
     }
+    if (selectedFormatFilters.length > 0) {
+      const formatSet = new Set(selectedFormatFilters);
+      list = list.filter((doc) =>
+        formatSet.has(normalizeFormatBucket(doc.fileFormat))
+      );
+    }
 
     const q = folderSearchQuery.trim().toLowerCase();
     if (q) {
@@ -1074,6 +1138,7 @@ export const FolderBrowserModal: React.FC<FolderBrowserModalProps> = ({
     selectedProjectFilters,
     selectedDeptFilters,
     selectedAuthorFilters,
+    selectedFormatFilters,
     typeSelectionMode,
     selectedCategoryTypes,
     folderSearchQuery,
@@ -2015,6 +2080,87 @@ export const FolderBrowserModal: React.FC<FolderBrowserModalProps> = ({
                           </div>
                         )}
                       </div>
+
+                      {/* 4. 문서 형식 다중 필터 (PPT · PDF · EXCEL · WORD · HWP · IMG) */}
+                      <div className="relative">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setMultiFilterSearch('');
+                            setOpenMultiFilter((prev) =>
+                              prev === 'format' ? null : 'format'
+                            );
+                          }}
+                          className={`h-7 px-2.5 rounded-lg text-[11.5px] font-medium inline-flex items-center gap-1.5 border transition-colors cursor-pointer ${
+                            selectedFormatFilters.length > 0 ||
+                            openMultiFilter === 'format'
+                              ? 'ds-accent-badge border-ds-accent font-semibold'
+                              : 'bg-ds-ink/[0.05] hover:bg-ds-ink/[0.1] border-ds-ink/12 text-ds-ink/80'
+                          }`}
+                        >
+                          <FileText className="w-3.5 h-3.5 shrink-0" />
+                          <span>문서 형식</span>
+                          {selectedFormatFilters.length > 0 && (
+                            <span className="px-1.5 py-0.2 rounded-full bg-ds-accent/25 text-[10px] font-bold tabular-nums">
+                              {selectedFormatFilters.length}
+                            </span>
+                          )}
+                          <ChevronDown className="w-3 h-3 opacity-65 shrink-0" />
+                        </button>
+
+                        {openMultiFilter === 'format' && (
+                          <div className="hidden md:flex absolute left-0 top-full mt-1.5 z-50 w-[230px] rounded-2xl ds-modal-shell border border-ds-ink/18 shadow-2xl p-2 flex-col gap-1.5">
+                            <div className="max-h-[240px] overflow-y-auto mr-scroll flex flex-col gap-0.5 pr-0.5">
+                              {formatDirectoryEntries.map((fmt) => {
+                                const checked = selectedFormatFilters.includes(
+                                  fmt.id
+                                );
+                                return (
+                                  <label
+                                    key={fmt.id}
+                                    className={`flex items-center justify-between gap-2 px-2 py-1.5 rounded-lg cursor-pointer transition-colors ${
+                                      checked
+                                        ? 'bg-ds-accent/14'
+                                        : 'hover:bg-ds-ink/[0.06]'
+                                    }`}
+                                  >
+                                    <span className="flex items-center gap-2 min-w-0">
+                                      <input
+                                        type="checkbox"
+                                        checked={checked}
+                                        onChange={() =>
+                                          toggleFormatFilter(fmt.id)
+                                        }
+                                        className="w-3.5 h-3.5 accent-[var(--fd-accent)] cursor-pointer shrink-0"
+                                      />
+                                      <span className="text-xs font-medium text-ds-ink truncate">
+                                        {fmt.label}
+                                      </span>
+                                    </span>
+                                    <span className="text-[10px] text-ds-ink/55 tabular-nums shrink-0">
+                                      {fmt.docCount}건
+                                    </span>
+                                  </label>
+                                );
+                              })}
+                            </div>
+                            {selectedFormatFilters.length > 0 && (
+                              <div className="pt-1.5 border-t border-ds-ink/10 flex items-center justify-between px-1 text-[10.5px]">
+                                <span className="text-ds-ink/55">
+                                  {selectedFormatFilters.length}개 형식 선택됨
+                                </span>
+                                <button
+                                  type="button"
+                                  onClick={() => setSelectedFormatFilters([])}
+                                  className="ds-accent-text hover:underline font-semibold cursor-pointer"
+                                >
+                                  선택 해제
+                                </button>
+                              </div>
+                            )}
+                          </div>
+                        )}
+                      </div>
                     </div>
 
                     {hasMultiFilters && (
@@ -2092,6 +2238,23 @@ export const FolderBrowserModal: React.FC<FolderBrowserModalProps> = ({
                             type="button"
                             onClick={() => toggleAuthorFilter(author)}
                             aria-label={`${author} 필터 해제`}
+                            className="w-4 h-4 rounded hover:bg-ds-ink/15 flex items-center justify-center cursor-pointer"
+                          >
+                            <X className="w-2.5 h-2.5" />
+                          </button>
+                        </span>
+                      ))}
+                      {selectedFormatFilters.map((fmtId) => (
+                        <span
+                          key={`chip-format-${fmtId}`}
+                          className="inline-flex items-center gap-1 pl-2 pr-1 py-0.5 rounded-lg bg-ds-ink/[0.08] border border-ds-ink/16 text-[11px] text-ds-ink"
+                        >
+                          <FileText className="w-3 h-3 shrink-0 opacity-65" />
+                          <span className="font-mono font-semibold">{fmtId}</span>
+                          <button
+                            type="button"
+                            onClick={() => toggleFormatFilter(fmtId)}
+                            aria-label={`${fmtId} 형식 필터 해제`}
                             className="w-4 h-4 rounded hover:bg-ds-ink/15 flex items-center justify-center cursor-pointer"
                           >
                             <X className="w-2.5 h-2.5" />
@@ -2860,7 +3023,7 @@ export const FolderBrowserModal: React.FC<FolderBrowserModalProps> = ({
             animate={{ y: 0, opacity: 1 }}
             exit={{ y: 240, opacity: 0 }}
             transition={{ type: 'spring', stiffness: 195, damping: 24 }}
-            className={`relative z-10 pointer-events-auto w-full mx-auto h-[148px] sm:h-[208px] flex items-end gap-2 sm:gap-3.5 ${
+            className={`relative z-10 pointer-events-auto w-full mx-auto h-[148px] sm:h-[164px] flex items-end gap-2 sm:gap-3.5 ${
               isFullscreen
                 ? 'max-w-none px-3 sm:px-6 pb-2.5 pt-1'
                 : 'max-w-[1360px]'
@@ -3048,7 +3211,7 @@ export const FolderBrowserModal: React.FC<FolderBrowserModalProps> = ({
                     type="button"
                     onClick={() => nudgeDeck(-1)}
                     aria-label="폴더 목록 왼쪽으로 스크롤"
-                    className="hidden sm:flex absolute left-1 bottom-[56px] z-30 w-8 h-8 rounded-full ds-dock hover:bg-ds-ink/15 text-ds-ink items-center justify-center shadow-lg cursor-pointer transition-transform hover:scale-105"
+                    className="hidden sm:flex absolute left-1 bottom-[44px] z-30 w-8 h-8 rounded-full ds-dock hover:bg-ds-ink/15 text-ds-ink items-center justify-center shadow-lg cursor-pointer transition-transform hover:scale-105"
                   >
                     <ChevronLeft className="w-4 h-4" />
                   </button>
@@ -3056,7 +3219,7 @@ export const FolderBrowserModal: React.FC<FolderBrowserModalProps> = ({
                     type="button"
                     onClick={() => nudgeDeck(1)}
                     aria-label="폴더 목록 오른쪽으로 스크롤"
-                    className="hidden sm:flex absolute right-1 bottom-[56px] z-30 w-8 h-8 rounded-full ds-dock hover:bg-ds-ink/15 text-ds-ink items-center justify-center shadow-lg cursor-pointer transition-transform hover:scale-105"
+                    className="hidden sm:flex absolute right-1 bottom-[44px] z-30 w-8 h-8 rounded-full ds-dock hover:bg-ds-ink/15 text-ds-ink items-center justify-center shadow-lg cursor-pointer transition-transform hover:scale-105"
                   >
                     <ChevronRight className="w-4 h-4" />
                   </button>
@@ -3066,7 +3229,7 @@ export const FolderBrowserModal: React.FC<FolderBrowserModalProps> = ({
               <div
                 ref={deckScrollRef}
                 onWheel={handleDeckWheel}
-                className="w-full h-full overflow-x-auto overflow-y-visible mr-scroll flex items-end px-2 sm:px-6 lg:px-8 pb-1 sm:pb-1.5 lg:pb-2 pt-5 sm:pt-7 lg:pt-11"
+                className="w-full h-full overflow-x-auto overflow-y-visible mr-scroll flex items-end px-2 sm:px-6 lg:px-8 pb-1 sm:pb-1.5 lg:pb-2 pt-5 sm:pt-6 lg:pt-7"
                 style={{
                   perspective: '1050px',
                   touchAction: 'pan-x',
@@ -3104,7 +3267,7 @@ export const FolderBrowserModal: React.FC<FolderBrowserModalProps> = ({
                           }
                           onClick={() => handleFolderClick(folder)}
                           animate={{
-                            y: isSelected ? -18 : isHovered ? -16 : 0,
+                            y: isSelected ? -14 : isHovered ? -12 : 0,
                             scale: isSelected ? 1.05 : isHovered ? 1.03 : 1,
                             rotateY: isSelected ? -4 : isHovered ? -6 : -17,
                           }}
@@ -3123,13 +3286,13 @@ export const FolderBrowserModal: React.FC<FolderBrowserModalProps> = ({
                           }}
                           className={`relative shrink-0 text-left cursor-pointer focus-visible:outline-2 focus-visible:outline-white rounded-md sm:rounded-lg ${
                             isDenseDeck
-                              ? `w-[68px] h-[72px] sm:w-[92px] sm:h-[100px] lg:w-[122px] lg:h-[138px] ${idx > 0 ? '-ml-2 sm:-ml-3 lg:-ml-5' : ''}`
-                              : 'w-[76px] h-[78px] sm:w-[106px] sm:h-[108px] lg:w-[148px] lg:h-[152px]'
+                              ? `w-[68px] h-[72px] sm:w-[88px] sm:h-[92px] lg:w-[100px] lg:h-[104px] ${idx > 0 ? '-ml-2 sm:-ml-3 lg:-ml-4' : ''}`
+                              : 'w-[76px] h-[78px] sm:w-[100px] sm:h-[98px] lg:w-[116px] lg:h-[112px]'
                           }`}
                         >
                           {/* 1. UNIFIED SEAMLESS FOLDER BACKPLATE + INTEGRATED INDEX TAB (ONE CONTINUOUS SILHOUETTE) */}
                           <div
-                            className="absolute inset-x-0 bottom-0 -top-[10px] sm:-top-[14px] lg:-top-[18px] pointer-events-none"
+                            className="absolute inset-x-0 bottom-0 -top-[10px] sm:-top-[13px] lg:-top-[15px] pointer-events-none"
                             style={{
                               filter: isLightTone
                                 ? isLifted
@@ -3523,7 +3686,7 @@ export const FolderBrowserModal: React.FC<FolderBrowserModalProps> = ({
                 onClick={() => setAddingFolder((prev) => !prev)}
                 aria-label="새 폴더 추가"
                 title="현재 위치에 새 폴더 추가"
-                className={`w-[46px] sm:w-[58px] lg:w-[70px] h-[76px] sm:h-[102px] lg:h-[138px] rounded-lg sm:rounded-xl border border-dashed flex flex-col items-center justify-center gap-1 sm:gap-1.5 lg:gap-2 transition-all cursor-pointer shadow-lg ${
+                className={`w-[46px] sm:w-[58px] lg:w-[66px] h-[76px] sm:h-[96px] lg:h-[106px] rounded-lg sm:rounded-xl border border-dashed flex flex-col items-center justify-center gap-1 sm:gap-1.5 transition-all cursor-pointer shadow-lg ${
                   addingFolder
                     ? 'ds-btn-soft border-ds-border-accent text-ds-ink scale-[1.03]'
                     : 'ds-surface-deep hover:border-ds-border-accent text-ds-ink/80 hover:text-ds-ink'
@@ -3569,7 +3732,9 @@ export const FolderBrowserModal: React.FC<FolderBrowserModalProps> = ({
                       ? '프로젝트 다중 필터'
                       : openMultiFilter === 'dept'
                         ? '부서 다중 필터'
-                        : '게시자 다중 필터'
+                        : openMultiFilter === 'format'
+                          ? '문서 형식 다중 필터'
+                          : '게시자 다중 필터'
                   }
                   className="w-full max-h-[78dvh] rounded-t-3xl ds-modal-shell border-t border-ds-ink/18 shadow-2xl text-ds-ink flex flex-col overflow-hidden"
                 >
@@ -3585,6 +3750,8 @@ export const FolderBrowserModal: React.FC<FolderBrowserModalProps> = ({
                           <FolderKanban className="w-4 h-4 ds-accent-icon" />
                         ) : openMultiFilter === 'dept' ? (
                           <Building2 className="w-4 h-4 ds-accent-icon" />
+                        ) : openMultiFilter === 'format' ? (
+                          <FileText className="w-4 h-4 ds-accent-icon" />
                         ) : (
                           <User className="w-4 h-4 ds-accent-icon" />
                         )}
@@ -3593,7 +3760,9 @@ export const FolderBrowserModal: React.FC<FolderBrowserModalProps> = ({
                             ? '프로젝트 필터'
                             : openMultiFilter === 'dept'
                               ? '부서 필터'
-                              : '게시자 필터'}
+                              : openMultiFilter === 'format'
+                                ? '문서 형식 필터'
+                                : '게시자 필터'}
                         </span>
                       </span>
                       <button
@@ -3606,33 +3775,35 @@ export const FolderBrowserModal: React.FC<FolderBrowserModalProps> = ({
                       </button>
                     </div>
 
-                    {/* Search Input */}
-                    <div className="flex items-center gap-2 px-3 h-9 rounded-xl ds-input">
-                      <Search className="w-3.5 h-3.5 text-ds-ink/45 shrink-0" />
-                      <input
-                        type="text"
-                        value={multiFilterSearch}
-                        onChange={(e) => setMultiFilterSearch(e.target.value)}
-                        placeholder={
-                          openMultiFilter === 'project'
-                            ? '프로젝트명 또는 프로젝트 코드 검색'
-                            : openMultiFilter === 'dept'
-                              ? '부서명 검색'
-                              : '게시자명 검색'
-                        }
-                        className="flex-1 min-w-0 bg-transparent text-xs text-ds-ink placeholder:text-ds-ink/45 focus:outline-none"
-                      />
-                      {multiFilterSearch && (
-                        <button
-                          type="button"
-                          onClick={() => setMultiFilterSearch('')}
-                          aria-label="검색어 지우기"
-                          className="text-ds-ink/45 hover:text-ds-ink cursor-pointer"
-                        >
-                          <X className="w-3.5 h-3.5" />
-                        </button>
-                      )}
-                    </div>
+                    {/* Search Input (hidden for compact format list) */}
+                    {openMultiFilter !== 'format' && (
+                      <div className="flex items-center gap-2 px-3 h-9 rounded-xl ds-input">
+                        <Search className="w-3.5 h-3.5 text-ds-ink/45 shrink-0" />
+                        <input
+                          type="text"
+                          value={multiFilterSearch}
+                          onChange={(e) => setMultiFilterSearch(e.target.value)}
+                          placeholder={
+                            openMultiFilter === 'project'
+                              ? '프로젝트명 또는 프로젝트 코드 검색'
+                              : openMultiFilter === 'dept'
+                                ? '부서명 검색'
+                                : '게시자명 검색'
+                          }
+                          className="flex-1 min-w-0 bg-transparent text-xs text-ds-ink placeholder:text-ds-ink/45 focus:outline-none"
+                        />
+                        {multiFilterSearch && (
+                          <button
+                            type="button"
+                            onClick={() => setMultiFilterSearch('')}
+                            aria-label="검색어 지우기"
+                            className="text-ds-ink/45 hover:text-ds-ink cursor-pointer"
+                          >
+                            <X className="w-3.5 h-3.5" />
+                          </button>
+                        )}
+                      </div>
+                    )}
                   </div>
 
                   {/* Scrollable Options */}
@@ -3775,13 +3946,43 @@ export const FolderBrowserModal: React.FC<FolderBrowserModalProps> = ({
                                   {a.name}
                                 </span>
                               </span>
-                              <span className="text-[11px] text-ds-ink/55 tabular-nums shrink-0">
-                                {a.docCount}건
+                                <span className="text-[11px] text-ds-ink/55 tabular-nums shrink-0">
+                                  {a.docCount}건
+                                </span>
+                              </label>
+                            );
+                          });
+                        })()}
+
+                    {openMultiFilter === 'format' &&
+                      formatDirectoryEntries.map((fmt) => {
+                        const checked = selectedFormatFilters.includes(fmt.id);
+                        return (
+                          <label
+                            key={fmt.id}
+                            className={`flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl cursor-pointer transition-colors ${
+                              checked
+                                ? 'bg-ds-accent/14 border border-ds-accent/30'
+                                : 'hover:bg-ds-ink/[0.06] border border-transparent'
+                            }`}
+                          >
+                            <span className="flex items-center gap-2.5 min-w-0">
+                              <input
+                                type="checkbox"
+                                checked={checked}
+                                onChange={() => toggleFormatFilter(fmt.id)}
+                                className="w-4 h-4 accent-[var(--fd-accent)] cursor-pointer shrink-0"
+                              />
+                              <span className="text-xs font-medium text-ds-ink truncate">
+                                {fmt.label}
                               </span>
-                            </label>
-                          );
-                        });
-                      })()}
+                            </span>
+                            <span className="text-[11px] text-ds-ink/55 tabular-nums shrink-0">
+                              {fmt.docCount}건
+                            </span>
+                          </label>
+                        );
+                      })}
                   </div>
 
                   {/* Sticky Bottom Action Bar (with Safe Area padding) */}
@@ -3793,6 +3994,8 @@ export const FolderBrowserModal: React.FC<FolderBrowserModalProps> = ({
                           setSelectedProjectFilters([]);
                         else if (openMultiFilter === 'dept')
                           setSelectedDeptFilters([]);
+                        else if (openMultiFilter === 'format')
+                          setSelectedFormatFilters([]);
                         else setSelectedAuthorFilters([]);
                       }}
                       className="h-9 px-3.5 rounded-xl ds-btn-ghost text-xs font-medium cursor-pointer"
