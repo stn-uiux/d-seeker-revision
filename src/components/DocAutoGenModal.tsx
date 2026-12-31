@@ -923,7 +923,7 @@ export const DocAutoGenModal: React.FC<DocAutoGenModalProps> = ({
           exit={{ opacity: 0, transition: { duration: 0.08 } }}
           transition={{ duration: 0.14 }}
           style={{ backgroundColor: 'var(--ds-bg-base)' }}
-          className="fixed inset-0 z-[55] w-screen h-[100dvh] flex flex-col overflow-hidden pointer-events-auto text-ds-ink ds-modal-shell"
+          className="fixed inset-0 z-[55] w-screen h-[100dvh] flex flex-col overflow-hidden pointer-events-auto text-ds-ink ds-modal-shell ds-modal-shell-opaque"
         >
           {/* Hidden shared file picker for 내 자료 추가 */}
           <input

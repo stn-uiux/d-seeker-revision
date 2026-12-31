@@ -137,7 +137,7 @@ export const PermissionOrb: React.FC<PermissionOrbProps> = React.memo(({
     const CX = SIZE / 2;
     const CY = SIZE / 2;
 
-    const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+    const dpr = isHero ? Math.min(window.devicePixelRatio || 1, 1.25) : 1;
     canvas.width = SIZE * dpr;
     canvas.height = SIZE * dpr;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -158,7 +158,7 @@ export const PermissionOrb: React.FC<PermissionOrbProps> = React.memo(({
       hasAlertRef.current && alertUrgencyRef.current === 'urgent' ? 1 : 0;
     let lastTime = performance.now();
     let lastDrawTime = 0;
-    const FRAME_INTERVAL_MS = 33; // Smooth ~30fps instead of heavy 60fps canvas redraws
+    const FRAME_INTERVAL_MS = 45; // Lightweight ~22fps crystal orb redraws
 
     // Official D-SEEKER Design System Tier 1 danger signal (#f43f5e)
     const URGENT_SIGN_RGB: Rgb = [244, 63, 94];
@@ -587,8 +587,6 @@ export const PermissionOrb: React.FC<PermissionOrbProps> = React.memo(({
       ctx.globalCompositeOperation = 'lighter';
       ctx.translate(x, y);
       ctx.fillStyle = alpha(FOUNDATION_COLORS.white, starAlpha);
-      ctx.shadowColor = tintRgb(color, starAlpha * 0.9);
-      ctx.shadowBlur = 10;
       ctx.beginPath();
       for (let i = 0; i < 8; i++) {
         const r = i % 2 === 0 ? radius : radius * 0.22;
@@ -951,8 +949,6 @@ export const PermissionOrb: React.FC<PermissionOrbProps> = React.memo(({
         ctx.save();
         ctx.strokeStyle = alpha(FOUNDATION_COLORS.white, 0.96);
         ctx.fillStyle = alpha(FOUNDATION_COLORS.white, 0.92);
-        ctx.shadowColor = alpha(FOUNDATION_COLORS.white, 0.85);
-        ctx.shadowBlur = 10;
         ctx.lineCap = 'round';
         ctx.lineWidth = isHero ? 3.8 : 2.6;
 

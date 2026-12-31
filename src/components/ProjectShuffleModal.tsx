@@ -902,7 +902,7 @@ export const ProjectShuffleModal: React.FC<ProjectShuffleModalProps> = ({
                     onWheel={handleDeckWheel}
                     onTouchStart={handleDeckTouchStart}
                     onTouchEnd={handleDeckTouchEnd}
-                    className="relative isolate z-10 shrink-0 lg:flex-1 lg:min-h-[240px] flex flex-col items-center justify-center select-none overflow-hidden py-0.5"
+                    className="relative isolate z-10 shrink-0 md:flex-1 md:min-h-[220px] flex flex-col items-center justify-center select-none overflow-hidden py-0.5"
                   >
                     {/* Left & Right Card Step Buttons */}
                     {deckProjects.length > 1 && (

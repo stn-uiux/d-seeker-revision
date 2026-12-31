@@ -687,8 +687,8 @@
       rgba(10, 15, 28, 0.9) 100%
     );
   border-color: rgba(255, 255, 255, 0.16);
-  backdrop-filter: blur(26px) saturate(145%);
-  -webkit-backdrop-filter: blur(26px) saturate(145%);
+  backdrop-filter: blur(12px) saturate(130%);
+  -webkit-backdrop-filter: blur(12px) saturate(130%);
 }
 
 :root[data-ds-theme="server"] [data-dashboard-scroll-container] .mr-glass-card {
@@ -704,8 +704,8 @@
       rgba(5, 16, 20, 0.9) 100%
     );
   border-color: rgba(167, 243, 208, 0.18);
-  backdrop-filter: blur(26px) saturate(145%);
-  -webkit-backdrop-filter: blur(26px) saturate(145%);
+  backdrop-filter: blur(12px) saturate(130%);
+  -webkit-backdrop-filter: blur(12px) saturate(130%);
 }
 
 :root[data-ds-theme="living"] [data-dashboard-scroll-container] .mr-glass-card {
@@ -721,8 +721,8 @@
       rgba(18, 11, 7, 0.9) 100%
     );
   border-color: rgba(253, 226, 188, 0.18);
-  backdrop-filter: blur(26px) saturate(145%);
-  -webkit-backdrop-filter: blur(26px) saturate(145%);
+  backdrop-filter: blur(12px) saturate(130%);
+  -webkit-backdrop-filter: blur(12px) saturate(130%);
 }
 
 :root[data-ds-theme="office"] [data-dashboard-scroll-container] .mr-glass-card {
@@ -738,8 +738,8 @@
       rgba(14, 12, 18, 0.9) 100%
     );
   border-color: rgba(232, 214, 184, 0.18);
-  backdrop-filter: blur(26px) saturate(145%);
-  -webkit-backdrop-filter: blur(26px) saturate(145%);
+  backdrop-filter: blur(12px) saturate(130%);
+  -webkit-backdrop-filter: blur(12px) saturate(130%);
 }
 
 .mr-stage-receded .mr-glass-card {
@@ -758,8 +758,8 @@
   box-shadow:
     inset 0 1px 0 var(--cmp-glass-card-inset-top),
     var(--cmp-glass-pill-shadow);
-  backdrop-filter: blur(24px) saturate(165%);
-  -webkit-backdrop-filter: blur(24px) saturate(165%);
+  backdrop-filter: blur(12px) saturate(135%);
+  -webkit-backdrop-filter: blur(12px) saturate(135%);
   transition:
     background var(--fd-duration-normal) var(--fd-ease-standard),
     border-color var(--fd-duration-normal) var(--fd-ease-standard);
@@ -777,9 +777,16 @@
       color-mix(in srgb, var(--ds-bg-base) 84%, transparent)
     ),
     var(--cmp-modal-bg);
-  backdrop-filter: blur(32px) saturate(175%);
-  -webkit-backdrop-filter: blur(32px) saturate(175%);
+  backdrop-filter: blur(12px) saturate(135%);
+  -webkit-backdrop-filter: blur(12px) saturate(135%);
   transition: background var(--fd-duration-slow) var(--fd-ease-standard);
+}
+
+/* Full-screen opaque service workspaces: skip redundant 32px full-viewport blur behind opaque canvas */
+.ds-modal-shell-opaque {
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  background-color: var(--ds-bg-base);
 }
 
 .ds-modal-scrim {
@@ -800,8 +807,8 @@
     ),
     var(--cmp-floating-header-bg);
   border-bottom: 1px solid var(--cmp-floating-header-border);
-  backdrop-filter: blur(24px) saturate(165%);
-  -webkit-backdrop-filter: blur(24px) saturate(165%);
+  backdrop-filter: blur(12px) saturate(135%);
+  -webkit-backdrop-filter: blur(12px) saturate(135%);
 }
 
 .ds-dock {
@@ -813,8 +820,8 @@
     ),
     var(--cmp-dock-bg);
   border: 1px solid var(--cmp-dock-border);
-  backdrop-filter: blur(24px) saturate(165%);
-  -webkit-backdrop-filter: blur(24px) saturate(165%);
+  backdrop-filter: blur(12px) saturate(135%);
+  -webkit-backdrop-filter: blur(12px) saturate(135%);
 }
 
 .ds-dock-bar {
@@ -826,8 +833,8 @@
     ),
     var(--cmp-dock-bg);
   border-top: 1px solid var(--cmp-dock-bar-border);
-  backdrop-filter: blur(24px) saturate(165%);
-  -webkit-backdrop-filter: blur(24px) saturate(165%);
+  backdrop-filter: blur(12px) saturate(135%);
+  -webkit-backdrop-filter: blur(12px) saturate(135%);
 }
 
 .ds-drawer {
@@ -838,8 +845,8 @@
       color-mix(in srgb, var(--ds-bg-base) 84%, transparent)
     ),
     var(--cmp-drawer-bg);
-  backdrop-filter: blur(32px) saturate(175%);
-  -webkit-backdrop-filter: blur(32px) saturate(175%);
+  backdrop-filter: blur(12px) saturate(135%);
+  -webkit-backdrop-filter: blur(12px) saturate(135%);
   border-right: 1px solid var(--cmp-drawer-border);
 }
 

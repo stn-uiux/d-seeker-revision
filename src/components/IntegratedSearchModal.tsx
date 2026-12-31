@@ -478,7 +478,7 @@ export const IntegratedSearchModal: React.FC<IntegratedSearchModalProps> = ({
           exit={{ opacity: 0, transition: { duration: 0.08 } }}
           transition={{ duration: 0.14, ease: [0.22, 1, 0.36, 1] }}
           style={{ backgroundColor: 'var(--ds-bg-base)' }}
-          className="fixed inset-0 z-[55] w-screen h-[100dvh] flex flex-col overflow-hidden pointer-events-auto text-ds-ink ds-modal-shell"
+          className="fixed inset-0 z-[55] w-screen h-[100dvh] flex flex-col overflow-hidden pointer-events-auto text-ds-ink ds-modal-shell ds-modal-shell-opaque"
         >
           {/* Subtle Top Ambient Horizon Glow (matches DocAutoGenModal) */}
           <div

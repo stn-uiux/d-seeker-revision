@@ -144,8 +144,14 @@ export const PartnerGalleryModal: React.FC<PartnerGalleryModalProps> = ({
     if (!isOpen || viewMode !== 'gallery') return;
     let rafId = 0;
     let lastNow = performance.now();
+    let lastEmit = 0;
+    const FRAME_MS = 45;
 
     const tick = (now: number) => {
+      if (document.hidden) {
+        rafId = window.requestAnimationFrame(tick);
+        return;
+      }
       const dt = Math.min(0.05, (now - lastNow) / 1000);
       lastNow = now;
 
@@ -161,7 +167,10 @@ export const PartnerGalleryModal: React.FC<PartnerGalleryModalProps> = ({
         orbitAngleRef.current += speedRef.current * dt;
       }
 
-      setOrbitTick({ angle: orbitAngleRef.current, time: now / 1000 });
+      if (now - lastEmit >= FRAME_MS) {
+        lastEmit = now;
+        setOrbitTick({ angle: orbitAngleRef.current, time: now / 1000 });
+      }
       rafId = window.requestAnimationFrame(tick);
     };
 

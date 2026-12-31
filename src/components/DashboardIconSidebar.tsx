@@ -168,7 +168,7 @@ export const DashboardIconSidebar: React.FC<DashboardIconSidebarProps> = ({
       <aside
         data-ui-chrome
         aria-label="대시보드 좌측 메뉴"
-        className="hidden md:flex fixed left-0 top-0 bottom-0 z-[145] w-[82px] ds-modal-shell border-r border-ds-border-subtle flex-col items-center py-3 select-none shadow-lg"
+        className="hidden md:flex fixed left-0 top-0 bottom-0 z-[145] w-[82px] ds-modal-shell ds-modal-shell-opaque border-r border-ds-border-subtle flex-col items-center py-3 select-none shadow-lg"
       >
         {/* Brand mark / Home shortcut */}
         <button

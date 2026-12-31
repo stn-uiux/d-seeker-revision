@@ -1289,7 +1289,7 @@ export const FolderBrowserModal: React.FC<FolderBrowserModalProps> = ({
           }
           className={`fixed inset-0 h-[100dvh] flex flex-col justify-between pointer-events-none transition-[padding] duration-200 ${
             isFullscreen
-              ? 'z-[55] p-0 ds-modal-shell'
+              ? 'z-[55] p-0 ds-modal-shell ds-modal-shell-opaque'
               : 'z-35 pt-7 md:pt-20 pb-2.5 sm:pb-4 px-2.5 sm:px-6'
           }`}
         >
