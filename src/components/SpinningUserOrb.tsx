@@ -13,6 +13,7 @@ interface SpinningUserOrbProps {
   ringTiltDeg?: number;
   isHighlighted?: boolean;
   isDimmed?: boolean;
+  isInactive?: boolean;
   showFloorGlow?: boolean;
   labelInitial?: string;
   avatarUrl?: string;
@@ -31,6 +32,7 @@ export const SpinningUserOrb: React.FC<SpinningUserOrbProps> = React.memo(({
   spinDurationSec = 6.4,
   isHighlighted = false,
   isDimmed = false,
+  isInactive = false,
   showFloorGlow = true,
   labelInitial,
   avatarUrl,
@@ -51,12 +53,12 @@ export const SpinningUserOrb: React.FC<SpinningUserOrbProps> = React.memo(({
   return (
     <div
       className={`relative inline-flex items-center justify-center select-none pointer-events-none overflow-visible ${
-        isHighlighted ? 'orb-spin-active' : ''
-      }`}
+        isHighlighted && !isInactive ? 'orb-spin-active' : ''
+      } ${isInactive ? 'grayscale' : ''}`}
       style={{
         width: `${size}px`,
         height: `${size}px`,
-        opacity: isDimmed ? 0.38 : 1,
+        opacity: isDimmed ? 0.32 : isInactive ? 0.56 : 1,
         transition:
           'transform 220ms cubic-bezier(0.22,1,0.36,1), opacity 220ms ease',
         transform: isHighlighted ? 'scale(1.14)' : 'scale(1)',
@@ -77,7 +79,7 @@ export const SpinningUserOrb: React.FC<SpinningUserOrbProps> = React.memo(({
       )}
 
       {/* Floor colored glow reflection (refined, restrained radial glow without neon bloom) */}
-      {showFloorGlow && (
+      {showFloorGlow && !isInactive && (
         <span
           aria-hidden="true"
           className="absolute left-1/2 -translate-x-1/2 rounded-full"
@@ -165,9 +167,8 @@ export const SpinningUserOrb: React.FC<SpinningUserOrbProps> = React.memo(({
             className="absolute inset-[10%] rounded-full orb-core-spin"
             style={{
               animationDuration: `${spinDurationSec}s`,
-              background: `conic-gradient(from 0deg, transparent 0deg, ${cfg.coreHex} 55deg, transparent 140deg, ${cfg.ringHex} 225deg, transparent 320deg)`,
-              filter: 'blur(2.5px)',
-              opacity: 0.85,
+              background: `conic-gradient(from 0deg, transparent 0deg, ${rgbAlpha(glowTuple, 0.55)} 55deg, transparent 135deg, ${rgbAlpha(glowTuple, 0.45)} 225deg, transparent 315deg)`,
+              opacity: 0.9,
             }}
           />
 

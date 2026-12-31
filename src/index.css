@@ -1255,8 +1255,8 @@ input[type='range'].mr-slider::-moz-range-thumb {
   }
 }
 
-/* Pause idle orb rim spins by default so 20~30 avatars don't saturate CPU/GPU;
-   resume smoothly when highlighted or hovered */
+/* Pause idle orb rim spins by default so 16~30 avatars don't saturate CPU/GPU;
+   only animate the single actively highlighted/selected orb */
 .orb-core-spin {
   animation: orb-core-spin 6s linear infinite;
   animation-play-state: paused;
@@ -1274,14 +1274,9 @@ input[type='range'].mr-slider::-moz-range-thumb {
 
 .orb-spin-active .orb-core-spin,
 .orb-spin-active .orb-core-spin-reverse,
-.orb-spin-active .orb-ring-orbit,
-button:hover .orb-core-spin,
-button:hover .orb-core-spin-reverse,
-button:hover .orb-ring-orbit,
-.group:hover .orb-core-spin,
-.group:hover .orb-core-spin-reverse,
-.group:hover .orb-ring-orbit {
+.orb-spin-active .orb-ring-orbit {
   animation-play-state: running;
+  will-change: transform;
 }
 
 /* Pause background infinite animations when stage is covered by modals or on angled side-wall mirrors */

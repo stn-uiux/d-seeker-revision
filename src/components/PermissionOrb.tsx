@@ -157,8 +157,132 @@ export const PermissionOrb: React.FC<PermissionOrbProps> = React.memo(({
     let urgentBlend =
       hasAlertRef.current && alertUrgencyRef.current === 'urgent' ? 1 : 0;
     let lastTime = performance.now();
-    let lastDrawTime = 0;
-    const FRAME_INTERVAL_MS = 45; // Lightweight ~22fps crystal orb redraws
+    // Offscreen caches for heavy static radial gradients (re-baked only when rank color changes)
+    const bgCacheCanvas = document.createElement('canvas');
+    bgCacheCanvas.width = SIZE;
+    bgCacheCanvas.height = SIZE;
+    const bgCacheCtx = bgCacheCanvas.getContext('2d');
+
+    const fgCacheCanvas = document.createElement('canvas');
+    fgCacheCanvas.width = SIZE;
+    fgCacheCanvas.height = SIZE;
+    const fgCacheCtx = fgCacheCanvas.getContext('2d');
+
+    let lastCacheKey = '';
+    const ensureStaticCaches = (
+      core: Rgb,
+      ribbon: Rgb,
+      accent: Rgb,
+      halo: Rgb
+    ) => {
+      const key = `${Math.round(core[0])},${Math.round(core[1])},${Math.round(core[2])}|${Math.round(ribbon[0])},${Math.round(accent[0])},${Math.round(halo[0])}`;
+      if (key === lastCacheKey) return;
+      lastCacheKey = key;
+
+      if (bgCacheCtx) {
+        bgCacheCtx.clearRect(0, 0, SIZE, SIZE);
+
+        // Outer halo
+        const outerGlow = bgCacheCtx.createRadialGradient(
+          CX,
+          CY,
+          ORB_R * 0.55,
+          CX,
+          CY,
+          ORB_R * 1.85
+        );
+        outerGlow.addColorStop(0, tintRgb(halo, isHero ? 0.5 : 0.42));
+        outerGlow.addColorStop(0.45, tintRgb(ribbon, 0.24));
+        outerGlow.addColorStop(0.75, tintRgb(accent, 0.08));
+        outerGlow.addColorStop(1, tintRgb(halo, 0));
+        bgCacheCtx.fillStyle = outerGlow;
+        bgCacheCtx.beginPath();
+        bgCacheCtx.arc(CX, CY, ORB_R * 1.85, 0, Math.PI * 2);
+        bgCacheCtx.fill();
+
+        // Clipped sphere base + core pulse
+        bgCacheCtx.save();
+        bgCacheCtx.beginPath();
+        bgCacheCtx.arc(CX, CY, ORB_R, 0, Math.PI * 2);
+        bgCacheCtx.clip();
+
+        const baseGrad = bgCacheCtx.createRadialGradient(
+          CX - ORB_R * 0.28,
+          CY - ORB_R * 0.3,
+          ORB_R * 0.08,
+          CX,
+          CY,
+          ORB_R
+        );
+        baseGrad.addColorStop(0, tintRgb(accent, 0.52));
+        baseGrad.addColorStop(0.42, tintRgb(ribbon, 0.65));
+        baseGrad.addColorStop(0.8, tintRgb(halo, 0.72));
+        baseGrad.addColorStop(1, alpha(FOUNDATION_COLORS.navy[900], 0.92));
+        bgCacheCtx.fillStyle = baseGrad;
+        bgCacheCtx.fillRect(CX - ORB_R, CY - ORB_R, ORB_R * 2, ORB_R * 2);
+
+        bgCacheCtx.globalCompositeOperation = 'screen';
+        const coreGrad = bgCacheCtx.createRadialGradient(
+          CX,
+          CY,
+          0,
+          CX,
+          CY,
+          ORB_R * 0.46
+        );
+        coreGrad.addColorStop(0, alpha(FOUNDATION_COLORS.white, isHero ? 0.55 : 0.95));
+        coreGrad.addColorStop(0.35, tintRgb(core, isHero ? 0.62 : 0.85));
+        coreGrad.addColorStop(0.75, tintRgb(ribbon, 0.25));
+        coreGrad.addColorStop(1, tintRgb(core, 0));
+        bgCacheCtx.fillStyle = coreGrad;
+        bgCacheCtx.beginPath();
+        bgCacheCtx.arc(CX, CY, ORB_R * 0.46, 0, Math.PI * 2);
+        bgCacheCtx.fill();
+        bgCacheCtx.restore();
+      }
+
+      if (fgCacheCtx) {
+        fgCacheCtx.clearRect(0, 0, SIZE, SIZE);
+        fgCacheCtx.save();
+        fgCacheCtx.beginPath();
+        fgCacheCtx.arc(CX, CY, ORB_R, 0, Math.PI * 2);
+        fgCacheCtx.clip();
+
+        const specGrad = fgCacheCtx.createRadialGradient(
+          CX - ORB_R * 0.36,
+          CY - ORB_R * 0.42,
+          1,
+          CX - ORB_R * 0.3,
+          CY - ORB_R * 0.34,
+          ORB_R * 0.56
+        );
+        specGrad.addColorStop(0, alpha(FOUNDATION_COLORS.white, 0.78));
+        specGrad.addColorStop(0.45, alpha(FOUNDATION_COLORS.white, 0.16));
+        specGrad.addColorStop(1, alpha(FOUNDATION_COLORS.white, 0));
+        fgCacheCtx.fillStyle = specGrad;
+        fgCacheCtx.beginPath();
+        fgCacheCtx.arc(CX, CY, ORB_R, 0, Math.PI * 2);
+        fgCacheCtx.fill();
+
+        const rimGrad = fgCacheCtx.createRadialGradient(
+          CX,
+          CY,
+          ORB_R * 0.76,
+          CX,
+          CY,
+          ORB_R
+        );
+        rimGrad.addColorStop(0, alpha(FOUNDATION_COLORS.white, 0));
+        rimGrad.addColorStop(0.72, tintRgb(accent, 0.25));
+        rimGrad.addColorStop(0.92, tintRgb(accent, 0.78));
+        rimGrad.addColorStop(1, alpha(FOUNDATION_COLORS.white, 0.92));
+        fgCacheCtx.fillStyle = rimGrad;
+        fgCacheCtx.beginPath();
+        fgCacheCtx.arc(CX, CY, ORB_R, 0, Math.PI * 2);
+        fgCacheCtx.fill();
+        fgCacheCtx.restore();
+      }
+    };
 
     // Official D-SEEKER Design System Tier 1 danger signal (#f43f5e)
     const URGENT_SIGN_RGB: Rgb = [244, 63, 94];
@@ -652,13 +776,8 @@ export const PermissionOrb: React.FC<PermissionOrbProps> = React.memo(({
         rafId = 0;
         return;
       }
-      if (lastDrawTime !== 0 && now - lastDrawTime < FRAME_INTERVAL_MS) {
-        rafId = window.requestAnimationFrame(render);
-        return;
-      }
-      lastDrawTime = now;
 
-      const dt = Math.min(0.06, (now - lastTime) / 1000);
+      const dt = Math.min(0.06, Math.max(0, (now - lastTime) / 1000));
       lastTime = now;
 
       if (!reducedMotion) {
@@ -727,24 +846,9 @@ export const PermissionOrb: React.FC<PermissionOrbProps> = React.memo(({
         ctx.restore();
       }
 
-      // 1. Soft breathing outer iridescent halo aura
-      const pulse = 0.92 + Math.sin(t * 2.1) * 0.08;
-      const outerGlow = ctx.createRadialGradient(
-        CX,
-        orbCy,
-        ORB_R * 0.55,
-        CX,
-        orbCy,
-        ORB_R * 1.9 * pulse
-      );
-      outerGlow.addColorStop(0, tintRgb(currHalo, isHero ? 0.5 : 0.42));
-      outerGlow.addColorStop(0.45, tintRgb(currRibbon, 0.24));
-      outerGlow.addColorStop(0.75, tintRgb(currAccent, 0.08));
-      outerGlow.addColorStop(1, tintRgb(currHalo, 0));
-      ctx.fillStyle = outerGlow;
-      ctx.beginPath();
-      ctx.arc(CX, orbCy, ORB_R * 1.9 * pulse, 0, Math.PI * 2);
-      ctx.fill();
+      // 1. Cached outer halo + sphere base + core (0 radial gradient allocations per frame)
+      ensureStaticCaches(currCore, currRibbon, currAccent, currHalo);
+      ctx.drawImage(bgCacheCanvas, 0, floatY);
 
       // 1b. Outer optical alert feedback: calm ice-white wave for normal, soft crimson refraction wave for urgent
       if (alertReveal > 0.02) {
@@ -820,26 +924,11 @@ export const PermissionOrb: React.FC<PermissionOrbProps> = React.memo(({
         ctx.restore();
       }
 
-      // 3. Clipped 3D Rolling Crystal Sphere Interior
+      // 3. Clipped 3D Rolling Crystal Sphere Interior (base & core already drawn via bgCacheCanvas)
       ctx.save();
       ctx.beginPath();
       ctx.arc(CX, orbCy, ORB_R, 0, Math.PI * 2);
       ctx.clip();
-
-      const baseGrad = ctx.createRadialGradient(
-        CX - ORB_R * 0.28,
-        orbCy - ORB_R * 0.3,
-        ORB_R * 0.08,
-        CX,
-        orbCy,
-        ORB_R
-      );
-      baseGrad.addColorStop(0, tintRgb(currAccent, 0.52));
-      baseGrad.addColorStop(0.42, tintRgb(currRibbon, 0.65));
-      baseGrad.addColorStop(0.8, tintRgb(currHalo, 0.72));
-      baseGrad.addColorStop(1, alpha(FOUNDATION_COLORS.navy[900], 0.92));
-      ctx.fillStyle = baseGrad;
-      ctx.fillRect(CX - ORB_R, orbCy - ORB_R, ORB_R * 2, ORB_R * 2);
 
       const rollX = t * (isHero ? 1.05 : 1.45);
       const rollY = t * (isHero ? 0.72 : 0.92);
@@ -848,20 +937,20 @@ export const PermissionOrb: React.FC<PermissionOrbProps> = React.memo(({
       ctx.save();
       ctx.globalCompositeOperation = 'screen';
 
-      for (let b = 0; b < 3; b++) {
-        const phase = b * ((Math.PI * 2) / 3);
-        const angle = t * (1.2 + b * 0.25) + phase;
-        const bx = CX + Math.cos(angle) * ORB_R * 0.34;
-        const by = orbCy + Math.sin(angle * 0.85) * ORB_R * 0.3;
-        const blobColor = b === 0 ? currCore : b === 1 ? currAccent : currRibbon;
+      for (let b = 0; b < 2; b++) {
+        const phase = b * Math.PI;
+        const angle = t * (1.2 + b * 0.3) + phase;
+        const bx = CX + Math.cos(angle) * ORB_R * 0.32;
+        const by = orbCy + Math.sin(angle * 0.85) * ORB_R * 0.28;
+        const blobColor = b === 0 ? currCore : currAccent;
 
-        const blob = ctx.createRadialGradient(bx, by, 2, bx, by, ORB_R * 0.86);
-        blob.addColorStop(0, tintRgb(blobColor, 0.82));
-        blob.addColorStop(0.5, tintRgb(blobColor, 0.3));
+        const blob = ctx.createRadialGradient(bx, by, 2, bx, by, ORB_R * 0.82);
+        blob.addColorStop(0, tintRgb(blobColor, 0.76));
+        blob.addColorStop(0.5, tintRgb(blobColor, 0.26));
         blob.addColorStop(1, tintRgb(blobColor, 0));
         ctx.fillStyle = blob;
         ctx.beginPath();
-        ctx.arc(bx, by, ORB_R * 0.86, 0, Math.PI * 2);
+        ctx.arc(bx, by, ORB_R * 0.82, 0, Math.PI * 2);
         ctx.fill();
       }
 
@@ -891,15 +980,15 @@ export const PermissionOrb: React.FC<PermissionOrbProps> = React.memo(({
       ctx.stroke();
       ctx.restore();
 
-      // Delicate rolling 3D spherical energy filaments
-      const ringCount = 5;
+      // Delicate rolling 3D spherical energy filaments (lightweight 3 rings x 24 segments)
+      const ringCount = 3;
       for (let r = 0; r < ringCount; r++) {
         const tiltA = (r / ringCount) * Math.PI;
-        const ringR = ORB_R * (0.72 + (r % 2) * 0.12);
+        const ringR = ORB_R * (0.74 + (r % 2) * 0.1);
 
         ctx.beginPath();
         let started = false;
-        const steps = 42;
+        const steps = 24;
         for (let s = 0; s <= steps; s++) {
           const theta = (s / steps) * Math.PI * 2;
           const x0 = Math.cos(theta) * ringR;
@@ -923,24 +1012,6 @@ export const PermissionOrb: React.FC<PermissionOrbProps> = React.memo(({
         ctx.lineWidth = 0.95;
         ctx.stroke();
       }
-
-      // Radiant luminous center core pulse
-      const coreGrad = ctx.createRadialGradient(
-        CX,
-        orbCy,
-        0,
-        CX,
-        orbCy,
-        ORB_R * 0.46
-      );
-      coreGrad.addColorStop(0, alpha(FOUNDATION_COLORS.white, isHero ? 0.55 : 0.95));
-      coreGrad.addColorStop(0.35, tintRgb(currCore, isHero ? 0.62 : 0.85));
-      coreGrad.addColorStop(0.75, tintRgb(currRibbon, 0.25));
-      coreGrad.addColorStop(1, tintRgb(currCore, 0));
-      ctx.fillStyle = coreGrad;
-      ctx.beginPath();
-      ctx.arc(CX, orbCy, ORB_R * 0.46, 0, Math.PI * 2);
-      ctx.fill();
 
       ctx.restore(); // end screen blend
 
@@ -1001,39 +1072,8 @@ export const PermissionOrb: React.FC<PermissionOrbProps> = React.memo(({
         }
       }
 
-      // 4. Crystal Glass Shell Fresnel Rim & Specular Highlights
-      const specGrad = ctx.createRadialGradient(
-        CX - ORB_R * 0.36,
-        orbCy - ORB_R * 0.42,
-        1,
-        CX - ORB_R * 0.3,
-        orbCy - ORB_R * 0.34,
-        ORB_R * 0.56
-      );
-      specGrad.addColorStop(0, alpha(FOUNDATION_COLORS.white, 0.78));
-      specGrad.addColorStop(0.45, alpha(FOUNDATION_COLORS.white, 0.16));
-      specGrad.addColorStop(1, alpha(FOUNDATION_COLORS.white, 0));
-      ctx.fillStyle = specGrad;
-      ctx.beginPath();
-      ctx.arc(CX, orbCy, ORB_R, 0, Math.PI * 2);
-      ctx.fill();
-
-      const rimGrad = ctx.createRadialGradient(
-        CX,
-        orbCy,
-        ORB_R * 0.76,
-        CX,
-        orbCy,
-        ORB_R
-      );
-      rimGrad.addColorStop(0, alpha(FOUNDATION_COLORS.white, 0));
-      rimGrad.addColorStop(0.72, tintRgb(currAccent, 0.25));
-      rimGrad.addColorStop(0.92, tintRgb(currAccent, 0.78));
-      rimGrad.addColorStop(1, alpha(FOUNDATION_COLORS.white, 0.92));
-      ctx.fillStyle = rimGrad;
-      ctx.beginPath();
-      ctx.arc(CX, orbCy, ORB_R, 0, Math.PI * 2);
-      ctx.fill();
+      // 4. Cached Crystal Glass Shell Fresnel Rim & Specular Highlights
+      ctx.drawImage(fgCacheCanvas, 0, floatY);
 
       ctx.restore(); // end sphere clip
 
@@ -1082,7 +1122,6 @@ export const PermissionOrb: React.FC<PermissionOrbProps> = React.memo(({
     const startLoop = () => {
       if (paused || document.hidden || rafId !== 0) return;
       lastTime = performance.now();
-      lastDrawTime = 0;
       rafId = window.requestAnimationFrame(render);
     };
 
@@ -1099,7 +1138,6 @@ export const PermissionOrb: React.FC<PermissionOrbProps> = React.memo(({
 
     // Draw one initial frame if paused so canvas is never blank, then stop
     if (paused) {
-      lastDrawTime = 0;
       render(performance.now());
     } else {
       startLoop();

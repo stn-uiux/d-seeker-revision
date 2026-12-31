@@ -912,7 +912,7 @@ export const UserHierarchyModal: React.FC<UserHierarchyModalProps> = ({
         className={`${
           isMobileSheet
             ? 'flex flex-col gap-3 px-4 py-3 text-ds-ink'
-            : 'hidden md:flex ds-surface-card ds-surface-static rounded-2xl px-4 sm:px-5 py-3 text-ds-ink shrink-0 flex-col gap-3'
+            : 'hidden md:flex bg-ds-ink/[0.03] border border-ds-border-subtle rounded-2xl px-4 sm:px-5 py-3 text-ds-ink shrink-0 flex-col gap-3'
         }`}
       >
         {/* Row 1: Identity (left) + Managed Project Badge & Prev/Next (right) */}
@@ -929,22 +929,45 @@ export const UserHierarchyModal: React.FC<UserHierarchyModalProps> = ({
                 avatarUrl={inspectedUser.avatarUrl}
                 userName={inspectedUser.name}
                 isHighlighted
+                isInactive={inspectedUser.status === '미사용'}
               />
             </div>
             <div className="min-w-0">
               <div className="flex items-center gap-1.5 flex-wrap">
-                <h2 className="font-display text-sm sm:text-base font-bold text-ds-ink truncate">
+                <h2
+                  className={`font-display text-sm sm:text-base font-bold truncate ${
+                    inspectedUser.status === '미사용'
+                      ? 'text-ds-ink/60'
+                      : 'text-ds-ink'
+                  }`}
+                >
                   {inspectedUser.name}
                 </h2>
                 <RankBadge rank={inspectedUser.rank} size="xs" />
+                <span
+                  className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[10px] font-semibold leading-none border ${
+                    inspectedUser.status === '사용 중'
+                      ? 'ds-badge-success'
+                      : 'bg-ds-ink/[0.06] border-ds-border-subtle text-ds-ink/55'
+                  }`}
+                >
+                  <span
+                    className={`w-1.5 h-1.5 rounded-full ${
+                      inspectedUser.status === '사용 중'
+                        ? 'bg-status-success'
+                        : 'bg-ds-ink/35'
+                    }`}
+                  />
+                  <span>{inspectedUser.status}</span>
+                </span>
               </div>
               <div className="text-[11px] text-ds-ink/55 truncate mt-0.5 leading-snug">
                 {inspectedUser.team
                   ? `${inspectedUser.department} · ${inspectedUser.team}`
                   : inspectedUser.department}
               </div>
-              <div className="text-[10.5px] font-mono text-ds-ink/48 tabular-nums truncate leading-snug">
-                {inspectedUser.employeeNo} · {inspectedUser.status}
+              <div className="text-[10.5px] text-ds-ink/48 tabular-nums truncate leading-snug">
+                {inspectedUser.employeeNo}
               </div>
             </div>
           </div>
@@ -970,10 +993,10 @@ export const UserHierarchyModal: React.FC<UserHierarchyModalProps> = ({
                       ? `담당 프로젝트 ${managedCount}건 관리 (${managedProjects.map((p) => p.name).join(', ')})`
                       : '프로젝트 관리자 지정'
                   }
-                  className={`h-8 px-2.5 rounded-xl text-[11px] font-semibold inline-flex items-center gap-1.5 whitespace-nowrap transition-all cursor-pointer border ${
+                  className={`h-8 px-2.5 rounded-xl text-[11px] font-medium inline-flex items-center gap-1.5 whitespace-nowrap transition-colors cursor-pointer border ${
                     managedCount > 0
-                      ? 'bg-ds-accent/18 border-ds-accent/55 text-ds-ink shadow-sm hover:bg-ds-accent/26'
-                      : 'bg-ds-ink/[0.06] hover:bg-ds-ink/14 border-ds-ink/16 text-ds-ink/80 hover:text-ds-ink'
+                      ? 'bg-ds-ink/[0.06] hover:bg-ds-ink/[0.12] border-ds-border text-ds-ink'
+                      : 'bg-ds-ink/[0.04] hover:bg-ds-ink/[0.1] border-ds-border-subtle text-ds-ink/75 hover:text-ds-ink'
                   }`}
                 >
                   <ShieldCheck
@@ -1100,7 +1123,7 @@ export const UserHierarchyModal: React.FC<UserHierarchyModalProps> = ({
         </div>
 
         {/* Row 2: Structured Executive Metadata Grid (Rank | System Role | Viewing Scope | Email) */}
-        <dl className="grid grid-cols-2 lg:grid-cols-[auto_auto_minmax(150px,1fr)_minmax(170px,auto)] items-start gap-x-5 gap-y-2.5 text-[11px] pt-2.5 border-t border-ds-border-subtle min-w-0">
+        <dl className="grid grid-cols-2 md:grid-cols-4 items-start gap-x-4 gap-y-2.5 text-[11px] pt-2.5 border-t border-ds-border-subtle min-w-0">
           {/* HR Rank (인사 정보, independent of systemRole) */}
           <div className="shrink-0">
             <dt className="text-[10.5px] font-semibold text-ds-ink/50 mb-1.5 leading-none">
@@ -1128,7 +1151,7 @@ export const UserHierarchyModal: React.FC<UserHierarchyModalProps> = ({
           </div>
 
           {/* Decoupled System Permission (5 Roles — Icon + Neutral Glass) */}
-          <div className="shrink-0 md:border-l md:border-ds-border-subtle md:pl-5">
+          <div className="min-w-0 md:border-l md:border-ds-border-subtle md:pl-4">
             <dt className="text-[10.5px] font-semibold text-ds-ink/50 mb-1.5 leading-none">
               시스템 권한
             </dt>
@@ -1169,7 +1192,7 @@ export const UserHierarchyModal: React.FC<UserHierarchyModalProps> = ({
           </div>
 
           {/* Document Viewing Scope (Primary Org +N tooltip + Admin Pencil) */}
-          <div className="min-w-0 lg:border-l lg:border-ds-border-subtle lg:pl-5">
+          <div className="min-w-0 md:border-l md:border-ds-border-subtle md:pl-4">
             <dt className="text-[10.5px] font-semibold text-ds-ink/50 mb-1.5 leading-none">
               열람 범위
             </dt>
@@ -1184,19 +1207,17 @@ export const UserHierarchyModal: React.FC<UserHierarchyModalProps> = ({
           </div>
 
           {/* Email / Contact */}
-          {isFull && (
-            <div className="min-w-0 lg:border-l lg:border-ds-border-subtle lg:pl-5">
-              <dt className="text-[10.5px] font-semibold text-ds-ink/50 mb-1.5 leading-none">
-                이메일
-              </dt>
-              <dd
-                className="min-h-[34px] flex items-center text-ds-ink/85 min-w-0"
-                title={inspectedUser.email}
-              >
-                <span className="truncate">{inspectedUser.email}</span>
-              </dd>
-            </div>
-          )}
+          <div className="min-w-0 md:border-l md:border-ds-border-subtle md:pl-4">
+            <dt className="text-[10.5px] font-semibold text-ds-ink/50 mb-1.5 leading-none">
+              이메일
+            </dt>
+            <dd
+              className="min-h-[34px] flex items-center text-ds-ink/85 min-w-0"
+              title={inspectedUser.email}
+            >
+              <span className="truncate">{inspectedUser.email}</span>
+            </dd>
+          </div>
         </dl>
       </motion.section>
     );
@@ -1656,6 +1677,7 @@ export const UserHierarchyModal: React.FC<UserHierarchyModalProps> = ({
                                       avatarUrl={user.avatarUrl}
                                       userName={user.name}
                                       isHighlighted={isActive}
+                                      isInactive={user.status === '미사용'}
                                       showFloorGlow
                                     />
                                     {isHovered && (
@@ -1765,9 +1787,9 @@ export const UserHierarchyModal: React.FC<UserHierarchyModalProps> = ({
                   </main>
                 ) : appliedViewMode === 'department' ? (
                   /* ==================== VIEW 2: 1/3 LEFT DEPARTMENT HIERARCHY TREE + 2/3 RIGHT MEMBER STAGE & DETAIL ==================== */
-                  <div className="relative flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-12 gap-4 select-none">
+                  <div className="relative flex-1 min-h-0 flex flex-col lg:grid lg:grid-cols-12 gap-3.5 select-none">
                     {/* LEFT 1/3 (4 COLS): VERTICAL HIERARCHICAL DEPARTMENT TREE */}
-                    <aside className="lg:col-span-4 min-h-0 max-h-[240px] lg:max-h-none ds-surface-card rounded-2xl flex flex-col overflow-hidden text-ds-ink">
+                    <aside className="shrink-0 lg:col-span-4 min-h-0 max-h-[210px] lg:max-h-none bg-ds-ink/[0.025] border border-ds-border-subtle rounded-2xl flex flex-col overflow-hidden text-ds-ink">
                       <div className="px-4 py-3 border-b border-ds-ink/10 flex items-center justify-between gap-2 shrink-0">
                         <div className="flex items-baseline gap-2 min-w-0">
                           <h2 className="font-display text-xs sm:text-sm font-semibold text-ds-ink truncate">
@@ -1842,12 +1864,12 @@ export const UserHierarchyModal: React.FC<UserHierarchyModalProps> = ({
                                           hasTeams
                                         )
                                       }
-                                      className={`flex-1 min-w-0 px-2.5 py-1.5 rounded-lg text-left flex items-center justify-between gap-2 transition-colors cursor-pointer ${
+                                      className={`flex-1 min-w-0 px-2.5 py-1.5 rounded-lg text-left flex items-center justify-between gap-2 transition-colors cursor-pointer border ${
                                         isDeptActive
-                                          ? 'ds-btn-solid font-semibold shadow-sm'
+                                          ? 'ds-surface-card-active border-ds-accent/35 text-ds-ink font-semibold'
                                           : isParentOfActive
-                                            ? 'bg-ds-ink/[0.08] text-ds-ink font-semibold'
-                                            : 'text-ds-ink/85 hover:bg-ds-ink/[0.08] hover:text-ds-ink'
+                                            ? 'bg-ds-ink/[0.07] border-transparent text-ds-ink font-semibold'
+                                            : 'border-transparent text-ds-ink/80 hover:bg-ds-ink/[0.06] hover:text-ds-ink'
                                       }`}
                                     >
                                       <span className="text-xs truncate">
@@ -1889,10 +1911,10 @@ export const UserHierarchyModal: React.FC<UserHierarchyModalProps> = ({
                                                   team.name
                                                 )
                                               }
-                                              className={`w-full px-2.5 py-1.5 rounded-lg text-left flex items-center justify-between gap-2 transition-colors cursor-pointer ${
+                                              className={`w-full px-2.5 py-1.5 rounded-lg text-left flex items-center justify-between gap-2 transition-colors cursor-pointer border ${
                                                 isTeamActive
-                                                  ? 'ds-btn-solid font-semibold shadow-sm'
-                                                  : 'text-ds-ink/75 hover:bg-ds-ink/[0.08] hover:text-ds-ink'
+                                                  ? 'ds-surface-card-active border-ds-accent/35 text-ds-ink font-semibold'
+                                                  : 'border-transparent text-ds-ink/75 hover:bg-ds-ink/[0.06] hover:text-ds-ink'
                                               }`}
                                             >
                                               <span className="text-[11.5px] truncate">
@@ -1922,91 +1944,8 @@ export const UserHierarchyModal: React.FC<UserHierarchyModalProps> = ({
                     </aside>
 
                     {/* RIGHT 2/3 (8 COLS): MEMBER ORB STAGE + DIRECT BOTTOM MEMBER DETAIL BAR */}
-                    <div className="lg:col-span-8 min-h-0 flex flex-col justify-between gap-3">
-                      <div className="relative flex-1 min-h-[280px] lg:min-h-0 flex flex-col">
-                        <div
-                          aria-hidden="true"
-                          className="pointer-events-none absolute inset-0 flex items-center justify-center holo-float opacity-55 overflow-hidden rounded-2xl"
-                        >
-                          <div
-                            className="relative flex items-center justify-center"
-                            style={{
-                              width: 'min(380px, 82%)',
-                              aspectRatio: '1 / 1',
-                              maxHeight: '100%',
-                            }}
-                          >
-                            <svg
-                              viewBox="0 0 440 440"
-                              className="absolute inset-0 w-full h-full holo-wire-rotate overflow-visible"
-                            >
-                              <circle
-                                cx="220"
-                                cy="220"
-                                r="204"
-                                fill="none"
-                                stroke={inkStroke(0.08)}
-                                strokeWidth="20"
-                                strokeDasharray="62 48 28 74 90 52 44 110"
-                              />
-                              <circle
-                                cx="220"
-                                cy="220"
-                                r="192"
-                                fill="none"
-                                stroke={inkStroke(0.2)}
-                                strokeWidth="10"
-                                strokeDasharray="135 64 42 86 96 120"
-                                strokeLinecap="butt"
-                              />
-                              <circle
-                                cx="220"
-                                cy="220"
-                                r="185"
-                                fill="none"
-                                stroke={inkStroke(0.36)}
-                                strokeWidth="1.6"
-                                strokeDasharray="110 140 70 190"
-                              />
-                            </svg>
-                            <svg
-                              viewBox="0 0 440 440"
-                              className="absolute inset-0 w-full h-full holo-wire-rotate-reverse overflow-visible"
-                            >
-                              <circle
-                                cx="220"
-                                cy="220"
-                                r="176"
-                                fill="none"
-                                stroke={inkStroke(0.22)}
-                                strokeWidth="1.1"
-                              />
-                              {HOLO_HUD_TICKS.map((t, idx) => (
-                                <line
-                                  key={idx}
-                                  x1={t.x1}
-                                  y1={t.y1}
-                                  x2={t.x2}
-                                  y2={t.y2}
-                                  stroke={
-                                    t.isMajor ? inkStroke(0.48) : inkStroke(0.2)
-                                  }
-                                  strokeWidth={t.isMajor ? 1.4 : 0.85}
-                                />
-                              ))}
-                              <circle
-                                cx="220"
-                                cy="220"
-                                r="158"
-                                fill={inkStroke(0.02)}
-                                stroke={inkStroke(0.24)}
-                                strokeWidth="1.2"
-                                strokeDasharray="5 5"
-                              />
-                            </svg>
-                          </div>
-                        </div>
-
+                    <div className="flex-1 lg:col-span-8 min-h-0 flex flex-col gap-3">
+                      <div className="relative flex-1 min-h-0 flex flex-col">
                         <AnimatePresence mode="wait">
                           <motion.section
                             key={`org-${projectedDept}-${projectedTeam ?? 'all'}`}
@@ -2017,7 +1956,7 @@ export const UserHierarchyModal: React.FC<UserHierarchyModalProps> = ({
                               duration: 0.2,
                               ease: [0.22, 1, 0.36, 1],
                             }}
-                            className="relative z-10 w-full h-full min-h-0 ds-surface-card rounded-2xl border border-dashed border-ds-ink/25 px-5 sm:px-6 py-4 flex flex-col gap-3 text-ds-ink shadow-xl overflow-hidden"
+                            className="relative z-10 w-full h-full min-h-0 bg-ds-ink/[0.025] rounded-2xl border border-ds-border-subtle px-5 sm:px-6 py-4 flex flex-col gap-3 text-ds-ink overflow-hidden"
                           >
                             <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-ds-ink/12 shrink-0">
                               <div className="flex flex-wrap items-baseline gap-2 min-w-0">
@@ -2096,27 +2035,44 @@ export const UserHierarchyModal: React.FC<UserHierarchyModalProps> = ({
                                             : 'hover:bg-ds-ink/[0.07] border border-transparent'
                                         }`}
                                       >
-                                        <SpinningUserOrb
-                                          rank={user.rank}
-                                          size={44}
-                                          spinDurationSec={user.spinDurationSec}
-                                          ringTiltDeg={user.ringTiltDeg}
-                                          avatarUrl={user.avatarUrl}
-                                          userName={user.name}
-                                          isHighlighted={isActive}
-                                          showFloorGlow
-                                        />
+                                        <div className="overflow-visible pt-0.5">
+                                          <SpinningUserOrb
+                                            rank={user.rank}
+                                            roleCrest={user.systemRole}
+                                            size={44}
+                                            spinDurationSec={user.spinDurationSec}
+                                            ringTiltDeg={user.ringTiltDeg}
+                                            avatarUrl={user.avatarUrl}
+                                            userName={user.name}
+                                            isHighlighted={isActive}
+                                            isInactive={user.status === '미사용'}
+                                            showFloorGlow
+                                          />
+                                        </div>
                                         <div className="w-full text-center leading-tight flex flex-col items-center gap-0.5">
-                                          <div className="text-xs font-medium text-ds-ink truncate max-w-full">
+                                          <div
+                                            className={`text-xs font-medium truncate max-w-full ${
+                                              user.status === '미사용'
+                                                ? 'text-ds-ink/55'
+                                                : 'text-ds-ink'
+                                            }`}
+                                          >
                                             {user.name}{' '}
                                             <span className="text-[10.5px] font-normal text-ds-ink/60">
                                               {user.rank}
                                             </span>
                                           </div>
-                                          <SystemRoleBadge
-                                            role={user.systemRole}
-                                            size="xs"
-                                          />
+                                          <div className="flex items-center justify-center gap-1 flex-wrap">
+                                            <SystemRoleBadge
+                                              role={user.systemRole}
+                                              size="xs"
+                                            />
+                                            {user.status === '미사용' && (
+                                              <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full text-[9.5px] font-medium bg-ds-ink/[0.06] border border-ds-border-subtle text-ds-ink/55 leading-none">
+                                                미사용
+                                              </span>
+                                            )}
+                                          </div>
                                         </div>
                                       </button>
                                     );
@@ -2375,10 +2331,10 @@ export const UserHierarchyModal: React.FC<UserHierarchyModalProps> = ({
                                                 setPermissionListLimit(60);
                                                 setHoveredUserId(null);
                                               }}
-                                              className={`w-full px-2.5 py-1.5 rounded-lg text-left flex items-center justify-between gap-2 transition-colors cursor-pointer ${
+                                              className={`w-full px-2.5 py-1.5 rounded-lg text-left flex items-center justify-between gap-2 transition-colors cursor-pointer border ${
                                                 isTeamActive
-                                                  ? 'ds-btn-solid font-semibold shadow-sm'
-                                                  : 'text-ds-ink/75 hover:bg-ds-ink/[0.08] hover:text-ds-ink'
+                                                  ? 'ds-surface-card-active border-ds-accent/35 text-ds-ink font-semibold'
+                                                  : 'border-transparent text-ds-ink/75 hover:bg-ds-ink/[0.06] hover:text-ds-ink'
                                               }`}
                                             >
                                               <span className="text-[11.5px] truncate">
@@ -2522,18 +2478,41 @@ export const UserHierarchyModal: React.FC<UserHierarchyModalProps> = ({
                                             avatarUrl={user.avatarUrl}
                                             userName={user.name}
                                             isHighlighted={isSelected}
+                                            isInactive={user.status === '미사용'}
                                           />
                                         </div>
                                         <div className="min-w-0">
                                           <div className="flex items-center gap-1.5 flex-wrap">
-                                            <span className="text-xs font-semibold text-ds-ink truncate">
+                                            <span
+                                              className={`text-xs font-semibold truncate ${
+                                                user.status === '미사용'
+                                                  ? 'text-ds-ink/55'
+                                                  : 'text-ds-ink'
+                                              }`}
+                                            >
                                               {user.name}
                                             </span>
                                             <RankBadge
                                               rank={user.rank}
                                               size="xs"
                                             />
-                                            <span className="text-[10px] font-mono text-ds-ink/40 hidden sm:inline tabular-nums shrink-0">
+                                            <span
+                                              className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[9.5px] font-semibold leading-none border shrink-0 ${
+                                                user.status === '사용 중'
+                                                  ? 'ds-badge-success'
+                                                  : 'bg-ds-ink/[0.06] border-ds-border-subtle text-ds-ink/50'
+                                              }`}
+                                            >
+                                              <span
+                                                className={`w-1.5 h-1.5 rounded-full ${
+                                                  user.status === '사용 중'
+                                                    ? 'bg-status-success'
+                                                    : 'bg-ds-ink/35'
+                                                }`}
+                                              />
+                                              <span>{user.status}</span>
+                                            </span>
+                                            <span className="text-[10px] text-ds-ink/42 hidden sm:inline tabular-nums shrink-0">
                                               {user.employeeNo}
                                             </span>
                                           </div>
