@@ -309,10 +309,10 @@ const MiniPartnerOrbitWidget: React.FC<{
         <button
           type="button"
           onClick={onOpen}
-          className="w-full py-2 px-3.5 rounded-full bg-ds-ink/12 hover:bg-ds-ink/22 border border-ds-ink/20 flex items-center justify-between text-xs font-medium text-ds-ink transition-colors cursor-pointer group shrink-0"
+          className="w-full py-2 px-3.5 rounded-full ds-btn-ghost flex items-center justify-between text-xs font-medium transition-colors cursor-pointer group shrink-0"
         >
-          <span>Partner Gallery</span>
-          <ChevronRight className="w-3.5 h-3.5 text-ds-ink/80 group-hover:text-ds-ink transition-transform group-hover:translate-x-0.5" />
+          <span>거래처 전체 보기</span>
+          <ChevronRight className="w-3.5 h-3.5 text-ds-ink/75 group-hover:text-ds-ink transition-transform group-hover:translate-x-0.5" />
         </button>
       </section>
     );
@@ -589,10 +589,10 @@ const MiniProjectShuffleWidget: React.FC<{
         <button
           type="button"
           onClick={onOpen}
-          className="w-full py-2 px-3.5 rounded-full bg-ds-ink/12 hover:bg-ds-ink/22 border border-ds-ink/20 flex items-center justify-between text-xs font-medium text-ds-ink transition-colors cursor-pointer group shrink-0"
+          className="w-full py-2 px-3.5 rounded-full ds-btn-ghost flex items-center justify-between text-xs font-medium transition-colors cursor-pointer group shrink-0"
         >
-          <span>Project Shuffle</span>
-          <ChevronRight className="w-3.5 h-3.5 text-ds-ink/80 group-hover:text-ds-ink transition-transform group-hover:translate-x-0.5" />
+          <span>프로젝트 전체 보기</span>
+          <ChevronRight className="w-3.5 h-3.5 text-ds-ink/75 group-hover:text-ds-ink transition-transform group-hover:translate-x-0.5" />
         </button>
       </section>
     );
@@ -668,10 +668,10 @@ const MiniUserOrbsWidget: React.FC<{
       <button
         type="button"
         onClick={onOpen}
-        className="w-full py-2 px-3.5 rounded-full bg-ds-ink/12 hover:bg-ds-ink/22 border border-ds-ink/20 flex items-center justify-between text-xs font-medium text-ds-ink transition-colors cursor-pointer group shrink-0"
+        className="w-full py-2 px-3.5 rounded-full ds-btn-ghost flex items-center justify-between text-xs font-medium transition-colors cursor-pointer group shrink-0"
       >
-        <span>User Hierarchy</span>
-        <ChevronRight className="w-3.5 h-3.5 text-ds-ink/80 group-hover:text-ds-ink transition-transform group-hover:translate-x-0.5" />
+        <span>사용자 구성도 보기</span>
+        <ChevronRight className="w-3.5 h-3.5 text-ds-ink/75 group-hover:text-ds-ink transition-transform group-hover:translate-x-0.5" />
       </button>
     </section>
   );
@@ -919,14 +919,26 @@ const MiniReportWriterWidget: React.FC<{
       onPointerDown={stopDrag}
       className="mr-glass-card w-[460px] h-full shrink-0 rounded-3xl p-5 flex flex-col justify-between gap-3 text-ds-ink overflow-hidden"
     >
-      {/* Top Prompt Header */}
-      <div className="text-center shrink-0">
-        <h2 className="font-display text-[15.5px] font-bold tracking-tight text-ds-ink">
-          어떤 보고서를 작성할까요?
-        </h2>
-        <p className="text-[11px] text-ds-ink/60 mt-0.5">
-          업무에 필요한 보고서를 쉽고 빠르게 작성하세요.
-        </p>
+      {/* Top Prompt Header (consistent left-aligned widget header) */}
+      <div className="flex items-center justify-between gap-2 shrink-0">
+        <div className="min-w-0">
+          <h2 className="font-display text-base font-semibold tracking-tight text-ds-ink truncate">
+            보고서 작성
+          </h2>
+          <p className="text-[11px] text-ds-ink/55 mt-0.5 truncate">
+            업무에 필요한 보고서를 쉽고 빠르게 작성하세요.
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={() => onOpenReportWriter({ view: 'create', reportType: 'weekly' })}
+          aria-label="보고서 작성 전체 화면 열기"
+          title="전체 화면으로 열기"
+          className="h-7 px-2.5 rounded-full ds-btn-ghost text-[11px] font-semibold flex items-center gap-1.5 cursor-pointer shrink-0 whitespace-nowrap"
+        >
+          <Maximize2 className="w-3 h-3 shrink-0" />
+          <span>전체 화면</span>
+        </button>
       </div>
 
       {/* 3 Primary Report Type Action Tiles (Real-3D Animated Frosted Glass Icons) */}
@@ -936,7 +948,7 @@ const MiniReportWriterWidget: React.FC<{
           onClick={() =>
             onOpenReportWriter({ view: 'create', reportType: 'weekly' })
           }
-          className="group rounded-2xl bg-ds-ink/[0.05] hover:bg-ds-ink/[0.11] border border-ds-ink/14 hover:border-blue-400/55 px-2 py-2.5 flex flex-col items-center justify-center text-center gap-1 transition-all duration-200 cursor-pointer"
+          className="group rounded-2xl bg-ds-ink/[0.04] hover:bg-ds-ink/[0.09] border border-ds-border-subtle hover:border-ds-border-accent px-2 py-2.5 flex flex-col items-center justify-center text-center gap-1 transition-all duration-200 cursor-pointer"
         >
           <Report3DGlassIcon
             variant="weekly"
@@ -952,18 +964,21 @@ const MiniReportWriterWidget: React.FC<{
           disabled
           aria-disabled="true"
           title="월간보고 기능은 준비 중입니다"
-          className="rounded-2xl bg-ds-ink/[0.04] border border-ds-ink/10 px-2 py-2.5 flex flex-col items-center justify-center text-center gap-1 opacity-55 cursor-not-allowed"
+          className="rounded-2xl bg-ds-ink/[0.03] border border-ds-border-subtle px-2 py-2.5 flex flex-col items-center justify-center text-center gap-0.5 opacity-55 cursor-not-allowed"
         >
           <Report3DGlassIcon variant="monthly" className="w-16 h-16" />
           <span className="text-xs font-bold text-ds-ink leading-tight whitespace-nowrap">
             월간보고
+          </span>
+          <span className="text-[9.5px] font-medium text-ds-ink/55 leading-none">
+            준비 중
           </span>
         </button>
 
         <button
           type="button"
           onClick={() => onOpenReportWriter({ view: 'from-previous' })}
-          className="group rounded-2xl bg-ds-ink/[0.05] hover:bg-ds-ink/[0.11] border border-ds-ink/14 hover:border-blue-400/55 px-2 py-2.5 flex flex-col items-center justify-center text-center gap-1 transition-all duration-200 cursor-pointer"
+          className="group rounded-2xl bg-ds-ink/[0.04] hover:bg-ds-ink/[0.09] border border-ds-border-subtle hover:border-ds-border-accent px-2 py-2.5 flex flex-col items-center justify-center text-center gap-1 transition-all duration-200 cursor-pointer"
         >
           <Report3DGlassIcon
             variant="previous"
@@ -1503,9 +1518,12 @@ export const SpatialCardRibbon: React.FC<SpatialCardRibbonProps> = React.memo(({
           </button>
         </div>
 
-        {/* Scope Radios (제목/게시자/내용) + 필터 Button */}
-        <div className="flex items-center justify-between gap-2" onPointerDown={stopDrag}>
-          <div className="flex items-center gap-1.5" role="radiogroup" aria-label="검색 범위">
+        {/* Scope Radios (제목/게시자/내용) + 필터 Button (wraps cleanly on narrow mobile so 필터 never clips) */}
+        <div
+          className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1.5"
+          onPointerDown={stopDrag}
+        >
+          <div className="flex flex-wrap items-center gap-1.5" role="radiogroup" aria-label="검색 범위">
             {SEARCH_SCOPES.map((sc) => {
               const active = searchFilter.scope === sc.id;
               return (
@@ -2108,7 +2126,7 @@ export const SpatialCardRibbon: React.FC<SpatialCardRibbonProps> = React.memo(({
                       key={item.key}
                       type="button"
                       onClick={() => onOpenFolder(item.key)}
-                      className="w-full rounded-xl bg-ds-ink/[0.06] hover:bg-ds-ink/[0.13] border border-ds-ink/12 hover:border-ds-ink/24 px-2.5 py-2 flex items-center justify-between gap-2 transition-all duration-200 cursor-pointer group"
+                      className="w-full rounded-xl bg-ds-ink/[0.04] hover:bg-ds-ink/[0.1] border border-ds-border-subtle hover:border-ds-border-default px-2.5 py-2 flex items-center justify-between gap-2 transition-all duration-200 cursor-pointer group"
                     >
                       <div className="flex items-center gap-2.5 min-w-0">
                         <span
@@ -2180,8 +2198,8 @@ export const SpatialCardRibbon: React.FC<SpatialCardRibbonProps> = React.memo(({
                     <span className="truncate">{recentUploadName}</span>
                   </span>
                 ) : (
-                  <span className="text-xs text-ds-ink/60 tabular-nums">
-                    {userCount} Files
+                  <span className="text-[11px] font-medium text-ds-ink/55 tabular-nums">
+                    내 문서 {userCount}건
                   </span>
                 )}
               </div>
@@ -2206,16 +2224,11 @@ export const SpatialCardRibbon: React.FC<SpatialCardRibbonProps> = React.memo(({
                     onUploadFiles(e.dataTransfer.files);
                   }
                 }}
-                className={`flex-1 min-h-0 rounded-lg border border-dashed flex flex-col items-center justify-center gap-1.5 px-3 text-center transition-all duration-200 cursor-pointer group ${
+                className={`flex-1 min-h-0 rounded-xl border border-dashed flex flex-col items-center justify-center gap-1.5 px-3 text-center transition-all duration-200 cursor-pointer group ${
                   isDragOverUpload
-                    ? 'border-ds-ink/80 bg-ds-ink/16 scale-[0.99]'
-                    : 'border-ds-ink/28 bg-ds-ink/[0.05] hover:bg-ds-ink/[0.1] hover:border-ds-ink/50'
+                    ? 'border-ds-border-accent bg-ds-accent/12 scale-[0.99]'
+                    : 'border-ds-border-default bg-ds-ink/[0.03] hover:bg-ds-ink/[0.07] hover:border-ds-border-accent'
                 }`}
-                style={
-                  isDragOverUpload
-                    ? { boxShadow: `0 0 20px -6px ${alpha(FOUNDATION_COLORS.white, 0.45)}` }
-                    : undefined
-                }
               >
                 <input
                   id={`quick-upload-${wallKey}`}
