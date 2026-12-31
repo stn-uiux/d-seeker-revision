@@ -696,7 +696,7 @@ export const DeleteRequestManagementPanel: React.FC<
                     </p>
 
                     {req.status === 'rejected' && req.rejectReason && (
-                      <div className="text-[11.5px] text-status-danger-text bg-rose-500/10 border border-rose-400/25 rounded-xl px-3 py-2">
+                      <div className="text-[11.5px] text-status-danger-text bg-status-danger-soft border border-status-danger/25 rounded-xl px-3 py-2">
                         <strong className="font-semibold">반려 사유:</strong>{' '}
                         {req.rejectReason}
                       </div>
@@ -1098,7 +1098,7 @@ export const DeleteRequestManagementPanel: React.FC<
                 </div>
               </div>
 
-              <div className="rounded-xl bg-rose-500/10 border border-rose-400/30 p-3.5 space-y-1.5 text-xs">
+              <div className="rounded-xl bg-status-danger-soft border border-status-danger/30 p-3.5 space-y-1.5 text-xs">
                 <div className="text-[11px] font-semibold text-status-danger-text flex items-center gap-1.5">
                   <Clock className="w-3.5 h-3.5" />
                   <span>

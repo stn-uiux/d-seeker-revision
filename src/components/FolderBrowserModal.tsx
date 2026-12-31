@@ -1728,10 +1728,10 @@ export const FolderBrowserModal: React.FC<FolderBrowserModalProps> = ({
                 </div>
                 )}
 
-                {/* Multi-Select Faceted Filter Bar (프로젝트 · 부서 · 게시자 — OR within, AND across) */}
+                {/* Multi-Select Faceted Filter Bar (프로젝트 · 부서 · 게시자 · 문서 형식 — OR within, AND across) */}
                 <div
                   ref={multiFilterBarRef}
-                  className="relative z-30 px-3.5 sm:px-5 py-2 border-b border-ds-border-subtle flex flex-col gap-2 shrink-0 bg-ds-ink/[0.015]"
+                  className="relative z-40 px-3.5 sm:px-5 py-2 border-b border-ds-border-subtle flex flex-col gap-2 shrink-0 bg-ds-ink/[0.015]"
                 >
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex flex-wrap items-center gap-1.5">

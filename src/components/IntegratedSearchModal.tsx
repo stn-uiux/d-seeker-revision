@@ -904,16 +904,16 @@ export const IntegratedSearchModal: React.FC<IntegratedSearchModalProps> = ({
 
                       {/* Desktop Compact Table (md+) */}
                       <div className="hidden md:block w-full overflow-x-auto mr-scroll">
-                        <table className="w-full border-collapse text-left text-xs">
+                        <table className="w-full table-fixed border-collapse text-left text-xs">
                           <thead className="sticky top-0 z-20 ds-modal-shell border-b border-ds-border-subtle text-[11px] text-ds-ink/60">
                             <tr>
-                              <th className="py-2 pl-3 pr-1.5 w-8 font-medium" aria-label="즐겨찾기" />
-                              <th className="py-2 px-2 font-semibold">문서명</th>
-                              <th className="py-2 px-2 w-[66px] font-semibold">형식</th>
-                              <th className="py-2 px-2 w-[104px] font-semibold">문서 유형</th>
-                              <th className="py-2 px-2 w-[72px] font-semibold">게시자</th>
-                              <th className="py-2 px-2 w-[92px] font-semibold">등록일</th>
-                              <th className="py-2 pl-2 pr-3 w-[98px] text-right font-semibold">권한</th>
+                              <th className="py-2 pl-2.5 pr-1 w-8 font-medium" aria-label="즐겨찾기" />
+                              <th className="py-2 px-1.5 font-semibold">문서명</th>
+                              <th className="py-2 px-1.5 w-[56px] font-semibold">형식</th>
+                              <th className="hidden 2xl:table-cell py-2 px-1.5 w-[92px] font-semibold">문서 유형</th>
+                              <th className="hidden 2xl:table-cell py-2 px-1.5 w-[64px] font-semibold">게시자</th>
+                              <th className="py-2 px-1.5 w-[82px] font-semibold">등록일</th>
+                              <th className="py-2 pl-1 pr-2.5 w-[58px] text-right font-semibold">권한</th>
                             </tr>
                           </thead>
                           <tbody className="divide-y divide-ds-border-subtle">
@@ -935,7 +935,7 @@ export const IntegratedSearchModal: React.FC<IntegratedSearchModalProps> = ({
                                       : 'hover:bg-ds-ink/[0.05]'
                                   }`}
                                 >
-                                  <td className="py-2 pl-3 pr-1.5">
+                                  <td className="py-2 pl-2.5 pr-1">
                                     <button
                                       type="button"
                                       onClick={(e) => {
@@ -954,29 +954,32 @@ export const IntegratedSearchModal: React.FC<IntegratedSearchModalProps> = ({
                                       />
                                     </button>
                                   </td>
-                                  <td className="py-2 px-2 max-w-[260px]">
+                                  <td className="py-2 px-1.5 min-w-0">
                                     <div className="font-semibold text-ds-ink group-hover:text-ds-accent-text truncate transition-colors">
                                       {highlightText(doc.title, searchFilter.query)}
                                     </div>
+                                    <div className="2xl:hidden text-[10.5px] text-ds-ink/50 truncate mt-0.5">
+                                      {doc.docType} · {doc.author}
+                                    </div>
                                   </td>
-                                  <td className="py-2 px-2">
+                                  <td className="py-2 px-1.5 whitespace-nowrap">
                                     <span className="px-1.5 py-0.5 rounded bg-ds-ink/[0.07] text-[10px] font-mono font-semibold text-ds-ink/75">
                                       {doc.fileFormat}
                                     </span>
                                   </td>
-                                  <td className="py-2 px-2 text-ds-ink/75 truncate max-w-[104px]">
+                                  <td className="hidden 2xl:table-cell py-2 px-1.5 text-ds-ink/75 truncate">
                                     {doc.docType}
                                   </td>
-                                  <td className="py-2 px-2 text-ds-ink/70 whitespace-nowrap">
+                                  <td className="hidden 2xl:table-cell py-2 px-1.5 text-ds-ink/70 truncate">
                                     {highlightText(doc.author, searchFilter.query)}
                                   </td>
-                                  <td className="py-2 px-2 text-ds-ink/65 tabular-nums whitespace-nowrap">
+                                  <td className="py-2 px-1.5 text-ds-ink/65 text-[11px] tabular-nums whitespace-nowrap">
                                     {doc.date}
                                   </td>
-                                  <td className="py-2 pl-2 pr-3 text-right whitespace-nowrap">
-                                    <div className="inline-flex items-center justify-end gap-1.5">
+                                  <td className="py-2 pl-1 pr-2.5 text-right whitespace-nowrap">
+                                    <div className="inline-flex items-center justify-end gap-1">
                                       <span
-                                        className="text-[11px] font-semibold tabular-nums"
+                                        className="text-[11px] font-semibold tabular-nums group-hover:hidden"
                                         style={{ color: docPerm.swatch }}
                                       >
                                         Lv.{doc.minPermission}
@@ -987,11 +990,8 @@ export const IntegratedSearchModal: React.FC<IntegratedSearchModalProps> = ({
                                           e.stopPropagation();
                                           onSelectDocument(doc);
                                         }}
-                                        className={`px-1.5 py-0.5 rounded bg-ds-ink/[0.08] hover:bg-ds-accent/20 text-[10.5px] font-semibold text-ds-ink/85 inline-flex items-center gap-0.5 transition-opacity cursor-pointer ${
-                                          isSelected
-                                            ? 'opacity-100'
-                                            : 'opacity-0 group-hover:opacity-100 group-focus-within:opacity-100'
-                                        }`}
+                                        aria-label={`${doc.title} 열기`}
+                                        className="hidden group-hover:inline-flex group-focus-within:inline-flex px-1.5 py-0.5 rounded bg-ds-ink/[0.08] hover:bg-ds-accent/20 text-[10.5px] font-semibold text-ds-ink/85 items-center gap-0.5 cursor-pointer"
                                       >
                                         <span>열기</span>
                                         <ArrowUpRight className="w-2.5 h-2.5" />

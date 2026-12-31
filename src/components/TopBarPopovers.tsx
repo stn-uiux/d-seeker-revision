@@ -664,7 +664,7 @@ export const DocumentHistoryModal: React.FC<DocumentHistoryModalProps> = ({
         role="dialog"
         aria-modal="true"
         aria-label="문서 변동 내역"
-        className="ds-modal-shell w-full sm:w-[min(620px,94vw)] h-[76dvh] sm:h-[560px] max-h-[86dvh] rounded-t-3xl sm:rounded-2xl border border-ds-border-default shadow-2xl text-ds-ink flex flex-col overflow-hidden"
+        className="ds-modal-shell w-full sm:w-[min(620px,94vw)] h-[76dvh] sm:h-[560px] max-h-[86dvh] rounded-t-3xl sm:rounded-2xl border border-ds-border shadow-2xl text-ds-ink flex flex-col overflow-hidden"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}

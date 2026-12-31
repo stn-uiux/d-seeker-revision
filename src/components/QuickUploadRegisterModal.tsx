@@ -1018,7 +1018,7 @@ export const QuickUploadRegisterModal: React.FC<
                                     <option
                                       key={proj.name}
                                       value={proj.name}
-                                      className="bg-slate-900"
+                                      className="bg-ds-surface-deep text-ds-ink"
                                     >
                                       {proj.code
                                         ? `${proj.name} (${proj.code})`
