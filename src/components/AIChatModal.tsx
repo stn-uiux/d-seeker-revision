@@ -1600,7 +1600,7 @@ export const AIChatModal: React.FC<AIChatModalProps> = ({
               : { type: 'spring', stiffness: 320, damping: 28 }
           }
           onPointerDown={(e) => e.stopPropagation()}
-          className={`fixed top-0 left-0 z-[400] ds-modal-shell border border-ds-border-default rounded-2xl text-ds-ink flex flex-col overflow-hidden pointer-events-auto shadow-[0_22px_56px_-12px_rgba(0,0,0,0.42)] ${
+          className={`fixed top-0 left-0 z-[400] ds-modal-shell border border-ds-border rounded-2xl text-ds-ink flex flex-col overflow-hidden pointer-events-auto shadow-[0_22px_56px_-12px_rgba(0,0,0,0.42)] ${
             isDraggingAnchor ? 'select-none' : ''
           }`}
           style={{
@@ -1814,7 +1814,7 @@ export const AIChatModal: React.FC<AIChatModalProps> = ({
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={{ opacity: 0, scale: 0.95, y: 14 }}
             transition={{ type: 'spring', stiffness: 290, damping: 28 }}
-            className="ds-modal-shell border border-ds-border-default shadow-2xl relative z-10 pointer-events-auto flex flex-col overflow-hidden rounded-2xl sm:rounded-3xl text-ds-ink w-[94vw] max-w-[1060px] h-[min(82dvh,680px)] sm:h-[min(76vh,680px)]"
+            className="ds-modal-shell border border-ds-border shadow-2xl relative z-10 pointer-events-auto flex flex-col overflow-hidden rounded-2xl sm:rounded-3xl text-ds-ink w-[94vw] max-w-[1060px] h-[min(82dvh,680px)] sm:h-[min(76vh,680px)]"
             style={{
               background: 'color-mix(in srgb, var(--ds-bg-base) 97%, transparent)',
             }}
@@ -1911,7 +1911,7 @@ export const AIChatModal: React.FC<AIChatModalProps> = ({
               {mobileHistoryOpen && (
                 <div className="md:hidden absolute inset-0 z-30 flex">
                   <div
-                    className="w-[250px] max-w-[82%] h-full ds-modal-shell border-r border-ds-border-default px-4 py-4 flex flex-col justify-between shadow-2xl"
+                    className="w-[250px] max-w-[82%] h-full ds-modal-shell border-r border-ds-border px-4 py-4 flex flex-col justify-between shadow-2xl"
                     style={{
                       background: 'color-mix(in srgb, var(--ds-bg-base) 98%, transparent)',
                     }}

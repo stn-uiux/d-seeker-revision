@@ -931,7 +931,7 @@ const MiniReportWriterWidget: React.FC<{
         </div>
         <button
           type="button"
-          onClick={() => onOpenReportWriter({ view: 'create', reportType: 'weekly' })}
+          onClick={() => onOpenReportWriter({ view: 'hub' })}
           aria-label="보고서 작성 전체 화면 열기"
           title="전체 화면으로 열기"
           className="h-7 px-2.5 rounded-full ds-btn-ghost text-[11px] font-semibold flex items-center gap-1.5 cursor-pointer shrink-0 whitespace-nowrap"
@@ -2126,7 +2126,7 @@ export const SpatialCardRibbon: React.FC<SpatialCardRibbonProps> = React.memo(({
                       key={item.key}
                       type="button"
                       onClick={() => onOpenFolder(item.key)}
-                      className="w-full rounded-xl bg-ds-ink/[0.04] hover:bg-ds-ink/[0.1] border border-ds-border-subtle hover:border-ds-border-default px-2.5 py-2 flex items-center justify-between gap-2 transition-all duration-200 cursor-pointer group"
+                      className="w-full rounded-xl bg-ds-ink/[0.04] hover:bg-ds-ink/[0.1] border border-ds-border-subtle hover:border-ds-border px-2.5 py-2 flex items-center justify-between gap-2 transition-all duration-200 cursor-pointer group"
                     >
                       <div className="flex items-center gap-2.5 min-w-0">
                         <span
@@ -2227,7 +2227,7 @@ export const SpatialCardRibbon: React.FC<SpatialCardRibbonProps> = React.memo(({
                 className={`flex-1 min-h-0 rounded-xl border border-dashed flex flex-col items-center justify-center gap-1.5 px-3 text-center transition-all duration-200 cursor-pointer group ${
                   isDragOverUpload
                     ? 'border-ds-border-accent bg-ds-accent/12 scale-[0.99]'
-                    : 'border-ds-border-default bg-ds-ink/[0.03] hover:bg-ds-ink/[0.07] hover:border-ds-border-accent'
+                    : 'border-ds-border-subtle bg-ds-ink/[0.025] hover:bg-ds-ink/[0.06] hover:border-ds-border'
                 }`}
               >
                 <input
@@ -2243,7 +2243,7 @@ export const SpatialCardRibbon: React.FC<SpatialCardRibbonProps> = React.memo(({
                     }
                   }}
                 />
-                <span className="w-8 h-8 rounded-full bg-ds-ink/12 group-hover:bg-ds-ink/20 border border-ds-ink/24 group-hover:border-ds-ink/40 flex items-center justify-center text-ds-ink/90 group-hover:text-ds-ink transition-all duration-200 group-hover:scale-105">
+                <span className="w-8 h-8 rounded-full bg-ds-ink/[0.08] group-hover:bg-ds-ink/15 border border-ds-border-subtle group-hover:border-ds-border flex items-center justify-center text-ds-ink/85 group-hover:text-ds-ink transition-all duration-200 group-hover:scale-105">
                   <Upload className="w-3.5 h-3.5" />
                 </span>
                 <span className="text-[11.5px] font-medium text-ds-ink/95 leading-snug">
