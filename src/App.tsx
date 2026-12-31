@@ -60,6 +60,12 @@ import {
   loadUserLayoutPreferences,
   saveUserLayoutPreferences,
 } from './utils/layoutPreferencesStorage';
+import {
+  DELETE_REQUESTS_SYNC_CHANNEL,
+  DeleteRequestActionResult,
+  readLatestDeleteRequests,
+  transitionDeleteRequest,
+} from './utils/deleteRequestConcurrency';
 import { AnimatePresence, motion } from 'motion/react';
 import { CARD_RIBBON_WIDTH } from './components/SpatialCardRibbon';
 import { TriWallRoomStage } from './components/TriWallRoomStage';
@@ -1043,6 +1049,103 @@ export default function App() {
     []
   );
 
+  const syncDocumentsFromDeleteRequests = useCallback(
+    (nextRequests: DocumentDeleteRequestRecord[]) => {
+      const latestByDocId = new Map<string, DocumentDeleteRequestRecord>();
+      for (const req of nextRequests) {
+        const existing = latestByDocId.get(req.docId);
+        if (!existing || req.requestedAtMs >= existing.requestedAtMs) {
+          latestByDocId.set(req.docId, req);
+        }
+      }
+      if (latestByDocId.size === 0) return;
+
+      setDocuments((prev) =>
+        prev.map((d) => {
+          const rec = latestByDocId.get(d.id);
+          if (!rec) return d;
+          return {
+            ...d,
+            deleteRequest: {
+              requestId: rec.id,
+              reason: rec.reason,
+              requestedBy: rec.requestedBy,
+              requestedById: rec.requestedById,
+              requesterDepartment: rec.requesterDepartment,
+              requestedAt: rec.requestedAt,
+              status: rec.status,
+              rejectReason: rec.rejectReason,
+              processedAt: rec.processedAt,
+              processedBy: rec.processedBy,
+              processedById: rec.processedById,
+            },
+          };
+        })
+      );
+    },
+    []
+  );
+
+  const broadcastDeleteRequestsSync = useCallback(
+    (nextRequests: DocumentDeleteRequestRecord[]) => {
+      try {
+        if (typeof BroadcastChannel !== 'undefined') {
+          const ch = new BroadcastChannel(DELETE_REQUESTS_SYNC_CHANNEL);
+          ch.postMessage({ type: 'sync', requests: nextRequests });
+          ch.close();
+        }
+      } catch {
+        // Fallback relies on native `storage` event across tabs
+      }
+    },
+    []
+  );
+
+  // Cross-tab synchronization for delete request state changes
+  useEffect(() => {
+    const applySyncedRequests = (incoming: DocumentDeleteRequestRecord[]) => {
+      setDeleteRequests(incoming);
+      syncDocumentsFromDeleteRequests(incoming);
+    };
+
+    const handleStorageEvent = (e: StorageEvent) => {
+      if (e.key !== DELETE_REQUESTS_STORAGE_KEY || !e.newValue) return;
+      try {
+        const parsed = JSON.parse(e.newValue);
+        if (Array.isArray(parsed)) {
+          applySyncedRequests(parsed as DocumentDeleteRequestRecord[]);
+        }
+      } catch {
+        // Ignore malformed storage payload
+      }
+    };
+
+    window.addEventListener('storage', handleStorageEvent);
+
+    let channel: BroadcastChannel | null = null;
+    try {
+      if (typeof BroadcastChannel !== 'undefined') {
+        channel = new BroadcastChannel(DELETE_REQUESTS_SYNC_CHANNEL);
+        channel.onmessage = (event: MessageEvent) => {
+          const payload = event.data as {
+            type?: string;
+            requests?: DocumentDeleteRequestRecord[];
+          };
+          if (payload?.type === 'sync' && Array.isArray(payload.requests)) {
+            applySyncedRequests(payload.requests);
+          }
+        };
+      }
+    } catch {
+      channel = null;
+    }
+
+    return () => {
+      window.removeEventListener('storage', handleStorageEvent);
+      channel?.close();
+    };
+  }, [syncDocumentsFromDeleteRequests]);
+
   const handleRequestDeleteDocument = useCallback(
     (docId: string, reason: string) => {
       const trimmedReason = reason.trim();
@@ -1050,11 +1153,15 @@ export default function App() {
       const target = documents.find((d) => d.id === docId);
       if (!target) return;
       const caps = getDocumentManagementCapabilities(target, viewerContext);
+      const latestRequests = readLatestDeleteRequests(
+        deleteRequests,
+        DELETE_REQUESTS_STORAGE_KEY
+      );
       // Prevent duplicate delete requests when already pending or approved
       const hasActiveRequest =
         target.deleteRequest?.status === 'pending' ||
         target.deleteRequest?.status === 'approved' ||
-        deleteRequests.some(
+        latestRequests.some(
           (r) =>
             r.docId === docId &&
             (r.status === 'pending' || r.status === 'approved')
@@ -1081,9 +1188,10 @@ export default function App() {
         status: 'pending',
       };
 
-      const nextRequests = [newRecord, ...deleteRequests];
+      const nextRequests = [newRecord, ...latestRequests];
       setDeleteRequests(nextRequests);
       writeJsonStorage(DELETE_REQUESTS_STORAGE_KEY, nextRequests);
+      broadcastDeleteRequestsSync(nextRequests);
 
       syncDocumentDeleteRequestState(docId, {
         requestId,
@@ -1103,134 +1211,82 @@ export default function App() {
       currentUserRecord.name,
       currentUserRecord.department,
       currentUserRecord.team,
+      broadcastDeleteRequestsSync,
       syncDocumentDeleteRequestState,
     ]
   );
 
-  const handleCancelDeleteRequest = useCallback(
-    (requestId: string) => {
-      const target = deleteRequests.find((r) => r.id === requestId);
-      if (!target) return;
-      // Only the requester can cancel their own pending request
-      if (
-        target.status !== 'pending' ||
-        target.requestedById !== viewerContext.userId
-      ) {
-        return;
+  const applyDeleteRequestTransition = useCallback(
+    (
+      action: 'approve' | 'reject' | 'cancel',
+      requestId: string,
+      rejectReason?: string
+    ): DeleteRequestActionResult => {
+      const processedAt = formatCurrentTimestamp();
+      const result = transitionDeleteRequest({
+        action,
+        requestId,
+        currentRequests: deleteRequests,
+        storageKey: DELETE_REQUESTS_STORAGE_KEY,
+        actorId: viewerContext.userId,
+        actorName: viewerContext.userName,
+        canApprove: canApproveDocumentDeleteRequests(viewerContext),
+        processedAt,
+        rejectReason,
+      });
+
+      if (!result.ok) {
+        // Refresh local UI state with the latest committed requests without overwriting
+        setDeleteRequests(result.latestRequests);
+        syncDocumentsFromDeleteRequests(result.latestRequests);
+        return result;
       }
 
-      const processedAt = formatCurrentTimestamp();
-      const nextRequests: DocumentDeleteRequestRecord[] = deleteRequests.map(
-        (r) =>
-          r.id === requestId
-            ? {
-                ...r,
-                status: 'cancelled',
-                processedAt,
-                processedBy: viewerContext.userName,
-                processedById: viewerContext.userId,
-              }
-            : r
-      );
-      setDeleteRequests(nextRequests);
-      writeJsonStorage(DELETE_REQUESTS_STORAGE_KEY, nextRequests);
+      setDeleteRequests(result.nextRequests);
+      broadcastDeleteRequestsSync(result.nextRequests);
 
-      // Original document is preserved; status updated to cancelled so it is no longer locked as pending
-      syncDocumentDeleteRequestState(target.docId, {
-        requestId: target.id,
-        reason: target.reason,
-        requestedBy: target.requestedBy,
-        requestedById: target.requestedById,
-        requesterDepartment: target.requesterDepartment,
-        requestedAt: target.requestedAt,
-        status: 'cancelled',
-        processedAt,
-        processedBy: viewerContext.userName,
-        processedById: viewerContext.userId,
+      const rec = result.updatedRecord;
+      syncDocumentDeleteRequestState(rec.docId, {
+        requestId: rec.id,
+        reason: rec.reason,
+        requestedBy: rec.requestedBy,
+        requestedById: rec.requestedById,
+        requesterDepartment: rec.requesterDepartment,
+        requestedAt: rec.requestedAt,
+        status: rec.status,
+        ...(rec.rejectReason ? { rejectReason: rec.rejectReason } : {}),
+        processedAt: rec.processedAt,
+        processedBy: rec.processedBy,
+        processedById: rec.processedById,
       });
+
+      return result;
     },
-    [deleteRequests, viewerContext, syncDocumentDeleteRequestState]
+    [
+      deleteRequests,
+      viewerContext,
+      broadcastDeleteRequestsSync,
+      syncDocumentDeleteRequestState,
+      syncDocumentsFromDeleteRequests,
+    ]
+  );
+
+  const handleCancelDeleteRequest = useCallback(
+    (requestId: string): DeleteRequestActionResult =>
+      applyDeleteRequestTransition('cancel', requestId),
+    [applyDeleteRequestTransition]
   );
 
   const handleApproveDeleteRequest = useCallback(
-    (requestId: string) => {
-      if (!canApproveDocumentDeleteRequests(viewerContext)) return;
-      const target = deleteRequests.find((r) => r.id === requestId);
-      if (!target || target.status !== 'pending') return;
-
-      const processedAt = formatCurrentTimestamp();
-      const nextRequests: DocumentDeleteRequestRecord[] = deleteRequests.map(
-        (r) =>
-          r.id === requestId
-            ? {
-                ...r,
-                status: 'approved',
-                processedAt,
-                processedBy: viewerContext.userName,
-                processedById: viewerContext.userId,
-              }
-            : r
-      );
-      setDeleteRequests(nextRequests);
-      writeJsonStorage(DELETE_REQUESTS_STORAGE_KEY, nextRequests);
-
-      // Do NOT permanently delete the original file — record approved status only
-      syncDocumentDeleteRequestState(target.docId, {
-        requestId: target.id,
-        reason: target.reason,
-        requestedBy: target.requestedBy,
-        requestedById: target.requestedById,
-        requesterDepartment: target.requesterDepartment,
-        requestedAt: target.requestedAt,
-        status: 'approved',
-        processedAt,
-        processedBy: viewerContext.userName,
-        processedById: viewerContext.userId,
-      });
-    },
-    [deleteRequests, viewerContext, syncDocumentDeleteRequestState]
+    (requestId: string): DeleteRequestActionResult =>
+      applyDeleteRequestTransition('approve', requestId),
+    [applyDeleteRequestTransition]
   );
 
   const handleRejectDeleteRequest = useCallback(
-    (requestId: string, rejectReason: string) => {
-      if (!canApproveDocumentDeleteRequests(viewerContext)) return;
-      const trimmedRejectReason = rejectReason.trim();
-      if (!trimmedRejectReason) return;
-      const target = deleteRequests.find((r) => r.id === requestId);
-      if (!target || target.status !== 'pending') return;
-
-      const processedAt = formatCurrentTimestamp();
-      const nextRequests: DocumentDeleteRequestRecord[] = deleteRequests.map(
-        (r) =>
-          r.id === requestId
-            ? {
-                ...r,
-                status: 'rejected',
-                rejectReason: trimmedRejectReason,
-                processedAt,
-                processedBy: viewerContext.userName,
-                processedById: viewerContext.userId,
-              }
-            : r
-      );
-      setDeleteRequests(nextRequests);
-      writeJsonStorage(DELETE_REQUESTS_STORAGE_KEY, nextRequests);
-
-      syncDocumentDeleteRequestState(target.docId, {
-        requestId: target.id,
-        reason: target.reason,
-        requestedBy: target.requestedBy,
-        requestedById: target.requestedById,
-        requesterDepartment: target.requesterDepartment,
-        requestedAt: target.requestedAt,
-        status: 'rejected',
-        rejectReason: trimmedRejectReason,
-        processedAt,
-        processedBy: viewerContext.userName,
-        processedById: viewerContext.userId,
-      });
-    },
-    [deleteRequests, viewerContext, syncDocumentDeleteRequestState]
+    (requestId: string, rejectReason: string): DeleteRequestActionResult =>
+      applyDeleteRequestTransition('reject', requestId, rejectReason),
+    [applyDeleteRequestTransition]
   );
   const [slides, setSlides] = useState<SlideItem[]>(INITIAL_SLIDES);
   const [selectedSlideIds, setSelectedSlideIds] = useState<string[]>([]);

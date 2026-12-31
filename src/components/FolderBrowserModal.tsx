@@ -72,6 +72,7 @@ import {
   DocumentScopeDrawer,
 } from './DocumentManagementDrawers';
 import { DeleteRequestManagementPanel } from './DeleteRequestManagementPanel';
+import { DeleteRequestActionResult } from '../utils/deleteRequestConcurrency';
 
 const DOCS_VIEW_MODE_STORAGE_KEY = 'dseeker_docs_view_mode_v1';
 const UNASSIGNED_PROJECT_FOLDER_ID = 'project::__unassigned__';
@@ -162,9 +163,12 @@ interface FolderBrowserModalProps {
   onLinkDocumentToFolder: (docId: string, targetFolderId: string) => void;
   onRequestDeleteDocument: (docId: string, reason: string) => void;
   deleteRequests: DocumentDeleteRequestRecord[];
-  onCancelDeleteRequest: (requestId: string) => void;
-  onApproveDeleteRequest: (requestId: string) => void;
-  onRejectDeleteRequest: (requestId: string, rejectReason: string) => void;
+  onCancelDeleteRequest: (requestId: string) => DeleteRequestActionResult;
+  onApproveDeleteRequest: (requestId: string) => DeleteRequestActionResult;
+  onRejectDeleteRequest: (
+    requestId: string,
+    rejectReason: string
+  ) => DeleteRequestActionResult;
   hasDocumentDetailOpen?: boolean;
   onMobileOverlayChange?: (open: boolean) => void;
 }

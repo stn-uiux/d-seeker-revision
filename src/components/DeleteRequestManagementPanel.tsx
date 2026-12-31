@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import {
   AlertTriangle,
@@ -29,6 +29,7 @@ import {
   canApproveDocumentDeleteRequests,
   DocumentViewerContext,
 } from '../utils/documentAccess';
+import { DeleteRequestActionResult } from '../utils/deleteRequestConcurrency';
 
 type ManagementTab = 'my' | 'approval';
 type StatusFilterKey = 'all' | DocumentDeleteRequestStatus;
@@ -37,9 +38,12 @@ interface DeleteRequestManagementPanelProps {
   requests: DocumentDeleteRequestRecord[];
   documents: ArchiveDocument[];
   viewerContext: DocumentViewerContext;
-  onCancelRequest: (requestId: string) => void;
-  onApproveRequest: (requestId: string) => void;
-  onRejectRequest: (requestId: string, rejectReason: string) => void;
+  onCancelRequest: (requestId: string) => DeleteRequestActionResult;
+  onApproveRequest: (requestId: string) => DeleteRequestActionResult;
+  onRejectRequest: (
+    requestId: string,
+    rejectReason: string
+  ) => DeleteRequestActionResult;
   onBackToDocs: () => void;
   onActionFeedback?: (message: string) => void;
 }
@@ -139,6 +143,34 @@ export const DeleteRequestManagementPanel: React.FC<
   const [rejectReasonError, setRejectReasonError] = useState(false);
   const [inspectRejectTarget, setInspectRejectTarget] =
     useState<DocumentDeleteRequestRecord | null>(null);
+  const [panelNotice, setPanelNotice] = useState<{
+    tone: 'success' | 'warning';
+    message: string;
+  } | null>(null);
+  const noticeTimerRef = useRef<number | null>(null);
+
+  const showPanelNotice = (
+    message: string,
+    tone: 'success' | 'warning' = 'success'
+  ) => {
+    setPanelNotice({ tone, message });
+    if (noticeTimerRef.current !== null) {
+      window.clearTimeout(noticeTimerRef.current);
+    }
+    noticeTimerRef.current = window.setTimeout(() => {
+      setPanelNotice(null);
+      noticeTimerRef.current = null;
+    }, 4500);
+    onActionFeedback?.(message);
+  };
+
+  useEffect(() => {
+    return () => {
+      if (noticeTimerRef.current !== null) {
+        window.clearTimeout(noticeTimerRef.current);
+      }
+    };
+  }, []);
 
   // If role changes and user loses approval authority while on approval tab, revert safely to 'my'
   useEffect(() => {
@@ -279,39 +311,43 @@ export const DeleteRequestManagementPanel: React.FC<
 
   const handleConfirmCancel = () => {
     if (!cancelTarget) return;
-    if (
-      cancelTarget.status !== 'pending' ||
-      cancelTarget.requestedById !== viewerContext.userId
-    ) {
-      setCancelTarget(null);
+    const result = onCancelRequest(cancelTarget.id);
+    setCancelTarget(null);
+    if (!result.ok) {
+      showPanelNotice(result.message, 'warning');
       return;
     }
-    onCancelRequest(cancelTarget.id);
-    setCancelTarget(null);
-    onActionFeedback?.('삭제 요청이 취소되었습니다. 원본 문서는 그대로 유지됩니다.');
+    showPanelNotice(
+      '삭제 요청이 취소되었습니다. 원본 문서는 그대로 유지됩니다.',
+      'success'
+    );
   };
 
   const handleConfirmApprove = () => {
-    if (!approveTarget || !canApprove) return;
-    if (approveTarget.status !== 'pending') {
-      setApproveTarget(null);
+    if (!approveTarget) return;
+    const result = onApproveRequest(approveTarget.id);
+    setApproveTarget(null);
+    if (!result.ok) {
+      showPanelNotice(result.message, 'warning');
       return;
     }
-    onApproveRequest(approveTarget.id);
-    setApproveTarget(null);
-    onActionFeedback?.('문서 삭제 요청이 승인 완료 처리되었습니다.');
+    showPanelNotice('문서 삭제 요청이 승인 완료 처리되었습니다.', 'success');
   };
 
   const handleConfirmReject = () => {
-    if (!rejectTarget || !canApprove) return;
+    if (!rejectTarget) return;
     const trimmed = rejectReasonInput.trim();
     if (!trimmed) {
       setRejectReasonError(true);
       return;
     }
-    onRejectRequest(rejectTarget.id, trimmed);
+    const result = onRejectRequest(rejectTarget.id, trimmed);
     setRejectTarget(null);
-    onActionFeedback?.('문서 삭제 요청이 반려 처리되었습니다.');
+    if (!result.ok) {
+      showPanelNotice(result.message, 'warning');
+      return;
+    }
+    showPanelNotice('문서 삭제 요청이 반려 처리되었습니다.', 'success');
   };
 
   return (
@@ -413,6 +449,36 @@ export const DeleteRequestManagementPanel: React.FC<
           )}
         </div>
       </div>
+
+      {/* Inline Action / Concurrency Conflict Feedback Banner */}
+      {panelNotice && (
+        <div
+          role="status"
+          aria-live="polite"
+          className={`mx-3.5 sm:mx-5 mt-2.5 px-3 py-2 rounded-xl border text-xs font-medium flex items-center justify-between gap-2 shrink-0 ${
+            panelNotice.tone === 'warning'
+              ? 'bg-status-warning-soft border-status-warning/35 text-status-warning-text'
+              : 'bg-status-success-soft border-status-success/35 text-status-success-text'
+          }`}
+        >
+          <span className="inline-flex items-center gap-1.5 min-w-0">
+            {panelNotice.tone === 'warning' ? (
+              <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+            ) : (
+              <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+            )}
+            <span className="truncate">{panelNotice.message}</span>
+          </span>
+          <button
+            type="button"
+            onClick={() => setPanelNotice(null)}
+            aria-label="안내 닫기"
+            className="p-0.5 rounded hover:bg-ds-ink/10 shrink-0 cursor-pointer"
+          >
+            <X className="w-3.5 h-3.5" />
+          </button>
+        </div>
+      )}
 
       {/* Scrollable Body */}
       <div
