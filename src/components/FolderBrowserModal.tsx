@@ -1214,9 +1214,14 @@ export const FolderBrowserModal: React.FC<FolderBrowserModalProps> = ({
           data-ui-chrome
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
-          exit={{ opacity: 0 }}
-          transition={{ duration: 0.26 }}
+          exit={{ opacity: 0, transition: { duration: 0.08 } }}
+          transition={{ duration: 0.14 }}
           onPointerDown={(e) => e.stopPropagation()}
+          style={
+            isFullscreen
+              ? { backgroundColor: 'var(--ds-bg-base)' }
+              : undefined
+          }
           className={`fixed inset-0 h-[100dvh] flex flex-col justify-between pointer-events-none transition-[padding] duration-200 ${
             isFullscreen
               ? 'z-[55] p-0 ds-modal-shell'
@@ -1253,18 +1258,22 @@ export const FolderBrowserModal: React.FC<FolderBrowserModalProps> = ({
             role="dialog"
             aria-modal="true"
             aria-label={`${viewingTitle} 문서 탐색기`}
-            initial={{ opacity: 0, y: -18, scale: 0.96 }}
+            initial={isFullscreen ? false : { opacity: 0, y: -14, scale: 0.97 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: -14, scale: 0.96 }}
-            transition={{ type: 'spring', stiffness: 250, damping: 26 }}
-            className={`relative z-10 pointer-events-auto w-full mx-auto flex-1 min-h-0 ds-modal-shell text-ds-ink flex flex-col overflow-hidden transition-[border-radius,max-width] duration-200 ${
+            exit={
               isFullscreen
-                ? 'max-w-none mb-0 rounded-none border-0 border-b border-ds-border-subtle shadow-none'
-                : 'max-w-[1280px] mb-2 sm:mb-2.5 border border-ds-border shadow-2xl rounded-2xl sm:rounded-3xl'
+                ? { opacity: 0, transition: { duration: 0.08 } }
+                : { opacity: 0, y: -10, scale: 0.97 }
+            }
+            transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
+            className={`relative z-10 pointer-events-auto w-full mx-auto flex-1 min-h-0 text-ds-ink flex flex-col overflow-hidden transition-[border-radius,max-width] duration-200 ${
+              isFullscreen
+                ? 'max-w-none mb-0 rounded-none border-0 border-b border-ds-border-subtle shadow-none bg-transparent'
+                : 'max-w-[1280px] mb-2 sm:mb-2.5 ds-modal-shell border border-ds-border shadow-2xl rounded-2xl sm:rounded-3xl'
             }`}
           >
             {/* Top Bar: Breadcrumb + Title + Upload + Close */}
-            <div className="px-3.5 sm:px-5 py-2.5 sm:py-3.5 border-b border-ds-ink/10 flex flex-wrap items-center justify-between gap-2 sm:gap-3 shrink-0">
+            <div className="px-3.5 sm:px-5 py-2 sm:py-3.5 border-b border-ds-ink/10 flex flex-wrap items-center justify-between gap-2 sm:gap-3 shrink-0">
               <div className="flex items-center gap-2.5 min-w-[200px] flex-1">
                 {enteredPath.length > 0 && (
                   <button
@@ -1467,7 +1476,7 @@ export const FolderBrowserModal: React.FC<FolderBrowserModalProps> = ({
                   title={isFullscreen ? '원래 크기로 축소' : '전체 화면'}
                   aria-label={isFullscreen ? '원래 크기로 축소' : '전체 화면으로 확대'}
                   aria-pressed={isFullscreen}
-                  className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-ds-ink/10 hover:bg-ds-ink/20 border border-ds-ink/14 flex items-center justify-center text-ds-ink/85 hover:text-ds-ink transition-colors cursor-pointer"
+                  className="hidden md:flex w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-ds-ink/10 hover:bg-ds-ink/20 border border-ds-ink/14 items-center justify-center text-ds-ink/85 hover:text-ds-ink transition-colors cursor-pointer"
                 >
                   {isFullscreen ? (
                     <Minimize className="w-4 h-4 sm:w-4.5 sm:h-4.5" />
@@ -2483,7 +2492,7 @@ export const FolderBrowserModal: React.FC<FolderBrowserModalProps> = ({
 
                         {/* Desktop / Tablet Landscape Table (md+, 호버 시 우측 플로팅 관리 바) */}
                         <div className="hidden md:block w-full h-full overflow-x-auto mr-scroll">
-                        <table className="w-full min-w-[760px] border-collapse text-left text-xs">
+                        <table className="w-full min-w-[740px] border-collapse text-left text-xs">
                           <thead className="sticky top-0 z-30 ds-modal-shell border-b border-ds-ink/14 text-[11px] text-ds-ink/65">
                             <tr>
                               {(
@@ -2491,32 +2500,32 @@ export const FolderBrowserModal: React.FC<FolderBrowserModalProps> = ({
                                   {
                                     key: 'title',
                                     label: '문서명',
-                                    widthClass: 'w-[28%] min-w-[230px]',
+                                    widthClass: 'w-[33%] min-w-[260px]',
                                   },
                                   {
                                     key: 'docType',
                                     label: '문서 유형',
-                                    widthClass: 'w-[12%] min-w-[108px]',
+                                    widthClass: 'w-[12%] min-w-[100px]',
                                   },
                                   {
                                     key: 'project',
                                     label: '프로젝트명',
-                                    widthClass: 'w-[17%] min-w-[140px]',
+                                    widthClass: 'w-[16%] min-w-[130px]',
                                   },
                                   {
                                     key: 'author',
                                     label: '게시자',
-                                    widthClass: 'w-[8%] min-w-[74px]',
+                                    widthClass: 'w-[8%] min-w-[68px]',
                                   },
                                   {
                                     key: 'department',
                                     label: '부서',
-                                    widthClass: 'w-[11%] min-w-[96px]',
+                                    widthClass: 'w-[10%] min-w-[84px]',
                                   },
                                   {
                                     key: 'date',
                                     label: '등록일',
-                                    widthClass: 'w-[10%] min-w-[94px]',
+                                    widthClass: 'w-[10%] min-w-[88px]',
                                   },
                                   {
                                     key: 'scope',
@@ -2962,11 +2971,17 @@ export const FolderBrowserModal: React.FC<FolderBrowserModalProps> = ({
                                   : 'z-10 border-ds-ink/18 opacity-72 hover:opacity-100'
                               }`}
                               style={{
-                                background: pal.front,
+                                background: isLightTone
+                                  ? `linear-gradient(160deg, color-mix(in srgb, ${pal.swatch} 22%, white) 0%, color-mix(in srgb, ${pal.swatch} 38%, ${FOUNDATION_COLORS.slate[100]}) 100%)`
+                                  : pal.front,
                                 transform: 'rotateY(-18deg)',
-                                boxShadow: isEntered
-                                  ? `0 8px 18px ${alpha(FOUNDATION_COLORS.black, 0.55)}, 0 0 14px ${pal.glow}`
-                                  : `0 4px 12px ${alpha(FOUNDATION_COLORS.black, 0.45)}`,
+                                boxShadow: isLightTone
+                                  ? isEntered
+                                    ? `0 6px 14px ${alpha(FOUNDATION_COLORS.slate[900], 0.18)}, 0 0 8px ${pal.glow}`
+                                    : `0 3px 8px ${alpha(FOUNDATION_COLORS.slate[900], 0.12)}`
+                                  : isEntered
+                                    ? `0 8px 18px ${alpha(FOUNDATION_COLORS.black, 0.55)}, 0 0 14px ${pal.glow}`
+                                    : `0 4px 12px ${alpha(FOUNDATION_COLORS.black, 0.45)}`,
                               }}
                             >
                               {/* Instant Custom Hover Tooltip showing exact folder name */}
@@ -2979,11 +2994,19 @@ export const FolderBrowserModal: React.FC<FolderBrowserModalProps> = ({
                               {/* Miniature beveled folder tab ear + metallic accent strip */}
                               <span
                                 className="absolute -top-[7px] -left-[1px] w-4 h-[9px] rounded-t-xs border-t border-l border-r border-ds-ink/25 overflow-hidden"
-                                style={{ background: pal.back }}
+                                style={{
+                                  background: isLightTone
+                                    ? `color-mix(in srgb, ${pal.swatch} 34%, white)`
+                                    : pal.back,
+                                }}
                               >
                                 <span
                                   className="block w-full h-[1.5px]"
-                                  style={{ backgroundColor: pal.accent }}
+                                  style={{
+                                    backgroundColor: isLightTone
+                                      ? pal.swatch
+                                      : pal.accent,
+                                  }}
                                 />
                               </span>
                               {/* Tiny ivory paper edge peeking inside populated mini folder */}
@@ -3048,6 +3071,7 @@ export const FolderBrowserModal: React.FC<FolderBrowserModalProps> = ({
                   perspective: '1050px',
                   touchAction: 'pan-x',
                   WebkitOverflowScrolling: 'touch',
+                  scrollbarWidth: 'none',
                 }}
               >
                 <div
@@ -3107,16 +3131,22 @@ export const FolderBrowserModal: React.FC<FolderBrowserModalProps> = ({
                           <div
                             className="absolute inset-x-0 bottom-0 -top-[10px] sm:-top-[14px] lg:-top-[18px] pointer-events-none"
                             style={{
-                              filter: isLifted
-                                ? `drop-shadow(0 16px 24px ${alpha(FOUNDATION_COLORS.black, 0.65)}) drop-shadow(0 0 14px ${pal.glow})`
-                                : `drop-shadow(0 10px 16px ${alpha(FOUNDATION_COLORS.black, 0.5)})`,
+                              filter: isLightTone
+                                ? isLifted
+                                  ? `drop-shadow(0 12px 20px ${alpha(FOUNDATION_COLORS.slate[900], 0.16)}) drop-shadow(0 0 10px ${pal.glow})`
+                                  : `drop-shadow(0 7px 14px ${alpha(FOUNDATION_COLORS.slate[900], 0.12)})`
+                                : isLifted
+                                  ? `drop-shadow(0 16px 24px ${alpha(FOUNDATION_COLORS.black, 0.65)}) drop-shadow(0 0 14px ${pal.glow})`
+                                  : `drop-shadow(0 10px 16px ${alpha(FOUNDATION_COLORS.black, 0.5)})`,
                             }}
                           >
                             {/* Single Continuous Backplate + Tab Fill (clipped to unified manila folder curve) */}
                             <div
                               className="absolute inset-0"
                               style={{
-                                background: pal.back,
+                                background: isLightTone
+                                  ? `linear-gradient(165deg, color-mix(in srgb, ${pal.swatch} 26%, white) 0%, color-mix(in srgb, ${pal.swatch} 42%, ${FOUNDATION_COLORS.slate[100]}) 100%)`
+                                  : pal.back,
                                 clipPath: 'url(#ds-folder-backplate-clip)',
                                 WebkitClipPath: 'url(#ds-folder-backplate-clip)',
                               }}
@@ -3133,44 +3163,68 @@ export const FolderBrowserModal: React.FC<FolderBrowserModalProps> = ({
                               {/* Subtle top edge specular highlight following the tab & curved shoulder */}
                               <path
                                 d="M 10.5 1.3 L 76 1.3 C 88 1.3 92 19.3 105 19.3 L 137.5 19.3"
-                                stroke={alpha(FOUNDATION_COLORS.white, isLifted ? 0.28 : 0.16)}
+                                stroke={
+                                  isLightTone
+                                    ? alpha(FOUNDATION_COLORS.white, isLifted ? 0.9 : 0.72)
+                                    : alpha(FOUNDATION_COLORS.white, isLifted ? 0.28 : 0.16)
+                                }
                                 strokeWidth="1.2"
                                 vectorEffect="non-scaling-stroke"
                               />
                               {/* Unbroken continuous outer folder outline */}
                               <path
                                 d="M 10.5 0.6 L 76 0.6 C 88 0.6 92 18.6 105 18.6 L 137.5 18.6 Q 147.4 18.6 147.4 28.5 L 147.4 159.5 Q 147.4 169.4 137.5 169.4 L 10.5 169.4 Q 0.6 169.4 0.6 159.5 L 0.6 10.5 Q 0.6 0.6 10.5 0.6 Z"
-                                stroke={alpha(FOUNDATION_COLORS.white, isSelected ? 0.42 : 0.22)}
+                                stroke={
+                                  isLightTone
+                                    ? alpha(FOUNDATION_COLORS.slate[900], isSelected ? 0.28 : 0.14)
+                                    : alpha(FOUNDATION_COLORS.white, isSelected ? 0.42 : 0.22)
+                                }
                                 strokeWidth="1.15"
                                 vectorEffect="non-scaling-stroke"
                               />
                             </svg>
 
                             {/* Tab Label Sitting Flush Inside the Unified Top Tab */}
-                            <div className="absolute top-0 left-0 w-[57%] h-[14px] sm:h-[19px] px-2 sm:px-2.5 flex items-center gap-1 sm:gap-1.5 overflow-hidden">
+                            <div className="absolute top-0 left-0 w-[64%] sm:w-[57%] h-[14px] sm:h-[19px] px-1.5 sm:px-2.5 flex items-center gap-1 sm:gap-1.5 overflow-hidden">
                               <span
                                 className="w-1 h-1 sm:w-1.5 sm:h-1.5 rounded-full shrink-0"
                                 style={{
-                                  backgroundColor: pal.accent,
-                                  boxShadow: `0 0 6px ${pal.accent}`,
+                                  backgroundColor: isLightTone ? pal.swatch : pal.accent,
+                                  boxShadow: isLightTone ? 'none' : `0 0 6px ${pal.accent}`,
                                 }}
                               />
-                              <span className="text-[8px] sm:text-[9.5px] font-medium text-white/85 truncate tabular-nums tracking-tight">
-                                {folder.subfolderCount > 0
-                                  ? `${folder.subfolderCount} 폴더`
-                                  : folder.docCount > 0
-                                    ? `${folder.docCount}건`
-                                    : '비어 있음'}
+                              <span
+                                className={`text-[8px] sm:text-[9.5px] font-semibold sm:font-medium truncate tabular-nums tracking-tight ${
+                                  isLightTone ? 'text-ds-ink/80' : 'text-white/85'
+                                }`}
+                              >
+                                {folder.subfolderCount > 0 ? (
+                                  <>
+                                    <span className="sm:hidden">{folder.subfolderCount}</span>
+                                    <span className="hidden sm:inline">{folder.subfolderCount} 폴더</span>
+                                  </>
+                                ) : folder.docCount > 0 ? (
+                                  <>
+                                    <span className="sm:hidden">{folder.docCount}</span>
+                                    <span className="hidden sm:inline">{folder.docCount}건</span>
+                                  </>
+                                ) : (
+                                  '비어 있음'
+                                )}
                               </span>
                             </div>
 
-                            {/* Inner Dark Recessed Cavity Shadow (neatly tucked inside backplate below tab shoulder) */}
+                            {/* Inner Recessed Cavity Shadow (neatly tucked inside backplate below tab shoulder) */}
                             <div
                               aria-hidden="true"
                               className="absolute inset-x-1.5 top-[20px] sm:top-[24px] bottom-2 rounded-md"
                               style={{
-                                background: pal.innerVoid,
-                                boxShadow: `inset 0 6px 14px ${alpha(FOUNDATION_COLORS.black, 0.62)}`,
+                                background: isLightTone
+                                  ? `linear-gradient(180deg, color-mix(in srgb, ${pal.swatch} 32%, ${FOUNDATION_COLORS.slate[200]}) 0%, color-mix(in srgb, ${pal.swatch} 14%, ${FOUNDATION_COLORS.slate[100]}) 100%)`
+                                  : pal.innerVoid,
+                                boxShadow: isLightTone
+                                  ? `inset 0 4px 10px ${alpha(FOUNDATION_COLORS.slate[900], 0.14)}`
+                                  : `inset 0 6px 14px ${alpha(FOUNDATION_COLORS.black, 0.62)}`,
                               }}
                             />
                           </div>
@@ -3287,23 +3341,37 @@ export const FolderBrowserModal: React.FC<FolderBrowserModalProps> = ({
                             }}
                             style={{
                               transformOrigin: 'bottom center',
-                              background: pal.front,
+                              background: isLightTone
+                                ? `linear-gradient(160deg, color-mix(in srgb, ${pal.swatch} 15%, rgba(255, 255, 255, 0.94)) 0%, color-mix(in srgb, ${pal.swatch} 28%, rgba(241, 245, 249, 0.97)) 100%)`
+                                : pal.front,
                               backdropFilter: 'blur(16px) saturate(140%)',
                               WebkitBackdropFilter: 'blur(16px) saturate(140%)',
-                              boxShadow: isSelected
-                                ? `inset 0 1.5px 0 ${alpha(FOUNDATION_COLORS.white, 0.48)}, inset 0 -1px 0 ${alpha(FOUNDATION_COLORS.white, 0.12)}, 0 -4px 14px ${alpha(FOUNDATION_COLORS.black, 0.34)}`
-                                : `inset 0 1px 0 ${alpha(FOUNDATION_COLORS.white, 0.34)}, inset 0 -1px 0 ${alpha(FOUNDATION_COLORS.white, 0.08)}, 0 -3px 10px ${alpha(FOUNDATION_COLORS.black, 0.28)}`,
+                              boxShadow: isLightTone
+                                ? isSelected
+                                  ? `inset 0 1.5px 0 ${alpha(FOUNDATION_COLORS.white, 0.95)}, 0 -3px 10px ${alpha(FOUNDATION_COLORS.slate[900], 0.1)}`
+                                  : `inset 0 1px 0 ${alpha(FOUNDATION_COLORS.white, 0.9)}, 0 -2px 8px ${alpha(FOUNDATION_COLORS.slate[900], 0.08)}`
+                                : isSelected
+                                  ? `inset 0 1.5px 0 ${alpha(FOUNDATION_COLORS.white, 0.48)}, inset 0 -1px 0 ${alpha(FOUNDATION_COLORS.white, 0.12)}, 0 -4px 14px ${alpha(FOUNDATION_COLORS.black, 0.34)}`
+                                  : `inset 0 1px 0 ${alpha(FOUNDATION_COLORS.white, 0.34)}, inset 0 -1px 0 ${alpha(FOUNDATION_COLORS.white, 0.08)}, 0 -3px 10px ${alpha(FOUNDATION_COLORS.black, 0.28)}`,
                             }}
                             className={`absolute inset-x-0 bottom-0 top-[23%] rounded-[8px] sm:rounded-[10px] border overflow-hidden flex flex-col justify-between p-2 sm:p-3 ${
-                              isSelected
-                                ? 'border-white/60 ring-1 ring-white/30'
-                                : 'border-white/22'
+                              isLightTone
+                                ? isSelected
+                                  ? 'border-ds-accent/60 ring-1 ring-ds-accent/30'
+                                  : 'border-ds-ink/14'
+                                : isSelected
+                                  ? 'border-white/60 ring-1 ring-white/30'
+                                  : 'border-white/22'
                             }`}
                           >
                             {/* Subtle Center Archival Thumb-Notch Cutout Hint */}
                             <div
                               aria-hidden="true"
-                              className="w-6 sm:w-8 h-1 sm:h-1.5 rounded-full bg-white/16 border border-white/15 mx-auto -mt-1 sm:-mt-1.5 shrink-0"
+                              className={`w-6 sm:w-8 h-1 sm:h-1.5 rounded-full mx-auto -mt-1 sm:-mt-1.5 shrink-0 ${
+                                isLightTone
+                                  ? 'bg-ds-ink/12 border border-ds-ink/12'
+                                  : 'bg-white/16 border border-white/15'
+                              }`}
                             />
 
                             {/* Diagonal Overhead Skylight Glass Reflection Sheen */}
@@ -3311,39 +3379,51 @@ export const FolderBrowserModal: React.FC<FolderBrowserModalProps> = ({
                               aria-hidden="true"
                               className="absolute inset-0 pointer-events-none"
                               style={{
-                                background: `linear-gradient(128deg, ${alpha(FOUNDATION_COLORS.white, 0.18)} 0%, ${alpha(FOUNDATION_COLORS.white, 0.05)} 36%, ${alpha(FOUNDATION_COLORS.white, 0)} 56%)`,
+                                background: `linear-gradient(128deg, ${alpha(FOUNDATION_COLORS.white, isLightTone ? 0.55 : 0.18)} 0%, ${alpha(FOUNDATION_COLORS.white, isLightTone ? 0.16 : 0.05)} 36%, ${alpha(FOUNDATION_COLORS.white, 0)} 56%)`,
                               }}
                             />
 
                             {/* Subtle Embossed Bottom Folio Spine Crease */}
                             <div
                               aria-hidden="true"
-                              className="absolute inset-x-0 bottom-[6px] sm:bottom-[8px] h-px bg-white/10 pointer-events-none"
+                              className={`absolute inset-x-0 bottom-[6px] sm:bottom-[8px] h-px pointer-events-none ${
+                                isLightTone ? 'bg-ds-ink/10' : 'bg-white/10'
+                              }`}
                             />
 
-                            {/* Lower Scrim for High-Contrast Typography (tone-adaptive: original deep scrim in dark mode, soft matte scrim in light mode) */}
-                            <div
-                              aria-hidden="true"
-                              className={`absolute inset-x-0 bottom-0 pointer-events-none ${
-                                isLightTone ? 'h-[74%]' : 'h-[78%]'
-                              }`}
-                              style={{
-                                background: isLightTone
-                                  ? `linear-gradient(180deg, ${alpha(FOUNDATION_COLORS.navy[950], 0)} 0%, ${alpha(FOUNDATION_COLORS.navy[950], 0.16)} 58%, ${alpha(FOUNDATION_COLORS.navy[950], 0.38)} 100%)`
-                                  : `linear-gradient(180deg, ${alpha(FOUNDATION_COLORS.navy[950], 0)} 0%, ${alpha(FOUNDATION_COLORS.navy[950], 0.58)} 54%, ${alpha(FOUNDATION_COLORS.navy[950], 0.88)} 100%)`,
-                              }}
-                            />
+                            {/* Lower Scrim for High-Contrast Typography (dark mode only; light mode stays clean pastel with dark ink) */}
+                            {!isLightTone && (
+                              <div
+                                aria-hidden="true"
+                                className="absolute inset-x-0 bottom-0 h-[78%] pointer-events-none"
+                                style={{
+                                  background: `linear-gradient(180deg, ${alpha(FOUNDATION_COLORS.navy[950], 0)} 0%, ${alpha(FOUNDATION_COLORS.navy[950], 0.58)} 54%, ${alpha(FOUNDATION_COLORS.navy[950], 0.88)} 100%)`,
+                                }}
+                              />
+                            )}
 
                             <div className="relative z-10 mt-auto pb-0.5">
                               {/* Fine Metallic Accent Line */}
                               <div
                                 className="w-3.5 sm:w-4 lg:w-5 h-[2px] rounded-full mb-1 lg:mb-1.5 opacity-90"
-                                style={{ backgroundColor: pal.accent }}
+                                style={{
+                                  backgroundColor: isLightTone
+                                    ? pal.swatch
+                                    : pal.accent,
+                                }}
                               />
-                              <div className="font-display text-[10.5px] sm:text-[11.5px] lg:text-[13px] font-semibold text-white/95 leading-tight line-clamp-2 tracking-tight">
+                              <div
+                                className={`font-display text-[10.5px] sm:text-[11.5px] lg:text-[13px] font-semibold leading-tight line-clamp-2 tracking-tight ${
+                                  isLightTone ? 'text-ds-ink' : 'text-white/95'
+                                }`}
+                              >
                                 {folder.name}
                               </div>
-                              <div className="text-[8.5px] sm:text-[9.5px] lg:text-[10px] text-white/62 mt-0.5 lg:mt-1 truncate tabular-nums">
+                              <div
+                                className={`text-[8.5px] sm:text-[9.5px] lg:text-[10px] mt-0.5 lg:mt-1 truncate tabular-nums ${
+                                  isLightTone ? 'text-ds-ink/65' : 'text-white/62'
+                                }`}
+                              >
                                 {folder.hasSubfolders
                                   ? `하위 폴더 ${folder.subfolderCount}`
                                   : folder.docCount > 0

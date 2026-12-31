@@ -364,10 +364,10 @@ export const IntegratedSearchModal: React.FC<IntegratedSearchModalProps> = ({
                 key={dp.id}
                 type="button"
                 onClick={() => applyDatePreset(dp.id)}
-                className={`py-1.5 px-2.5 rounded-lg text-[11px] font-medium transition-colors cursor-pointer whitespace-nowrap ${
+                className={`py-1.5 px-2.5 rounded-lg text-[11px] font-semibold transition-colors cursor-pointer whitespace-nowrap border ${
                   active
-                    ? 'ds-btn-solid'
-                    : 'bg-ds-ink/7 hover:bg-ds-ink/14 text-ds-ink/80'
+                    ? 'ds-accent-badge border-ds-accent/40'
+                    : 'bg-ds-ink/[0.05] hover:bg-ds-ink/[0.12] border-transparent text-ds-ink/80'
                 }`}
               >
                 {dp.label}
@@ -377,10 +377,10 @@ export const IntegratedSearchModal: React.FC<IntegratedSearchModalProps> = ({
         </div>
       </div>
 
-      {/* File Format Filter */}
+      {/* File Format Filter — balanced 2x3 grid (6 options, zero orphan row) */}
       <div className="flex flex-col gap-2 pb-4 border-b border-ds-ink/10">
         <span className="text-xs font-semibold text-ds-ink/85">파일 형식</span>
-        <div className="grid grid-cols-5 gap-1 p-1 rounded-xl bg-ds-ink/[0.06] border border-ds-ink/12">
+        <div className="grid grid-cols-3 gap-1 p-1 rounded-xl bg-ds-ink/[0.05] border border-ds-border-subtle">
           {FORMAT_OPTIONS.map((fmt) => {
             const active = formatFilter === fmt;
             return (
@@ -388,10 +388,10 @@ export const IntegratedSearchModal: React.FC<IntegratedSearchModalProps> = ({
                 key={fmt}
                 type="button"
                 onClick={() => setFormatFilter(fmt)}
-                className={`py-1 rounded-lg text-[11px] font-semibold transition-all cursor-pointer whitespace-nowrap ${
+                className={`py-1.5 rounded-lg text-[11px] font-semibold transition-all cursor-pointer whitespace-nowrap ${
                   active
-                    ? 'ds-btn-solid shadow-sm'
-                    : 'text-ds-ink/70 hover:text-ds-ink'
+                    ? 'ds-surface-card-active text-ds-ink shadow-xs'
+                    : 'text-ds-ink/70 hover:text-ds-ink hover:bg-ds-ink/[0.06]'
                 }`}
               >
                 {fmt === 'ALL' ? '전체' : fmt}
@@ -401,13 +401,13 @@ export const IntegratedSearchModal: React.FC<IntegratedSearchModalProps> = ({
         </div>
       </div>
 
-      {/* Document Types (All 33 Types) */}
+      {/* Document Types (All 33 Types) with soft bottom scroll fade */}
       <div className="flex flex-col gap-2.5">
         <div className="flex items-center justify-between gap-2">
           <span className="text-xs font-semibold text-ds-ink/85">
             자료 유형
           </span>
-          <span className="text-[11px] text-ds-ink/55 tabular-nums">
+          <span className="text-[11px] text-ds-ink/60 tabular-nums">
             {searchFilter.selectedDocTypes.length > 0
               ? `${searchFilter.selectedDocTypes.length}개 선택`
               : `전체 ${DOCUMENT_TYPES.length}종`}
@@ -420,10 +420,18 @@ export const IntegratedSearchModal: React.FC<IntegratedSearchModalProps> = ({
           onChange={(e) => setDocTypeSearch(e.target.value)}
           placeholder="자료 유형 필터..."
           aria-label="자료 유형 빠른 필터"
-          className="w-full rounded-lg bg-ds-ink/8 border border-ds-ink/14 px-2.5 py-1.5 text-[11.5px] text-ds-ink placeholder:text-ds-ink/45 focus:outline-none focus:border-ds-ink/45"
+          className="w-full rounded-lg ds-input px-2.5 py-1.5 text-[11.5px] text-ds-ink placeholder:text-ds-ink/45 focus:outline-none"
         />
 
-        <div className="flex flex-wrap gap-1.5">
+        <div
+          className="flex flex-wrap gap-1.5 max-h-[250px] overflow-y-auto mr-scroll pb-5 pr-1"
+          style={{
+            maskImage:
+              'linear-gradient(180deg, black 0%, black 85%, transparent 100%)',
+            WebkitMaskImage:
+              'linear-gradient(180deg, black 0%, black 85%, transparent 100%)',
+          }}
+        >
           {visibleDocTypes.map((docType) => {
             const selected = searchFilter.selectedDocTypes.includes(docType);
             return (
@@ -431,10 +439,10 @@ export const IntegratedSearchModal: React.FC<IntegratedSearchModalProps> = ({
                 key={docType}
                 type="button"
                 onClick={() => toggleDocType(docType)}
-                className={`px-2.5 py-1 rounded-lg text-[11px] font-medium transition-all cursor-pointer whitespace-nowrap ${
+                className={`px-2.5 py-1 rounded-lg text-[11px] font-medium transition-all cursor-pointer whitespace-nowrap border ${
                   selected
-                    ? 'ds-btn-solid shadow-sm'
-                    : 'bg-ds-ink/7 border border-ds-ink/12 text-ds-ink/80 hover:bg-ds-ink/14 hover:text-ds-ink'
+                    ? 'ds-accent-badge border-ds-accent/40 font-semibold'
+                    : 'bg-ds-ink/[0.05] border-ds-border-subtle text-ds-ink/80 hover:bg-ds-ink/[0.12] hover:text-ds-ink'
                 }`}
               >
                 {docType}
@@ -462,31 +470,33 @@ export const IntegratedSearchModal: React.FC<IntegratedSearchModalProps> = ({
       {isOpen && (
         <motion.div
           data-ui-chrome
-          initial={{ opacity: 0, scale: 0.97 }}
-          animate={{ opacity: 1, scale: 1 }}
-          exit={{ opacity: 0, scale: 0.97 }}
-          transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0, transition: { duration: 0.08 } }}
+          transition={{ duration: 0.14, ease: [0.22, 1, 0.36, 1] }}
+          style={{ backgroundColor: 'var(--ds-bg-base)' }}
           className="fixed inset-0 z-[55] w-screen h-[100dvh] flex flex-col overflow-hidden pointer-events-auto text-ds-ink ds-modal-shell"
         >
           {/* Subtle Top Ambient Horizon Glow (matches DocAutoGenModal) */}
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute top-0 left-1/2 -translate-x-1/2 w-[min(90%,920px)] h-[200px] rounded-full opacity-45 ds-horizon-glow"
+            className="pointer-events-none absolute top-0 left-1/2 -translate-x-1/2 w-[min(90%,920px)] h-[200px] rounded-full opacity-35 ds-horizon-glow"
           />
 
-          {/* ==================== TOP WORKSPACE BAR ==================== */}
-          <header className="relative z-10 px-3.5 sm:px-8 py-3 sm:py-3.5 border-b border-ds-ink/10 flex flex-wrap items-center justify-between gap-2.5 sm:gap-3 shrink-0">
-            <div className="flex items-center gap-2.5 sm:gap-5 min-w-0">
-              <div className="flex items-center gap-2 shrink-0">
+          {/* ==================== TOP WORKSPACE BAR (Single slim row on mobile) ==================== */}
+          <header className="relative z-10 px-3 sm:px-8 py-2 sm:py-3.5 border-b border-ds-border-subtle flex items-center justify-between gap-2 sm:gap-3 shrink-0">
+            <div className="flex items-center gap-2 sm:gap-5 min-w-0">
+              {/* Desktop title only (mobile top navbar already displays '통합 문서 검색') */}
+              <div className="hidden md:flex items-center gap-2 shrink-0">
                 <Search className="w-4 h-4 ds-accent-icon shrink-0" />
-                <h1 className="font-display text-sm sm:text-base font-bold tracking-tight text-ds-ink whitespace-nowrap">
+                <h1 className="font-display text-base font-bold tracking-tight text-ds-ink whitespace-nowrap">
                   통합 검색
                 </h1>
               </div>
 
               {/* Segmented Scope Selector (제목 / 게시자 / 내용) */}
               <div
-                className="bg-ds-ink/[0.06] border border-ds-ink/14 p-1 rounded-xl flex items-center gap-0.5 shrink-0"
+                className="bg-ds-ink/[0.06] border border-ds-border-subtle p-0.5 sm:p-1 rounded-xl flex items-center gap-0.5 shrink-0"
                 role="radiogroup"
                 aria-label="검색 범위"
               >
@@ -501,8 +511,8 @@ export const IntegratedSearchModal: React.FC<IntegratedSearchModalProps> = ({
                       onClick={() => onUpdateSearchFilter({ scope: sc.id })}
                       className={`px-2.5 sm:px-3.5 py-1 rounded-lg text-xs font-semibold whitespace-nowrap transition-all cursor-pointer ${
                         active
-                          ? 'ds-btn-solid shadow-sm'
-                          : 'text-ds-ink/75 hover:text-ds-ink hover:bg-ds-ink/10'
+                          ? 'ds-surface-card-active text-ds-ink shadow-xs'
+                          : 'text-ds-ink/70 hover:text-ds-ink hover:bg-ds-ink/[0.08]'
                       }`}
                     >
                       {sc.label}
@@ -511,19 +521,19 @@ export const IntegratedSearchModal: React.FC<IntegratedSearchModalProps> = ({
                 })}
               </div>
 
-              <span className="hidden md:inline text-xs text-ds-ink/55 tabular-nums whitespace-nowrap">
+              <span className="hidden md:inline text-xs text-ds-ink/60 tabular-nums whitespace-nowrap">
                 열람 가능 {accessibleDocs.length}건 · {activePerm.roleLabel}
               </span>
             </div>
 
-            <div className="flex items-center gap-2 shrink-0 ml-auto">
+            <div className="flex items-center gap-1.5 sm:gap-2 shrink-0 ml-auto">
               <button
                 type="button"
                 onClick={() => setMobileFilterOpen((prev) => !prev)}
-                className={`lg:hidden h-8 px-3 rounded-xl border text-xs font-medium flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap ${
+                className={`lg:hidden h-8 px-2.5 sm:px-3 rounded-xl border text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap ${
                   mobileFilterOpen || activeFilterCount > 0
-                    ? 'ds-btn-solid border-transparent'
-                    : 'bg-ds-ink/[0.07] border-ds-ink/14 text-ds-ink/85'
+                    ? 'ds-accent-badge border-ds-accent/40'
+                    : 'bg-ds-ink/[0.06] border-ds-border-subtle text-ds-ink/85'
                 }`}
               >
                 <ListFilter className="w-3.5 h-3.5" />
@@ -536,19 +546,19 @@ export const IntegratedSearchModal: React.FC<IntegratedSearchModalProps> = ({
                 type="button"
                 onClick={onClose}
                 aria-label="통합 검색 닫기"
-                className="h-8 px-3 rounded-xl bg-ds-ink/[0.07] hover:bg-ds-ink/[0.15] border border-ds-ink/14 text-xs font-medium text-ds-ink/85 hover:text-ds-ink flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                className="h-8 px-2.5 sm:px-3 rounded-xl ds-btn-ghost text-xs font-medium flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap shrink-0"
               >
                 <X className="w-3.5 h-3.5" />
-                <span>닫기</span>
+                <span className="hidden sm:inline">닫기</span>
               </button>
             </div>
           </header>
 
           {/* ==================== PROMINENT SEARCH BAR STRIP ==================== */}
-          <div className="relative z-10 px-4 sm:px-8 py-4 border-b border-ds-ink/10 flex flex-col items-center gap-2.5 shrink-0">
+          <div className="relative z-10 px-3 sm:px-8 py-2.5 sm:py-4 border-b border-ds-border-subtle flex flex-col items-center gap-2 shrink-0">
             <form
               onSubmit={handleSubmitSearch}
-              className="w-full max-w-[840px] flex items-center gap-2 p-1.5 pl-4 sm:pl-5 rounded-full ds-search-bar"
+              className="w-full max-w-[840px] flex items-center gap-2 p-1 sm:p-1.5 pl-3.5 sm:pl-5 rounded-full ds-search-bar"
             >
               <Search className="w-4 h-4 sm:w-5 sm:h-5 ds-accent-icon opacity-80 shrink-0" />
               <input
@@ -583,17 +593,20 @@ export const IntegratedSearchModal: React.FC<IntegratedSearchModalProps> = ({
               )}
               <button
                 type="submit"
-                className="px-5 sm:px-6 py-2 rounded-full ds-btn-accent text-xs sm:text-sm font-bold active:scale-[0.98] cursor-pointer shrink-0 shadow-sm whitespace-nowrap"
+                className="px-4 sm:px-6 py-1.5 sm:py-2 rounded-full ds-btn-accent text-xs sm:text-sm font-bold active:scale-[0.98] cursor-pointer shrink-0 shadow-sm whitespace-nowrap"
               >
                 검색
               </button>
             </form>
 
-            {/* Recent Searches Row */}
-            <div className="w-full max-w-[840px] flex flex-wrap items-center justify-center gap-1.5">
-              <span className="inline-flex items-center gap-1 text-[11px] font-medium text-ds-ink/55 mr-1">
-                <Clock className="w-3 h-3 opacity-75" />
-                <span>빠른 검색</span>
+            {/* Recent Searches Row — single-line horizontal scroll on mobile */}
+            <div
+              className="w-full max-w-[840px] flex items-center sm:justify-center gap-1.5 overflow-x-auto sm:flex-wrap"
+              style={{ scrollbarWidth: 'none' }}
+            >
+              <span className="inline-flex items-center gap-1 text-[11px] font-medium text-ds-ink/60 mr-0.5 shrink-0">
+                <Clock className="w-3 h-3 opacity-80" />
+                <span className="hidden sm:inline">빠른 검색</span>
               </span>
               {recentQueries.map((term) => {
                 const active =
@@ -609,10 +622,10 @@ export const IntegratedSearchModal: React.FC<IntegratedSearchModalProps> = ({
                         appliedCount: searchFilter.appliedCount + 1,
                       })
                     }
-                    className={`px-2.5 py-0.5 rounded-lg text-[11px] font-medium transition-colors cursor-pointer whitespace-nowrap ${
+                    className={`px-2.5 py-0.5 rounded-lg text-[11px] font-medium transition-colors cursor-pointer whitespace-nowrap shrink-0 border ${
                       active
-                        ? 'ds-btn-solid'
-                        : 'bg-ds-ink/[0.06] hover:bg-ds-ink/[0.14] text-ds-ink/75 hover:text-ds-ink'
+                        ? 'ds-accent-badge border-ds-accent/40 font-semibold'
+                        : 'bg-ds-ink/[0.06] hover:bg-ds-ink/[0.14] border-transparent text-ds-ink/80 hover:text-ds-ink'
                     }`}
                   >
                     {term}
@@ -712,7 +725,7 @@ export const IntegratedSearchModal: React.FC<IntegratedSearchModalProps> = ({
                   )}
                 </div>
 
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-1.5 sm:gap-2">
                   <button
                     type="button"
                     onClick={() =>
@@ -720,23 +733,23 @@ export const IntegratedSearchModal: React.FC<IntegratedSearchModalProps> = ({
                         favoritesOnly: !searchFilter.favoritesOnly,
                       })
                     }
-                    className={`px-2.5 py-1 rounded-lg text-[11px] font-medium flex items-center gap-1 transition-colors cursor-pointer whitespace-nowrap ${
+                    className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold flex items-center gap-1 transition-colors cursor-pointer whitespace-nowrap border ${
                       searchFilter.favoritesOnly
-                        ? 'ds-btn-solid'
-                        : 'bg-ds-ink/[0.07] hover:bg-ds-ink/[0.14] text-ds-ink/75'
+                        ? 'bg-status-warning/18 border-status-warning/45 text-ds-ink'
+                        : 'bg-ds-ink/[0.06] hover:bg-ds-ink/[0.12] border-transparent text-ds-ink/75'
                     }`}
                   >
                     <Star
                       className={`w-3 h-3 ${
                         searchFilter.favoritesOnly
-                          ? 'fill-current'
+                          ? 'text-status-warning fill-status-warning'
                           : 'text-status-warning'
                       }`}
                     />
                     <span>즐겨찾기만</span>
                   </button>
 
-                  <div className="bg-ds-ink/[0.06] border border-ds-ink/12 p-0.5 rounded-lg flex items-center gap-0.5">
+                  <div className="bg-ds-ink/[0.05] border border-ds-border-subtle p-0.5 rounded-lg flex items-center gap-0.5">
                     {(
                       [
                         { id: 'latest', label: '최신순' },
@@ -748,10 +761,10 @@ export const IntegratedSearchModal: React.FC<IntegratedSearchModalProps> = ({
                         key={opt.id}
                         type="button"
                         onClick={() => setSortBy(opt.id)}
-                        className={`px-2 py-1 rounded-md text-[11px] font-medium transition-colors cursor-pointer whitespace-nowrap ${
+                        className={`px-2 py-1 rounded-md text-[11px] font-semibold transition-colors cursor-pointer whitespace-nowrap ${
                           sortBy === opt.id
-                            ? 'ds-btn-solid'
-                            : 'text-ds-ink/70 hover:text-ds-ink'
+                            ? 'ds-surface-card-active text-ds-ink shadow-xs'
+                            : 'text-ds-ink/65 hover:text-ds-ink'
                         }`}
                       >
                         {opt.label}
@@ -761,10 +774,10 @@ export const IntegratedSearchModal: React.FC<IntegratedSearchModalProps> = ({
                 </div>
               </div>
 
-              {/* High-Density Scannable Document Rows */}
+              {/* High-Density Scannable Document Rows — full-width title priority */}
               <div
                 data-scroll-area
-                className="flex-1 min-h-0 overflow-y-auto mr-scroll divide-y divide-ds-ink/10 px-3 sm:px-6 py-2"
+                className="flex-1 min-h-0 overflow-y-auto mr-scroll divide-y divide-ds-border-subtle px-2.5 sm:px-6 py-1.5"
               >
                 {filteredDocs.length > 0 ? (
                   filteredDocs.map((doc) => {
@@ -780,83 +793,104 @@ export const IntegratedSearchModal: React.FC<IntegratedSearchModalProps> = ({
                         key={doc.id}
                         onClick={() => setPreviewDocId(doc.id)}
                         onDoubleClick={() => onSelectDocument(doc)}
-                        className={`py-3 px-3 rounded-xl transition-colors flex items-start justify-between gap-3 cursor-pointer group ${
+                        className={`py-2.5 sm:py-3 px-2.5 sm:px-3 rounded-xl transition-colors flex items-start gap-2.5 cursor-pointer group ${
                           isSelected
-                            ? 'bg-ds-ink/[0.11]'
-                            : 'hover:bg-ds-ink/[0.06]'
+                            ? 'bg-ds-accent/[0.11] ring-1 ring-inset ring-ds-accent/25'
+                            : 'hover:bg-ds-ink/[0.05]'
                         }`}
                       >
-                        <div className="flex items-start gap-2.5 min-w-0 flex-1">
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              onToggleFavorite(doc.id);
-                            }}
-                            aria-label={
-                              isFav ? '즐겨찾기 해제' : '즐겨찾기 추가'
-                            }
-                            className="mt-0.5 p-1 rounded-md hover:bg-ds-ink/12 cursor-pointer shrink-0"
-                          >
-                            <Star
-                              className={`w-3.5 h-3.5 transition-colors ${
-                                isFav
-                                  ? 'text-status-warning fill-status-warning'
-                                  : 'text-ds-ink/35 group-hover:text-ds-ink/65'
-                              }`}
-                            />
-                          </button>
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onToggleFavorite(doc.id);
+                          }}
+                          aria-label={
+                            isFav ? '즐겨찾기 해제' : '즐겨찾기 추가'
+                          }
+                          className="mt-0.5 p-1 rounded-md hover:bg-ds-ink/12 cursor-pointer shrink-0"
+                        >
+                          <Star
+                            className={`w-3.5 h-3.5 transition-colors ${
+                              isFav
+                                ? 'text-status-warning fill-status-warning'
+                                : 'text-ds-ink/35 group-hover:text-ds-ink/65'
+                            }`}
+                          />
+                        </button>
 
-                          <div className="min-w-0 flex-1 flex flex-col gap-1">
-                            <div className="flex items-center gap-2 min-w-0">
-                              <h3 className="text-[13.5px] font-semibold text-ds-ink group-hover:text-ds-accent-text transition-colors truncate">
+                        <div className="min-w-0 flex-1 flex flex-col gap-1">
+                          {/* Row 1: Full-width Title + Format Badge + Desktop Permission/Date */}
+                          <div className="flex items-center justify-between gap-2 min-w-0">
+                            <div className="flex items-center gap-1.5 min-w-0 flex-1">
+                              <h3 className="text-[13.5px] sm:text-[14px] font-semibold text-ds-ink group-hover:text-ds-accent-text transition-colors truncate leading-snug">
                                 {highlightText(doc.title, searchFilter.query)}
                               </h3>
-                              <span className="text-[11px] font-mono font-semibold text-ds-ink/60 shrink-0">
+                              <span className="px-1.5 py-0.5 rounded bg-ds-ink/[0.07] text-[10px] font-mono font-semibold text-ds-ink/70 shrink-0 leading-none">
                                 {doc.fileFormat}
                               </span>
                             </div>
 
-                            <p className="text-xs text-ds-ink/65 line-clamp-1">
-                              {highlightText(doc.content, searchFilter.query)}
-                            </p>
+                            <div className="hidden sm:flex items-center gap-2 text-[11px] text-ds-ink/65 tabular-nums shrink-0">
+                              <span
+                                className="font-semibold"
+                                style={{ color: docPerm.swatch }}
+                              >
+                                Lv.{doc.minPermission}
+                              </span>
+                              <span aria-hidden="true" className="text-ds-ink/30">·</span>
+                              <span>{doc.date}</span>
+                            </div>
+                          </div>
 
-                            <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-ds-ink/55 tabular-nums">
-                              <span className="whitespace-nowrap">{doc.docType}</span>
-                              <span aria-hidden="true">·</span>
+                          {/* Row 2: Content Excerpt */}
+                          <p className="text-xs text-ds-ink/70 line-clamp-1 leading-relaxed">
+                            {highlightText(doc.content, searchFilter.query)}
+                          </p>
+
+                          {/* Row 3: Unified Scannable Metadata + Contextual Open Action */}
+                          <div className="flex items-center justify-between gap-2 pt-0.5">
+                            <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px] text-ds-ink/60 tabular-nums min-w-0">
+                              <span className="font-medium text-ds-ink/75 whitespace-nowrap">
+                                {doc.docType}
+                              </span>
+                              <span aria-hidden="true" className="text-ds-ink/30">·</span>
                               <span className="whitespace-nowrap">
                                 {highlightText(doc.author, searchFilter.query)}
                               </span>
-                              <span aria-hidden="true">·</span>
+                              <span aria-hidden="true" className="text-ds-ink/30">·</span>
                               <span className="whitespace-nowrap">{doc.department}</span>
-                              <span aria-hidden="true">·</span>
-                              <span className="font-mono whitespace-nowrap">{doc.docCode}</span>
+                              <span aria-hidden="true" className="hidden sm:inline text-ds-ink/30">·</span>
+                              <span className="hidden sm:inline font-mono text-[10.5px] text-ds-ink/55 whitespace-nowrap">
+                                {doc.docCode}
+                              </span>
+                              <span aria-hidden="true" className="sm:hidden text-ds-ink/30">·</span>
+                              <span
+                                className="sm:hidden font-semibold whitespace-nowrap"
+                                style={{ color: docPerm.swatch }}
+                              >
+                                Lv.{doc.minPermission}
+                              </span>
+                              <span aria-hidden="true" className="sm:hidden text-ds-ink/30">·</span>
+                              <span className="sm:hidden whitespace-nowrap">{doc.date}</span>
                             </div>
-                          </div>
-                        </div>
 
-                        <div className="flex flex-col items-end justify-between gap-2 shrink-0">
-                          <div className="flex items-center gap-2 text-[11px] text-ds-ink/60 tabular-nums">
-                            <span
-                              className="font-medium"
-                              style={{ color: docPerm.swatch }}
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                onSelectDocument(doc);
+                              }}
+                              className={`px-2 py-0.5 rounded-md bg-ds-ink/[0.07] hover:bg-ds-accent/20 hover:text-ds-ink text-[11px] font-semibold text-ds-ink/80 inline-flex items-center gap-0.5 transition-all cursor-pointer whitespace-nowrap shrink-0 ${
+                                isSelected
+                                  ? 'opacity-100'
+                                  : 'opacity-100 sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100'
+                              }`}
                             >
-                              Lv.{doc.minPermission}
-                            </span>
-                            <span aria-hidden="true">·</span>
-                            <span>{doc.date}</span>
+                              <span>열기</span>
+                              <ArrowUpRight className="w-3 h-3" />
+                            </button>
                           </div>
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              onSelectDocument(doc);
-                            }}
-                            className="px-2.5 py-1 rounded-lg bg-ds-ink/8 hover:bg-ds-solid-bg hover:text-ds-solid-text text-[11px] font-semibold text-ds-ink/80 flex items-center gap-1 transition-colors cursor-pointer whitespace-nowrap"
-                          >
-                            <span>열기</span>
-                            <ArrowUpRight className="w-3 h-3" />
-                          </button>
                         </div>
                       </div>
                     );

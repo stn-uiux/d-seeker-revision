@@ -84,17 +84,23 @@ export const MobileTypeFilterBar: React.FC<MobileTypeFilterBarProps> = ({
   return (
     <>
       {/* Compact 1-Row Mobile Type Filter Bar (leaves maximum vertical space for documents) */}
-      <div className="md:hidden border-b border-ds-border-subtle px-3 py-2 flex items-center gap-2 shrink-0">
+      <div className="md:hidden border-b border-ds-border-subtle px-3 py-2 flex items-center gap-1.5 shrink-0">
         <div
-          className="flex-1 min-w-0 flex items-center gap-1.5 overflow-x-auto"
-          style={{ scrollbarWidth: 'none' }}
+          className="flex-1 min-w-0 flex items-center gap-1.5 overflow-x-auto pr-5"
+          style={{
+            scrollbarWidth: 'none',
+            maskImage:
+              'linear-gradient(90deg, black 0%, black 88%, transparent 100%)',
+            WebkitMaskImage:
+              'linear-gradient(90deg, black 0%, black 88%, transparent 100%)',
+          }}
         >
           {/* 전체 quick pill */}
           <button
             type="button"
             onClick={onSelectAll}
             aria-pressed={selectionMode === 'all'}
-            className={`min-h-[34px] px-3 rounded-full text-xs font-semibold whitespace-nowrap shrink-0 flex items-center gap-1 transition-colors cursor-pointer ${
+            className={`min-h-[32px] px-3 rounded-full text-xs font-semibold whitespace-nowrap shrink-0 flex items-center gap-1 transition-colors cursor-pointer ${
               selectionMode === 'all'
                 ? 'ds-btn-accent shadow-xs'
                 : 'bg-ds-ink/[0.08] text-ds-ink/75 border border-ds-border-subtle'
@@ -104,29 +110,28 @@ export const MobileTypeFilterBar: React.FC<MobileTypeFilterBarProps> = ({
             {selectionMode === 'all' && <Check className="w-3 h-3 stroke-[3]" />}
           </button>
 
-          {/* Horizontal swipeable type pills */}
+          {/* Horizontal swipeable type pills — only stamp checkmark on explicitly selected custom types */}
           {quickStripCategories.map((item) => {
-            const isSelected =
-              selectionMode === 'all' ||
-              (selectionMode === 'custom' && selectedSet.has(item.name));
+            const isExplicitlySelected =
+              selectionMode === 'custom' && selectedSet.has(item.name);
             return (
               <button
                 key={item.name}
                 type="button"
                 onClick={() => onToggleType(item.name)}
-                aria-pressed={isSelected}
-                className={`min-h-[34px] px-3 rounded-full text-xs whitespace-nowrap shrink-0 flex items-center gap-1.5 transition-colors cursor-pointer ${
-                  isSelected
+                aria-pressed={isExplicitlySelected}
+                className={`min-h-[32px] px-2.5 rounded-full text-xs whitespace-nowrap shrink-0 flex items-center gap-1.5 transition-colors cursor-pointer ${
+                  isExplicitlySelected
                     ? 'ds-accent-badge font-semibold'
                     : 'bg-ds-ink/[0.06] text-ds-ink/80 border border-ds-border-subtle font-medium'
                 }`}
               >
-                {isSelected && <Check className="w-3 h-3 stroke-[2.8]" />}
+                {isExplicitlySelected && <Check className="w-3 h-3 stroke-[2.8]" />}
                 <span>{item.name}</span>
                 {item.count > 0 && (
                   <span
                     className={`text-[10.5px] tabular-nums ${
-                      isSelected ? 'opacity-90' : 'text-ds-ink/50'
+                      isExplicitlySelected ? 'opacity-90' : 'text-ds-ink/50'
                     }`}
                   >
                     {item.count}
@@ -177,7 +182,7 @@ export const MobileTypeFilterBar: React.FC<MobileTypeFilterBarProps> = ({
                 {/* Tap-outside Scrim (blocks all touches to background folder cards, + 새 폴더, AI orb) */}
                 <div
                   onClick={() => setIsSheetOpen(false)}
-                  className="fixed inset-0 bg-ds-base/70"
+                  className="fixed inset-0 ds-modal-scrim"
                 />
 
                 {/* Slide-up Bottom Sheet */}
