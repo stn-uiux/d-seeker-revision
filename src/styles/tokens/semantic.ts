@@ -100,7 +100,7 @@ export interface SpatialDesignTheme {
 }
 
 export const CURRENT_HALL_BG = '/assets/aistudio/image_06c1447a.png';
-export const SERVER_ROOM_BG = '/assets/aistudio/image_218dcbe6.png';
+export const SERVER_ROOM_BG = '/assets/server-room-corridor.jpg';
 
 export const SPATIAL_DESIGN_THEMES: SpatialDesignTheme[] = [
   {
@@ -281,8 +281,8 @@ export const SPATIAL_DESIGN_THEMES: SpatialDesignTheme[] = [
       accentGlow: alpha(C.emerald[400], 0.28),
       accentGlowSoft: alpha(C.emerald[500], 0.12),
 
-      btnSolidBg: C.cyber[50],
-      btnSolidHover: C.emerald[100],
+      btnSolidBg: C.white,
+      btnSolidHover: C.slate[100],
       btnSolidText: C.cyber[925],
     },
   },

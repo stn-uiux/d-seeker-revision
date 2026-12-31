@@ -966,30 +966,6 @@ export const PartnerGalleryModal: React.FC<PartnerGalleryModalProps> = ({
                     className="relative isolate z-10 w-full flex items-center justify-center shrink-0 select-none overflow-hidden"
                     style={{ height: `${orbitMetrics.stageHeight}px` }}
                   >
-                    {/* Architectural Orbital Track Ring */}
-                    <div
-                      aria-hidden="true"
-                      className="absolute left-1/2 -translate-x-1/2 -translate-y-1/2 rounded-full pointer-events-none"
-                      style={{
-                        top: `${orbitMetrics.centerY + 6}px`,
-                        width: `${orbitMetrics.ringW}px`,
-                        height: `${orbitMetrics.ringH}px`,
-                        border: `1px solid ${alpha(FOUNDATION_COLORS.white, 0.22)}`,
-                        boxShadow: `0 0 36px -10px ${alpha(FOUNDATION_COLORS.white, 0.16)}, inset 0 0 24px -10px ${alpha(FOUNDATION_COLORS.white, 0.1)}`,
-                        background: `radial-gradient(ellipse 68% 60% at 50% 54%, ${alpha(FOUNDATION_COLORS.white, 0.05)} 0%, transparent 72%)`,
-                      }}
-                    />
-                    <div
-                      aria-hidden="true"
-                      className="absolute left-1/2 -translate-x-1/2 -translate-y-1/2 rounded-full pointer-events-none"
-                      style={{
-                        top: `${orbitMetrics.centerY + 12}px`,
-                        width: `${orbitMetrics.innerRingW}px`,
-                        height: `${orbitMetrics.innerRingH}px`,
-                        border: `1px solid ${alpha(FOUNDATION_COLORS.white, 0.08)}`,
-                      }}
-                    />
-
                     {/* Left Arrow -> Re-align & Takoyaki Flip Prev Page */}
                     {totalPages > 1 && (
                       <button
