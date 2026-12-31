@@ -912,7 +912,7 @@ export const UserHierarchyModal: React.FC<UserHierarchyModalProps> = ({
         className={`${
           isMobileSheet
             ? 'flex flex-col gap-3 px-4 py-3 text-ds-ink'
-            : 'hidden md:flex ds-surface-card rounded-2xl px-4 sm:px-5 py-3 text-ds-ink shrink-0 flex-col gap-3'
+            : 'hidden md:flex ds-surface-card ds-surface-static rounded-2xl px-4 sm:px-5 py-3 text-ds-ink shrink-0 flex-col gap-3'
         }`}
       >
         {/* Row 1: Identity (left) + Managed Project Badge & Prev/Next (right) */}

@@ -240,12 +240,6 @@ const MiniPartnerOrbitWidget: React.FC<{
           aria-label="거래처 갤러리 열기"
           className="relative flex-1 w-full min-h-0 flex items-center justify-center cursor-pointer group focus:outline-none"
         >
-          {/* Crisp Orbital Glass Ring */}
-          <span
-            aria-hidden="true"
-            className="absolute left-1/2 top-[132px] -translate-x-1/2 -translate-y-1/2 w-[224px] h-[94px] rounded-full border border-ds-ink/20 bg-ds-ink/[0.04] pointer-events-none transition-all duration-300 group-hover:scale-105"
-          />
-
           {showcase.length > 0 ? (
             <div className="relative w-full h-full">
               {showcase.map((partner, idx) => {

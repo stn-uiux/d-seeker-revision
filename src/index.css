@@ -618,6 +618,8 @@
 /* D-Seeker Signature ('지금') Theme: Cyan -> Blue -> Violet Active Gradient Accents */
 :root[data-ds-theme="current"] .ds-btn-accent {
   background: linear-gradient(135deg, #22d3ee 0%, #3b82f6 52%, #8b5cf6 100%);
+  background-origin: border-box;
+  background-repeat: no-repeat;
   color: #ffffff;
   border: 1px solid rgba(255, 255, 255, 0.22);
   box-shadow: 0 6px 20px -4px rgba(59, 130, 246, 0.45);
@@ -625,10 +627,14 @@
 
 :root[data-ds-theme="current"] .ds-btn-accent:hover {
   background: linear-gradient(135deg, #38bdf8 0%, #4f46e5 55%, #9333ea 100%);
+  background-origin: border-box;
+  background-repeat: no-repeat;
 }
 
 :root[data-ds-theme="current"] .ds-nav-item-active {
   background: linear-gradient(135deg, #22d3ee 0%, #3b82f6 52%, #8b5cf6 100%) !important;
+  background-origin: border-box !important;
+  background-repeat: no-repeat !important;
   color: #ffffff !important;
   box-shadow: 0 8px 22px -6px rgba(139, 92, 246, 0.55);
 }
@@ -763,6 +769,7 @@
    SERVICE SCREEN & COMPONENT DESIGN SYSTEM CLASSES (.ds-*)
    ============================================================================ */
 .ds-modal-shell {
+  cursor: default;
   background:
     linear-gradient(
       0deg,
@@ -854,6 +861,12 @@
 .ds-surface-card[data-wall-hover='true'] {
   background: var(--cmp-surface-card-bg-hover);
   border-color: var(--cmp-surface-card-border-hover);
+}
+
+/* Non-clickable read-only detail panels keep card surface tokens without false hover highlight */
+.ds-surface-card.ds-surface-static:hover {
+  background: var(--cmp-surface-card-bg);
+  border-color: var(--cmp-surface-card-border);
 }
 
 .ds-surface-card-active {

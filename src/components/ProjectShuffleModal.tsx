@@ -1021,6 +1021,12 @@ export const ProjectShuffleModal: React.FC<ProjectShuffleModalProps> = ({
                               : 100 - absOff * 20;
 
                           const isFav = favoriteProjectSet.has(project.id);
+                          const statusBadgeClass =
+                            project.status === '완료'
+                              ? 'ds-badge-success'
+                              : project.status === '대기/보류'
+                                ? 'ds-badge-warning'
+                                : 'ds-accent-badge';
 
                           return (
                             <div
@@ -1079,10 +1085,17 @@ export const ProjectShuffleModal: React.FC<ProjectShuffleModalProps> = ({
                               {/* Top Dossier Kicker + Favorite Star Toggle */}
                               <div className="flex items-start justify-between gap-1.5">
                                 <div className="min-w-0">
-                                  <div className="text-[9.5px] sm:text-[10px] font-medium ds-accent-text opacity-85 truncate">
-                                    {project.category} · {project.status}
+                                  <div className="flex items-center gap-1.5 min-w-0">
+                                    <span
+                                      className={`px-1.5 py-0.5 rounded text-[9px] font-semibold leading-none shrink-0 ${statusBadgeClass}`}
+                                    >
+                                      {project.status}
+                                    </span>
+                                    <span className="text-[9.5px] sm:text-[10px] font-medium text-ds-ink/70 truncate">
+                                      {project.category}
+                                    </span>
                                   </div>
-                                  <div className="text-[9.5px] sm:text-[10px] font-mono tabular-nums text-ds-ink/60 mt-0.5">
+                                  <div className="text-[9.5px] sm:text-[10px] font-mono tabular-nums text-ds-ink/60 mt-1">
                                     {project.code}
                                   </div>
                                 </div>
@@ -1357,9 +1370,16 @@ export const ProjectShuffleModal: React.FC<ProjectShuffleModalProps> = ({
 
                 {/* ==================== FULL 17-FIELD PROJECT DOSSIER INSPECTOR ==================== */}
                 {inspectedProject && (
-                  <div className="ds-surface-card rounded-2xl px-4 sm:px-5 py-3 text-ds-ink shrink-0">
-                    {/* Header line */}
-                    <div className="flex flex-wrap items-center justify-between gap-2 pb-2 mb-2.5 border-b border-ds-border-subtle">
+                  <div
+                    className="ds-surface-card ds-surface-static rounded-2xl px-4 sm:px-5 pb-3.5 pt-0 text-ds-ink shrink-0 overflow-hidden"
+                    style={{
+                      background:
+                        'color-mix(in srgb, var(--ds-bg-base) 90%, var(--ds-surface-elevated) 10%)',
+                      borderColor: 'var(--ds-border-default)',
+                    }}
+                  >
+                    {/* Header Strip */}
+                    <div className="flex flex-wrap items-center justify-between gap-2 -mx-4 sm:-mx-5 px-4 sm:px-5 py-2.5 mb-3 bg-ds-ink/[0.04] border-b border-ds-border-subtle">
                       <div className="flex flex-wrap items-center gap-2 min-w-0">
                         <button
                           type="button"
@@ -1376,15 +1396,15 @@ export const ProjectShuffleModal: React.FC<ProjectShuffleModalProps> = ({
                           }
                           className={`px-2 py-0.5 rounded-lg text-[11px] font-semibold inline-flex items-center gap-1 transition-all cursor-pointer border shrink-0 ${
                             favoriteProjectSet.has(inspectedProject.id)
-                              ? 'bg-status-warning/18 border-status-warning/50 text-ds-ink'
-                              : 'bg-ds-ink/[0.04] hover:bg-ds-ink/12 border-ds-border-subtle text-ds-ink/70 hover:text-ds-ink'
+                              ? 'bg-status-warning/20 border-status-warning/55 text-ds-ink'
+                              : 'bg-ds-ink/[0.06] hover:bg-ds-ink/14 border-ds-border text-ds-ink/80 hover:text-ds-ink'
                           }`}
                         >
                           <Star
                             className={`w-3 h-3 shrink-0 ${
                               favoriteProjectSet.has(inspectedProject.id)
                                 ? 'text-status-warning fill-status-warning'
-                                : 'text-ds-ink/50'
+                                : 'text-ds-ink/60'
                             }`}
                           />
                           <span>중요</span>
@@ -1392,21 +1412,22 @@ export const ProjectShuffleModal: React.FC<ProjectShuffleModalProps> = ({
                         <h2 className="font-display text-sm sm:text-[15px] font-semibold text-ds-ink leading-snug">
                           {inspectedProject.name}
                         </h2>
-                        <span className="px-2 py-0.5 rounded-md bg-ds-ink/[0.05] border border-ds-border-subtle font-mono text-[10.5px] text-ds-ink/65 tabular-nums shrink-0">
+                        <span className="px-2 py-0.5 rounded-md bg-ds-ink/[0.07] border border-ds-border font-mono text-[10.5px] text-ds-ink/80 tabular-nums shrink-0">
                           {inspectedProject.code}
                         </span>
                       </div>
-                      <div className="flex items-center gap-2 text-[11px] text-ds-ink/58 shrink-0">
+                      <div className="flex items-center gap-2 text-[11px] text-ds-ink/75 shrink-0">
                         <span>{inspectedProject.category}</span>
-                        <span aria-hidden="true" className="text-ds-ink/25">·</span>
+                        <span aria-hidden="true" className="text-ds-ink/35">·</span>
                         <span>{inspectedProject.department}</span>
-                        <span aria-hidden="true" className="text-ds-ink/25">·</span>
                         <span
-                          className={
-                            inspectedProject.status === '진행'
-                              ? 'ds-accent-text font-semibold'
-                              : 'text-ds-ink font-medium'
-                          }
+                          className={`px-2 py-0.5 rounded-md text-[10.5px] font-semibold ${
+                            inspectedProject.status === '완료'
+                              ? 'ds-badge-success'
+                              : inspectedProject.status === '대기/보류'
+                                ? 'ds-badge-warning'
+                                : 'ds-accent-badge'
+                          }`}
                         >
                           {inspectedProject.status}
                         </span>
@@ -1428,23 +1449,23 @@ export const ProjectShuffleModal: React.FC<ProjectShuffleModalProps> = ({
                     <div className="grid grid-cols-1 md:grid-cols-3 gap-x-5 gap-y-2.5 md:gap-y-2 text-[11.5px]">
                       {/* Column 1: 기본 정보 */}
                       <div className="flex flex-col gap-1.5">
-                        <div className="text-[10.5px] font-semibold text-ds-ink/50 tracking-wide mb-0.5">
+                        <div className="text-[11px] font-semibold text-ds-ink/85 tracking-wide mb-0.5">
                           기본 정보
                         </div>
-                        <dl className="grid grid-cols-[96px_1fr] gap-y-1 gap-x-2">
-                          <dt className="text-ds-ink/48">프로젝트코드</dt>
-                          <dd className="font-mono text-ds-ink/90 tabular-nums truncate">
+                        <dl className="grid grid-cols-[96px_1fr] gap-y-1.5 gap-x-2">
+                          <dt className="text-ds-ink/70">프로젝트코드</dt>
+                          <dd className="font-mono text-ds-ink font-medium tabular-nums truncate">
                             {inspectedProject.code}
                           </dd>
-                          <dt className="text-ds-ink/48">구분</dt>
-                          <dd className="text-ds-ink/90 truncate">
+                          <dt className="text-ds-ink/70">구분</dt>
+                          <dd className="text-ds-ink font-medium truncate">
                             {inspectedProject.category}
                           </dd>
-                          <dt className="text-ds-ink/48">담당부서</dt>
-                          <dd className="text-ds-ink/90 truncate">
+                          <dt className="text-ds-ink/70">담당부서</dt>
+                          <dd className="text-ds-ink font-medium truncate">
                             {inspectedProject.department}
                           </dd>
-                          <dt className="text-ds-ink/48">거래처명</dt>
+                          <dt className="text-ds-ink/70">거래처명</dt>
                           <dd className="min-w-0">
                             <button
                               type="button"
@@ -1455,16 +1476,16 @@ export const ProjectShuffleModal: React.FC<ProjectShuffleModalProps> = ({
                                 )
                               }
                               title={`${inspectedProject.partnerName} 거래처로 이동하기`}
-                              className="group/partner inline-flex items-center gap-1 max-w-full text-left text-ds-ink/90 hover:text-ds-accent hover:font-semibold transition-colors cursor-pointer"
+                              className="group/partner inline-flex items-center gap-1 max-w-full text-left text-ds-ink font-medium hover:text-ds-accent transition-colors cursor-pointer"
                             >
                               <span className="truncate group-hover/partner:underline underline-offset-2">
                                 {inspectedProject.partnerName}
                               </span>
-                              <ArrowUpRight className="w-3 h-3 shrink-0 text-ds-ink/45 group-hover/partner:text-ds-accent group-hover/partner:translate-x-0.5 group-hover/partner:-translate-y-0.5 transition-all" />
+                              <ArrowUpRight className="w-3 h-3 shrink-0 text-ds-ink/65 group-hover/partner:text-ds-accent group-hover/partner:translate-x-0.5 group-hover/partner:-translate-y-0.5 transition-all" />
                             </button>
                           </dd>
-                          <dt className="text-ds-ink/48">담당자 (실무자)</dt>
-                          <dd className="text-ds-ink/90 truncate">
+                          <dt className="text-ds-ink/70">담당자 (실무자)</dt>
+                          <dd className="text-ds-ink font-medium truncate">
                             {inspectedProject.manager}
                           </dd>
                         </dl>
@@ -1472,28 +1493,28 @@ export const ProjectShuffleModal: React.FC<ProjectShuffleModalProps> = ({
 
                       {/* Column 2: 상태 및 관리 속성 */}
                       <div className="flex flex-col gap-1.5 pt-2.5 border-t border-ds-border-subtle md:pt-0 md:border-t-0 md:border-l md:border-ds-border-subtle md:pl-5">
-                        <div className="text-[10.5px] font-semibold text-ds-ink/50 tracking-wide mb-0.5">
+                        <div className="text-[11px] font-semibold text-ds-ink/85 tracking-wide mb-0.5">
                           상태 · 운영 속성
                         </div>
-                        <dl className="grid grid-cols-[106px_1fr] gap-y-1 gap-x-2">
-                          <dt className="text-ds-ink/48">진행여부</dt>
-                          <dd className="text-ds-ink font-medium">
+                        <dl className="grid grid-cols-[106px_1fr] gap-y-1.5 gap-x-2">
+                          <dt className="text-ds-ink/70">진행여부</dt>
+                          <dd className="text-ds-ink font-semibold">
                             {inspectedProject.status}
                           </dd>
-                          <dt className="text-ds-ink/48">대표 프로젝트 여부</dt>
-                          <dd className="text-ds-ink/90">
+                          <dt className="text-ds-ink/70">대표 프로젝트 여부</dt>
+                          <dd className="text-ds-ink font-medium">
                             {inspectedProject.isRepresentative ? '대표' : '일반'}
                           </dd>
-                          <dt className="text-ds-ink/48">관제 포함</dt>
-                          <dd className="text-ds-ink/90">
+                          <dt className="text-ds-ink/70">관제 포함</dt>
+                          <dd className="text-ds-ink font-medium">
                             {inspectedProject.monitoringIncluded ? '포함' : '미포함'}
                           </dd>
-                          <dt className="text-ds-ink/48">공개 여부</dt>
-                          <dd className="text-ds-ink/90">
+                          <dt className="text-ds-ink/70">공개 여부</dt>
+                          <dd className="text-ds-ink font-medium">
                             {inspectedProject.isPublic ? '공개' : '비공개'}
                           </dd>
-                          <dt className="text-ds-ink/48">비고</dt>
-                          <dd className="text-ds-ink/75 truncate">
+                          <dt className="text-ds-ink/70">비고</dt>
+                          <dd className="text-ds-ink/90 truncate">
                             {inspectedProject.memo}
                           </dd>
                         </dl>
@@ -1501,28 +1522,28 @@ export const ProjectShuffleModal: React.FC<ProjectShuffleModalProps> = ({
 
                       {/* Column 3: 계약 · 일정 & 등록 정보 */}
                       <div className="flex flex-col gap-1.5 pt-2.5 border-t border-ds-border-subtle md:pt-0 md:border-t-0 md:border-l md:border-ds-border-subtle md:pl-5">
-                        <div className="text-[10.5px] font-semibold text-ds-ink/50 tracking-wide mb-0.5">
+                        <div className="text-[11px] font-semibold text-ds-ink/85 tracking-wide mb-0.5">
                           계약 · 일정 · 등록 정보
                         </div>
-                        <dl className="grid grid-cols-[112px_1fr] gap-y-1 gap-x-2">
-                          <dt className="text-ds-ink/48">계약일</dt>
-                          <dd className="text-ds-ink/90 tabular-nums">
+                        <dl className="grid grid-cols-[112px_1fr] gap-y-1.5 gap-x-2">
+                          <dt className="text-ds-ink/70">계약일</dt>
+                          <dd className="text-ds-ink font-medium tabular-nums">
                             {inspectedProject.contractDate}
                           </dd>
-                          <dt className="text-ds-ink/48">계약시작 (착공일)</dt>
-                          <dd className="text-ds-ink/90 tabular-nums">
+                          <dt className="text-ds-ink/70">계약시작 (착공일)</dt>
+                          <dd className="text-ds-ink font-medium tabular-nums">
                             {inspectedProject.contractStartDate}
                           </dd>
-                          <dt className="text-ds-ink/48">계약종료 (준공일)</dt>
-                          <dd className="text-ds-ink/90 tabular-nums">
+                          <dt className="text-ds-ink/70">계약종료 (준공일)</dt>
+                          <dd className="text-ds-ink font-medium tabular-nums">
                             {inspectedProject.contractEndDate}
                           </dd>
-                          <dt className="text-ds-ink/48">유지보수 종료일</dt>
-                          <dd className="text-ds-ink/90 tabular-nums">
+                          <dt className="text-ds-ink/70">유지보수 종료일</dt>
+                          <dd className="text-ds-ink font-medium tabular-nums">
                             {inspectedProject.maintenanceEndDate}
                           </dd>
-                          <dt className="text-ds-ink/48">등록자 / 등록일</dt>
-                          <dd className="text-ds-ink/90 tabular-nums truncate">
+                          <dt className="text-ds-ink/70">등록자 / 등록일</dt>
+                          <dd className="text-ds-ink font-medium tabular-nums truncate">
                             {inspectedProject.registrar} ·{' '}
                             {inspectedProject.registeredDate}
                           </dd>
@@ -1531,8 +1552,8 @@ export const ProjectShuffleModal: React.FC<ProjectShuffleModalProps> = ({
                     </div>
 
                     {/* Project Admin Profiles Row — always unobstructed */}
-                    <div className="mt-2.5 pt-2 border-t border-ds-border-subtle flex flex-wrap items-center gap-2 text-[11.5px]">
-                      <span className="text-ds-ink/52 font-medium shrink-0">
+                    <div className="mt-3 pt-2.5 border-t border-ds-border-subtle flex flex-wrap items-center gap-2 text-[11.5px]">
+                      <span className="text-ds-ink/75 font-semibold shrink-0">
                         프로젝트 관리자 ({(inspectedProject.projectAdmins ?? []).length}명)
                       </span>
                       <div className="flex flex-wrap items-center gap-1.5 min-w-0">
@@ -1544,8 +1565,8 @@ export const ProjectShuffleModal: React.FC<ProjectShuffleModalProps> = ({
                               title={`${adm.name} · ${adm.department} ${adm.rank}`}
                               className={`inline-flex items-center gap-1.5 pl-1 pr-2.5 py-0.5 rounded-full border text-[11px] transition-colors ${
                                 isMe
-                                  ? 'bg-ds-accent/14 border-ds-accent/40 text-ds-ink font-semibold'
-                                  : 'bg-ds-ink/[0.04] border-ds-border-subtle text-ds-ink/82'
+                                  ? 'bg-ds-accent/18 border-ds-accent/50 text-ds-ink font-semibold'
+                                  : 'bg-ds-ink/[0.07] border-ds-border text-ds-ink'
                               }`}
                             >
                               <img
@@ -1561,7 +1582,7 @@ export const ProjectShuffleModal: React.FC<ProjectShuffleModalProps> = ({
                                   나
                                 </span>
                               )}
-                              <span className="text-[10px] text-ds-ink/48">
+                              <span className="text-[10px] text-ds-ink/65">
                                 {adm.rank}
                               </span>
                             </span>

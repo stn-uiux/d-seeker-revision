@@ -792,21 +792,6 @@ export const TriWallRoomStage: React.FC<TriWallRoomStageProps> = React.memo(({
                   : 'pointer-events-auto opacity-100 scale-100'
               }`}
             >
-              {/* Desktop Top Floating-Bar Backdrop Guard: prevents scrolled widget content from visually clashing behind the floating top pills */}
-              <div
-                aria-hidden="true"
-                className="hidden md:block sticky top-0 z-30 h-[78px] -mb-[78px] pointer-events-none"
-                style={{
-                  background:
-                    'linear-gradient(180deg, color-mix(in srgb, var(--ds-bg-base) 92%, transparent) 0%, color-mix(in srgb, var(--ds-bg-base) 74%, transparent) 64%, transparent 100%)',
-                  backdropFilter: 'blur(14px)',
-                  WebkitBackdropFilter: 'blur(14px)',
-                  maskImage: 'linear-gradient(180deg, black 62%, transparent 100%)',
-                  WebkitMaskImage:
-                    'linear-gradient(180deg, black 62%, transparent 100%)',
-                }}
-              />
-
               <div className="pt-[66px] md:pt-[90px] pb-[132px] md:pb-[156px] px-3 sm:px-6 lg:px-8">
                 {/* Dashboard Mode Top Toolbar (위젯 편집 / 편집 중 액션 바) */}
                 <div className="w-full max-w-[1440px] mx-auto mb-3 sm:mb-4 flex flex-wrap items-center justify-between gap-2">
@@ -892,16 +877,6 @@ export const TriWallRoomStage: React.FC<TriWallRoomStageProps> = React.memo(({
                   layoutMode="dashboard"
                 />
               </div>
-
-              {/* Mobile Bottom Orb Clearance Scrim: softly fades scrolled card edges behind the fixed bottom-left AI orb */}
-              <div
-                aria-hidden="true"
-                className="md:hidden fixed bottom-0 inset-x-0 z-[125] h-[84px] pointer-events-none"
-                style={{
-                  background:
-                    'linear-gradient(0deg, color-mix(in srgb, var(--ds-bg-base) 92%, transparent) 0%, color-mix(in srgb, var(--ds-bg-base) 56%, transparent) 52%, transparent 100%)',
-                }}
-              />
             </div>
           );
         }
