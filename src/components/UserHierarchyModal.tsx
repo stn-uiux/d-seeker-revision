@@ -941,9 +941,9 @@ export const UserHierarchyModal: React.FC<UserHierarchyModalProps> = ({
               <div className="text-[11px] text-ds-ink/55 truncate mt-0.5 leading-snug">
                 {inspectedUser.team
                   ? `${inspectedUser.department} · ${inspectedUser.team}`
-                  : `${inspectedUser.department} · ${inspectedUser.status}`}
+                  : inspectedUser.department}
               </div>
-              <div className="text-[10px] font-mono text-ds-ink/45 tabular-nums truncate leading-snug">
+              <div className="text-[10.5px] font-mono text-ds-ink/48 tabular-nums truncate leading-snug">
                 {inspectedUser.employeeNo} · {inspectedUser.status}
               </div>
             </div>
@@ -1099,11 +1099,11 @@ export const UserHierarchyModal: React.FC<UserHierarchyModalProps> = ({
           </div>
         </div>
 
-        {/* Row 2: Metadata (Rank, System Role, Viewing Scope, Email) — flex-wrap prevents any overlap */}
-        <dl className="flex flex-wrap items-start gap-x-6 gap-y-2.5 text-[11px] pt-2.5 border-t border-ds-ink/10 min-w-0">
+        {/* Row 2: Structured Executive Metadata Grid (Rank | System Role | Viewing Scope | Email) */}
+        <dl className="grid grid-cols-2 md:grid-cols-[auto_auto_minmax(150px,1fr)_minmax(170px,auto)] items-start gap-x-5 gap-y-2.5 text-[11px] pt-2.5 border-t border-ds-border-subtle min-w-0">
           {/* HR Rank (인사 정보, independent of systemRole) */}
           <div className="shrink-0">
-            <dt className="text-[11px] font-medium text-ds-ink/50 mb-1.5 leading-none">
+            <dt className="text-[10.5px] font-semibold text-ds-ink/50 mb-1.5 leading-none">
               직급 (인사)
             </dt>
             <dd className="min-h-[34px] flex items-center">
@@ -1128,16 +1128,16 @@ export const UserHierarchyModal: React.FC<UserHierarchyModalProps> = ({
           </div>
 
           {/* Decoupled System Permission (5 Roles — Icon + Neutral Glass) */}
-          <div className="shrink-0">
-            <dt className="text-[11px] font-medium text-ds-ink/50 mb-1.5 leading-none">
-              권한
+          <div className="shrink-0 md:border-l md:border-ds-border-subtle md:pl-5">
+            <dt className="text-[10.5px] font-semibold text-ds-ink/50 mb-1.5 leading-none">
+              시스템 권한
             </dt>
             <dd className="min-h-[34px] flex items-center">
               {canManageUsers ? (
                 <div className="flex items-center gap-1.5">
                   {inspectedUser.systemRole !== '팀원' && (
                     <span
-                      className="inline-flex items-center justify-center w-6 h-6 rounded-lg bg-ds-ink/[0.07] border border-ds-ink/15 shrink-0"
+                      className="inline-flex items-center justify-center w-6 h-6 rounded-lg bg-ds-ink/[0.06] border border-ds-border-subtle shrink-0"
                       title={inspectedUser.systemRole}
                     >
                       <SystemRoleIcon
@@ -1169,8 +1169,8 @@ export const UserHierarchyModal: React.FC<UserHierarchyModalProps> = ({
           </div>
 
           {/* Document Viewing Scope (Primary Org +N tooltip + Admin Pencil) */}
-          <div className="min-w-[140px] flex-1">
-            <dt className="text-[11px] font-medium text-ds-ink/50 mb-1.5 leading-none">
+          <div className="min-w-0 md:border-l md:border-ds-border-subtle md:pl-5">
+            <dt className="text-[10.5px] font-semibold text-ds-ink/50 mb-1.5 leading-none">
               열람 범위
             </dt>
             <dd className="min-h-[34px] flex items-center min-w-0">
@@ -1185,8 +1185,8 @@ export const UserHierarchyModal: React.FC<UserHierarchyModalProps> = ({
 
           {/* Email / Contact */}
           {isFull && (
-            <div className="min-w-[160px] max-w-[260px]">
-              <dt className="text-[11px] font-medium text-ds-ink/50 mb-1.5 leading-none">
+            <div className="min-w-0 md:border-l md:border-ds-border-subtle md:pl-5">
+              <dt className="text-[10.5px] font-semibold text-ds-ink/50 mb-1.5 leading-none">
                 이메일
               </dt>
               <dd
@@ -1213,11 +1213,15 @@ export const UserHierarchyModal: React.FC<UserHierarchyModalProps> = ({
           transition={{ duration: 0.25 }}
           className="fixed inset-0 z-[55] w-screen h-[100dvh] flex flex-col overflow-hidden pointer-events-auto text-ds-ink ds-modal-shell"
         >
-          {/* ==================== FULL-WIDTH TOP BAR (MATCHES DOC AUTOGEN / PARTNER / PROJECT) ==================== */}
-          <header className="px-3 sm:px-10 py-2.5 sm:py-4 border-b border-ds-ink/10 flex items-center justify-between gap-2 sm:gap-4 shrink-0">
-            <div className="flex items-center gap-3.5 min-w-0">
+          {/* ==================== FULL-WIDTH TOP BAR (UNIFIED LEFT-ALIGNED HEADER) ==================== */}
+          <header className="px-3 sm:px-8 py-2.5 sm:py-3 border-b border-ds-border-subtle flex items-center justify-between gap-2 sm:gap-4 shrink-0">
+            <div className="flex items-center gap-2.5 sm:gap-3.5 min-w-0">
+              <h1 className="hidden md:block font-display text-base font-bold tracking-tight text-ds-ink whitespace-nowrap shrink-0">
+                사용자 구성도
+              </h1>
+
               <div
-                className="bg-ds-ink/[0.06] border border-ds-ink/14 p-1 rounded-xl flex items-center gap-0.5 max-w-full overflow-x-auto"
+                className="bg-ds-ink/[0.06] border border-ds-border-subtle p-0.5 rounded-xl flex items-center gap-0.5 max-w-full overflow-x-auto"
                 style={{ scrollbarWidth: 'none' }}
               >
                 <button
@@ -1299,7 +1303,7 @@ export const UserHierarchyModal: React.FC<UserHierarchyModalProps> = ({
                 type="button"
                 onClick={onClose}
                 aria-label="사용자 구성도 닫기"
-                className="h-8 w-8 sm:w-auto sm:px-3 rounded-xl bg-ds-ink/[0.07] hover:bg-ds-ink/[0.15] border border-ds-ink/14 text-xs font-medium text-ds-ink/85 hover:text-ds-ink flex items-center justify-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                className="h-8 w-8 sm:w-auto sm:px-3 rounded-xl ds-btn-ghost text-xs font-medium flex items-center justify-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap shrink-0"
               >
                 <X className="w-3.5 h-3.5 shrink-0" />
                 <span className="hidden sm:inline">닫기</span>
@@ -1312,23 +1316,14 @@ export const UserHierarchyModal: React.FC<UserHierarchyModalProps> = ({
             {/* Subtle Arched Luminous Horizon Glow */}
             <div
               aria-hidden="true"
-              className="pointer-events-none absolute top-0 left-1/2 -translate-x-1/2 w-[min(92%,880px)] h-[220px] rounded-full opacity-45 ds-horizon-glow"
+              className="pointer-events-none absolute top-0 left-1/2 -translate-x-1/2 w-[min(92%,880px)] h-[180px] rounded-full opacity-35 ds-horizon-glow"
             />
 
-            <div className="relative z-10 w-full max-w-[1200px] mx-auto px-3 sm:px-5 md:px-10 pt-2.5 md:pt-6 pb-2 md:pb-3 flex-1 min-h-0 flex flex-col gap-2.5 md:gap-4">
-              {/* ==================== HERO SEARCH & UNIFIED FILTER DROPDOWN STRIP ==================== */}
-              <div className="flex flex-col items-center gap-2 md:gap-3 shrink-0">
-                <div className="hidden md:flex flex-col items-center gap-1 text-center">
-                  <h1 className="font-display text-xl sm:text-2xl font-bold tracking-tight text-ds-ink">
-                    사용자 구성도
-                  </h1>
-                  <p className="lg:hidden text-[11px] text-ds-ink/50 tabular-nums">
-                    전체 {summaryStats.total.toLocaleString()}명 · 사용 중 {summaryStats.active.toLocaleString()}명 · 미사용 {summaryStats.inactive.toLocaleString()}명
-                  </p>
-                </div>
-
+            <div className="relative z-10 w-full max-w-[1220px] mx-auto px-3 sm:px-5 md:px-8 pt-2.5 md:pt-3.5 pb-2 md:pb-3 flex-1 min-h-0 flex flex-col gap-2.5 md:gap-3">
+              {/* ==================== COMPACT SEARCH & UNIFIED FILTER DROPDOWN STRIP ==================== */}
+              <div className="flex flex-col items-center gap-2 shrink-0">
                 {/* Centered Pill Search Bar */}
-                <div className="w-full max-w-[680px] flex items-center gap-2 p-1 md:p-1.5 pl-3.5 sm:pl-5 rounded-full ds-search-bar">
+                <div className="w-full max-w-[660px] flex items-center gap-2 p-1 pl-3.5 sm:pl-4 rounded-full ds-search-bar">
                   <Search className="w-4 h-4 ds-accent-icon opacity-80 shrink-0" />
                   <input
                     type="text"
@@ -1471,11 +1466,11 @@ export const UserHierarchyModal: React.FC<UserHierarchyModalProps> = ({
               {/* ==================== CENTERED SYMMETRICAL MAIN STAGE ==================== */}
               <div
                 data-scroll-area
-                className="flex-1 min-h-0 flex flex-col gap-3 overflow-y-auto lg:overflow-hidden mr-scroll pr-0.5"
+                className="flex-1 min-h-0 flex flex-col gap-2.5 overflow-y-auto lg:overflow-hidden mr-scroll pr-0.5"
               >
                 {appliedViewMode === 'rank' ? (
                   /* ==================== VIEW 1: SYMMETRICAL 7-TIER LUMINOUS PYRAMID (5~10 ORBS PER TIER) ==================== */
-                  <main className="relative isolate z-10 flex-1 min-h-[360px] lg:min-h-0 flex flex-col justify-between gap-1.5 sm:gap-1 py-2 select-none">
+                  <main className="relative isolate z-10 flex-1 min-h-0 overflow-y-auto mr-scroll flex flex-col justify-between gap-1 py-1 pr-1 select-none">
                     {USER_RANKS.map((cfg, tierIdx) => {
                       const tierUsers = usersByRank[cfg.rank];
                       const layout = responsiveTierLayout[tierIdx];
@@ -1498,7 +1493,7 @@ export const UserHierarchyModal: React.FC<UserHierarchyModalProps> = ({
                       return (
                         <div
                           key={cfg.rank}
-                          className="relative flex items-center gap-2 sm:gap-4 flex-1 min-h-[46px] sm:min-h-[54px]"
+                          className="relative flex items-center gap-2 sm:gap-4 flex-1 min-h-[44px] sm:min-h-[48px]"
                           style={{
                             opacity: isEmpty ? 0.28 : 1,
                             transition: 'opacity 260ms ease',
@@ -1515,7 +1510,7 @@ export const UserHierarchyModal: React.FC<UserHierarchyModalProps> = ({
                             className={`w-[86px] sm:w-[124px] shrink-0 px-2.5 sm:px-3.5 py-1.5 rounded-full text-[11px] sm:text-xs flex items-center justify-between gap-1.5 transition-all cursor-pointer ${
                               isTierSelected
                                 ? 'ds-btn-solid font-semibold shadow-sm'
-                                : 'bg-ds-ink/[0.06] hover:bg-ds-ink/[0.14] text-ds-ink border border-ds-ink/14'
+                                : 'bg-ds-ink/[0.04] hover:bg-ds-ink/[0.11] text-ds-ink border border-ds-border-subtle'
                             }`}
                           >
                             <span className="flex items-center gap-1.5 min-w-0">
@@ -1524,7 +1519,7 @@ export const UserHierarchyModal: React.FC<UserHierarchyModalProps> = ({
                                 className="w-2 h-2 rounded-full shrink-0"
                                 style={{
                                   backgroundColor: cfg.coreHex,
-                                  boxShadow: `0 0 8px ${shelfColor(cfg.shelfRgb, 0.85)}`,
+                                  boxShadow: `0 0 5px ${shelfColor(cfg.shelfRgb, 0.45)}`,
                                 }}
                               />
                               <span className="truncate font-medium">{cfg.rank}</span>
@@ -1540,17 +1535,17 @@ export const UserHierarchyModal: React.FC<UserHierarchyModalProps> = ({
 
                           {/* Centered Trapezoidal Luminous 7-Rank Glass Shelf + 5~10 Paginated Orbs */}
                           <div className="flex-1 min-w-0 relative h-full flex items-center justify-center">
-                            {/* Glowing 3D Perspective Glass Shelf */}
+                            {/* Refined 3D Perspective Glass Shelf */}
                             <div
                               aria-hidden="true"
-                              className="absolute bottom-0.5 sm:bottom-1 left-1/2 -translate-x-1/2 h-[22px] sm:h-[28px] pointer-events-none transition-all duration-300"
+                              className="absolute bottom-0.5 sm:bottom-1 left-1/2 -translate-x-1/2 h-[20px] sm:h-[24px] pointer-events-none transition-all duration-300"
                               style={{
                                 width: `${layout.widthPct}%`,
                                 clipPath:
                                   'polygon(4% 0%, 96% 0%, 100% 100%, 0% 100%)',
-                                background: `linear-gradient(180deg, ${shelfColor(cfg.shelfRgb, 0.08)} 0%, ${shelfColor(cfg.shelfRgb, 0.24)} 100%)`,
-                                borderBottom: `1.5px solid ${shelfColor(cfg.shelfRgb, 0.78)}`,
-                                boxShadow: `0 10px 24px -10px ${shelfColor(cfg.shelfRgb, 0.45)}`,
+                                background: `linear-gradient(180deg, ${shelfColor(cfg.shelfRgb, 0.06)} 0%, ${shelfColor(cfg.shelfRgb, 0.18)} 100%)`,
+                                borderBottom: `1.5px solid ${shelfColor(cfg.shelfRgb, 0.52)}`,
+                                boxShadow: `0 8px 18px -10px ${shelfColor(cfg.shelfRgb, 0.24)}`,
                               }}
                             />
 

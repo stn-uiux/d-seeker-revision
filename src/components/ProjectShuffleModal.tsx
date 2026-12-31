@@ -182,11 +182,11 @@ export const ProjectShuffleModal: React.FC<ProjectShuffleModalProps> = ({
     }
     return {
       isCompact: false,
-      cardW: 200,
-      cardH: 238,
-      stageH: 272,
-      stepX: 152,
-      edgeOffset: 20,
+      cardW: 192,
+      cardH: 222,
+      stageH: 248,
+      stepX: 148,
+      edgeOffset: 18,
       maxOffset: 3,
       scatterScale: 1,
     };
@@ -654,26 +654,31 @@ export const ProjectShuffleModal: React.FC<ProjectShuffleModalProps> = ({
           transition={{ duration: 0.25 }}
           className="fixed inset-0 z-[55] w-screen h-[100dvh] flex flex-col overflow-hidden pointer-events-auto text-ds-ink ds-modal-shell"
         >
-          {/* ==================== FULL-WIDTH TOP BAR (MATCHES DOC AUTOGEN & PARTNER) ==================== */}
-          <header className="px-3.5 sm:px-10 py-3 sm:py-4 border-b border-ds-ink/10 flex flex-wrap items-center justify-between gap-2.5 sm:gap-4 shrink-0">
-            <div className="flex items-center gap-3.5 min-w-0">
-              <div className="bg-ds-ink/[0.06] border border-ds-ink/14 p-1 rounded-xl flex items-center gap-0.5 shrink-0">
+          {/* ==================== FULL-WIDTH TOP BAR (UNIFIED LEFT-ALIGNED HEADER) ==================== */}
+          <header className="px-3.5 sm:px-8 py-2.5 sm:py-3 border-b border-ds-border-subtle flex items-center justify-between gap-2 sm:gap-4 shrink-0">
+            <div className="flex items-center gap-2.5 sm:gap-3.5 min-w-0">
+              <h1 className="font-display text-sm sm:text-base font-bold tracking-tight text-ds-ink whitespace-nowrap shrink-0">
+                프로젝트 관리
+              </h1>
+
+              <div className="bg-ds-ink/[0.06] border border-ds-border-subtle p-0.5 rounded-xl flex items-center gap-0.5 shrink-0">
                 <button
                   type="button"
                   onClick={() => setViewMode('deck')}
-                  className={`px-3 sm:px-4 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap transition-all cursor-pointer ${
+                  className={`px-2.5 sm:px-3.5 py-1 rounded-lg text-[11.5px] sm:text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap transition-all cursor-pointer ${
                     viewMode === 'deck'
                       ? 'ds-btn-solid shadow-sm'
                       : 'text-ds-ink/75 hover:text-ds-ink hover:bg-ds-ink/10'
                   }`}
                 >
                   <LayoutGrid className="w-3.5 h-3.5 shrink-0" />
-                  <span>카드 셔플</span>
+                  <span className="hidden min-[420px]:inline">카드 셔플</span>
+                  <span className="min-[420px]:hidden">카드</span>
                 </button>
                 <button
                   type="button"
                   onClick={() => setViewMode('list')}
-                  className={`px-3 sm:px-4 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap transition-all cursor-pointer ${
+                  className={`px-2.5 sm:px-3.5 py-1 rounded-lg text-[11.5px] sm:text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap transition-all cursor-pointer ${
                     viewMode === 'list'
                       ? 'ds-btn-solid shadow-sm'
                       : 'text-ds-ink/75 hover:text-ds-ink hover:bg-ds-ink/10'
@@ -684,20 +689,20 @@ export const ProjectShuffleModal: React.FC<ProjectShuffleModalProps> = ({
                 </button>
               </div>
 
-              <div className="hidden md:flex items-center gap-2 text-xs text-ds-ink/50 tabular-nums whitespace-nowrap truncate">
-                <span className="text-ds-ink/85 font-medium">
-                  프로젝트 {summaryStats.total.toLocaleString()}건
+              <div className="hidden lg:flex items-center gap-2 text-xs text-ds-ink/52 tabular-nums whitespace-nowrap truncate">
+                <span className="text-ds-ink/88 font-medium">
+                  전체 {summaryStats.total.toLocaleString()}건
                 </span>
                 <span aria-hidden="true" className="text-ds-ink/25">·</span>
-                <span>진행 {summaryStats.active.toLocaleString()}건</span>
+                <span>진행 {summaryStats.active.toLocaleString()}</span>
                 <span aria-hidden="true" className="text-ds-ink/25">·</span>
-                <span>완료 {summaryStats.done.toLocaleString()}건</span>
+                <span>완료 {summaryStats.done.toLocaleString()}</span>
                 <span aria-hidden="true" className="text-ds-ink/25">·</span>
-                <span>보류 {summaryStats.hold.toLocaleString()}건</span>
+                <span>보류 {summaryStats.hold.toLocaleString()}</span>
               </div>
             </div>
 
-            <div className="flex items-center gap-2 shrink-0 ml-auto">
+            <div className="flex items-center gap-1.5 sm:gap-2 shrink-0 ml-auto">
               {viewMode === 'deck' && deckProjects.length > 1 && (
                 <button
                   type="button"
@@ -712,20 +717,21 @@ export const ProjectShuffleModal: React.FC<ProjectShuffleModalProps> = ({
               <button
                 type="button"
                 onClick={openAddProject}
-                className="h-8 px-3.5 rounded-xl ds-btn-accent active:scale-[0.98] text-xs font-semibold flex items-center gap-1.5 transition-all cursor-pointer whitespace-nowrap shrink-0"
+                className="h-8 px-2.5 sm:px-3.5 rounded-xl ds-btn-accent active:scale-[0.98] text-xs font-semibold flex items-center gap-1 sm:gap-1.5 transition-all cursor-pointer whitespace-nowrap shrink-0"
               >
                 <Plus className="w-3.5 h-3.5 shrink-0" />
-                <span>프로젝트 등록</span>
+                <span className="sm:hidden">등록</span>
+                <span className="hidden sm:inline">프로젝트 등록</span>
               </button>
 
               <button
                 type="button"
                 onClick={onClose}
                 aria-label="프로젝트 관리 닫기"
-                className="h-8 px-3 rounded-xl bg-ds-ink/[0.07] hover:bg-ds-ink/[0.15] border border-ds-ink/14 text-xs font-medium text-ds-ink/85 hover:text-ds-ink flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                className="h-8 px-2.5 sm:px-3 rounded-xl ds-btn-ghost text-xs font-medium flex items-center gap-1 sm:gap-1.5 transition-colors cursor-pointer whitespace-nowrap shrink-0"
               >
                 <X className="w-3.5 h-3.5 shrink-0" />
-                <span>닫기</span>
+                <span className="hidden sm:inline">닫기</span>
               </button>
             </div>
           </header>
@@ -735,23 +741,14 @@ export const ProjectShuffleModal: React.FC<ProjectShuffleModalProps> = ({
             {/* Subtle Arched Luminous Horizon Glow */}
             <div
               aria-hidden="true"
-              className="pointer-events-none absolute top-0 left-1/2 -translate-x-1/2 w-[min(92%,880px)] h-[220px] rounded-full opacity-45 ds-horizon-glow"
+              className="pointer-events-none absolute top-0 left-1/2 -translate-x-1/2 w-[min(92%,880px)] h-[180px] rounded-full opacity-35 ds-horizon-glow"
             />
 
-            <div className="relative z-10 w-full max-w-[1200px] mx-auto px-5 sm:px-10 pt-5 sm:pt-6 pb-3 flex-1 min-h-0 flex flex-col gap-4">
-              {/* ==================== HERO SEARCH & UNIFIED FILTER DROPDOWN STRIP ==================== */}
-              <div className="flex flex-col items-center gap-3 shrink-0">
-                <div className="flex flex-col items-center gap-1 text-center">
-                  <h1 className="font-display text-xl sm:text-2xl font-bold tracking-tight text-ds-ink">
-                    프로젝트 관리
-                  </h1>
-                  <p className="md:hidden text-[11px] text-ds-ink/50 tabular-nums">
-                    전체 {summaryStats.total.toLocaleString()}건 · 진행 {summaryStats.active.toLocaleString()}건 · 완료 {summaryStats.done.toLocaleString()}건
-                  </p>
-                </div>
-
+            <div className="relative z-10 w-full max-w-[1220px] mx-auto px-3.5 sm:px-8 pt-3 sm:pt-4 pb-2 flex-1 min-h-0 flex flex-col gap-3">
+              {/* ==================== COMPACT SEARCH & UNIFIED FILTER DROPDOWN STRIP ==================== */}
+              <div className="flex flex-col items-center gap-2 shrink-0">
                 {/* Centered Pill Search Bar */}
-                <div className="w-full max-w-[680px] flex items-center gap-2 p-1.5 pl-4 sm:pl-5 rounded-full ds-search-bar">
+                <div className="w-full max-w-[660px] flex items-center gap-2 p-1 pl-3.5 sm:pl-4 rounded-full ds-search-bar">
                   <Search className="w-4 h-4 ds-accent-icon opacity-80 shrink-0" />
                   <input
                     type="text"
@@ -763,7 +760,7 @@ export const ProjectShuffleModal: React.FC<ProjectShuffleModalProps> = ({
                     }}
                     placeholder="프로젝트명, 코드, 거래처명, 담당자, 부서로 검색하세요"
                     aria-label="프로젝트 검색"
-                    className="flex-1 min-w-0 bg-transparent text-xs sm:text-sm text-ds-ink placeholder:text-ds-ink/45 focus:outline-none py-1.5"
+                    className="flex-1 min-w-0 bg-transparent text-xs sm:text-[13px] text-ds-ink placeholder:text-ds-ink/45 focus:outline-none py-1.5"
                   />
                   {searchQuery && (
                     <button
@@ -778,7 +775,7 @@ export const ProjectShuffleModal: React.FC<ProjectShuffleModalProps> = ({
                 </div>
 
                 {/* Unified Design System Filter Dropdowns */}
-                <div className="w-full flex flex-wrap items-center justify-center gap-2">
+                <div className="w-full flex flex-wrap items-center justify-center gap-1.5 sm:gap-2">
                   <DSDropdown
                     pill
                     size="sm"
@@ -898,14 +895,14 @@ export const ProjectShuffleModal: React.FC<ProjectShuffleModalProps> = ({
               {/* ==================== SCROLLABLE MAIN STAGE + FULL 17-FIELD INSPECTOR ==================== */}
               <div
                 data-scroll-area
-                className="flex-1 min-h-0 flex flex-col gap-3 overflow-y-auto lg:overflow-hidden mr-scroll pr-0.5"
+                className="flex-1 min-h-0 flex flex-col gap-2.5 sm:gap-3 overflow-y-auto mr-scroll pr-0.5 pb-2"
               >
                 {viewMode === 'deck' ? (
                   <div
                     onWheel={handleDeckWheel}
                     onTouchStart={handleDeckTouchStart}
                     onTouchEnd={handleDeckTouchEnd}
-                    className="relative isolate z-10 shrink-0 lg:flex-1 lg:min-h-[260px] flex flex-col items-center justify-center select-none overflow-hidden py-1"
+                    className="relative isolate z-10 shrink-0 lg:flex-1 lg:min-h-[240px] flex flex-col items-center justify-center select-none overflow-hidden py-0.5"
                   >
                     {/* Left & Right Card Step Buttons */}
                     {deckProjects.length > 1 && (
@@ -1360,9 +1357,9 @@ export const ProjectShuffleModal: React.FC<ProjectShuffleModalProps> = ({
 
                 {/* ==================== FULL 17-FIELD PROJECT DOSSIER INSPECTOR ==================== */}
                 {inspectedProject && (
-                  <div className="ds-surface-card rounded-2xl px-4 sm:px-5 py-3.5 text-ds-ink shrink-0">
+                  <div className="ds-surface-card rounded-2xl px-4 sm:px-5 py-3 text-ds-ink shrink-0">
                     {/* Header line */}
-                    <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 mb-2.5 border-b border-ds-ink/10">
+                    <div className="flex flex-wrap items-center justify-between gap-2 pb-2 mb-2.5 border-b border-ds-border-subtle">
                       <div className="flex flex-wrap items-center gap-2 min-w-0">
                         <button
                           type="button"
@@ -1380,7 +1377,7 @@ export const ProjectShuffleModal: React.FC<ProjectShuffleModalProps> = ({
                           className={`px-2 py-0.5 rounded-lg text-[11px] font-semibold inline-flex items-center gap-1 transition-all cursor-pointer border shrink-0 ${
                             favoriteProjectSet.has(inspectedProject.id)
                               ? 'bg-status-warning/18 border-status-warning/50 text-ds-ink'
-                              : 'bg-ds-ink/[0.06] hover:bg-ds-ink/14 border-ds-ink/14 text-ds-ink/70 hover:text-ds-ink'
+                              : 'bg-ds-ink/[0.04] hover:bg-ds-ink/12 border-ds-border-subtle text-ds-ink/70 hover:text-ds-ink'
                           }`}
                         >
                           <Star
@@ -1395,11 +1392,11 @@ export const ProjectShuffleModal: React.FC<ProjectShuffleModalProps> = ({
                         <h2 className="font-display text-sm sm:text-[15px] font-semibold text-ds-ink leading-snug">
                           {inspectedProject.name}
                         </h2>
-                        <span className="font-mono text-[11px] sm:text-xs text-ds-ink/50 tabular-nums shrink-0">
+                        <span className="px-2 py-0.5 rounded-md bg-ds-ink/[0.05] border border-ds-border-subtle font-mono text-[10.5px] text-ds-ink/65 tabular-nums shrink-0">
                           {inspectedProject.code}
                         </span>
                       </div>
-                      <div className="flex items-center gap-2 text-[11px] text-ds-ink/55 shrink-0">
+                      <div className="flex items-center gap-2 text-[11px] text-ds-ink/58 shrink-0">
                         <span>{inspectedProject.category}</span>
                         <span aria-hidden="true" className="text-ds-ink/25">·</span>
                         <span>{inspectedProject.department}</span>
@@ -1428,10 +1425,10 @@ export const ProjectShuffleModal: React.FC<ProjectShuffleModalProps> = ({
                     </div>
 
                     {/* 3-Column Complete 17-Field Grid */}
-                    <div className="grid grid-cols-1 md:grid-cols-3 gap-x-6 gap-y-2.5 md:gap-y-2 text-[11.5px]">
+                    <div className="grid grid-cols-1 md:grid-cols-3 gap-x-5 gap-y-2.5 md:gap-y-2 text-[11.5px]">
                       {/* Column 1: 기본 정보 */}
                       <div className="flex flex-col gap-1.5">
-                        <div className="text-[10.5px] font-semibold text-ds-ink/45 mb-0.5">
+                        <div className="text-[10.5px] font-semibold text-ds-ink/50 tracking-wide mb-0.5">
                           기본 정보
                         </div>
                         <dl className="grid grid-cols-[96px_1fr] gap-y-1 gap-x-2">
@@ -1474,8 +1471,8 @@ export const ProjectShuffleModal: React.FC<ProjectShuffleModalProps> = ({
                       </div>
 
                       {/* Column 2: 상태 및 관리 속성 */}
-                      <div className="flex flex-col gap-1.5 pt-2.5 border-t border-ds-ink/10 md:pt-0 md:border-t-0 md:border-l md:border-ds-ink/10 md:pl-5">
-                        <div className="text-[10.5px] font-semibold text-ds-ink/45 mb-0.5">
+                      <div className="flex flex-col gap-1.5 pt-2.5 border-t border-ds-border-subtle md:pt-0 md:border-t-0 md:border-l md:border-ds-border-subtle md:pl-5">
+                        <div className="text-[10.5px] font-semibold text-ds-ink/50 tracking-wide mb-0.5">
                           상태 · 운영 속성
                         </div>
                         <dl className="grid grid-cols-[106px_1fr] gap-y-1 gap-x-2">
@@ -1503,8 +1500,8 @@ export const ProjectShuffleModal: React.FC<ProjectShuffleModalProps> = ({
                       </div>
 
                       {/* Column 3: 계약 · 일정 & 등록 정보 */}
-                      <div className="flex flex-col gap-1.5 pt-2.5 border-t border-ds-ink/10 md:pt-0 md:border-t-0 md:border-l md:border-ds-ink/10 md:pl-5">
-                        <div className="text-[10.5px] font-semibold text-ds-ink/45 mb-0.5">
+                      <div className="flex flex-col gap-1.5 pt-2.5 border-t border-ds-border-subtle md:pt-0 md:border-t-0 md:border-l md:border-ds-border-subtle md:pl-5">
+                        <div className="text-[10.5px] font-semibold text-ds-ink/50 tracking-wide mb-0.5">
                           계약 · 일정 · 등록 정보
                         </div>
                         <dl className="grid grid-cols-[112px_1fr] gap-y-1 gap-x-2">
@@ -1533,9 +1530,9 @@ export const ProjectShuffleModal: React.FC<ProjectShuffleModalProps> = ({
                       </div>
                     </div>
 
-                    {/* Project Admin Profiles Row — shows all admins assigned to this project */}
-                    <div className="mt-2.5 pt-2.5 border-t border-ds-ink/10 flex flex-wrap items-center gap-2 text-[11.5px]">
-                      <span className="text-ds-ink/48 font-medium shrink-0">
+                    {/* Project Admin Profiles Row — always unobstructed */}
+                    <div className="mt-2.5 pt-2 border-t border-ds-border-subtle flex flex-wrap items-center gap-2 text-[11.5px]">
+                      <span className="text-ds-ink/52 font-medium shrink-0">
                         프로젝트 관리자 ({(inspectedProject.projectAdmins ?? []).length}명)
                       </span>
                       <div className="flex flex-wrap items-center gap-1.5 min-w-0">
@@ -1547,15 +1544,15 @@ export const ProjectShuffleModal: React.FC<ProjectShuffleModalProps> = ({
                               title={`${adm.name} · ${adm.department} ${adm.rank}`}
                               className={`inline-flex items-center gap-1.5 pl-1 pr-2.5 py-0.5 rounded-full border text-[11px] transition-colors ${
                                 isMe
-                                  ? 'bg-ds-accent/14 border-ds-accent/50 text-ds-ink font-semibold'
-                                  : 'bg-ds-ink/[0.05] border-ds-ink/12 text-ds-ink/80'
+                                  ? 'bg-ds-accent/14 border-ds-accent/40 text-ds-ink font-semibold'
+                                  : 'bg-ds-ink/[0.04] border-ds-border-subtle text-ds-ink/82'
                               }`}
                             >
                               <img
                                 src={adm.avatarUrl}
                                 alt={adm.name}
                                 className={`w-5 h-5 rounded-full object-cover bg-ds-surface-deep shrink-0 ${
-                                  isMe ? 'ring-1 ring-ds-accent' : ''
+                                  isMe ? 'ring-1 ring-ds-accent/70' : ''
                                 }`}
                               />
                               <span>{adm.name}</span>
@@ -1564,7 +1561,7 @@ export const ProjectShuffleModal: React.FC<ProjectShuffleModalProps> = ({
                                   나
                                 </span>
                               )}
-                              <span className="text-[10px] text-ds-ink/45">
+                              <span className="text-[10px] text-ds-ink/48">
                                 {adm.rank}
                               </span>
                             </span>
@@ -1579,13 +1576,18 @@ export const ProjectShuffleModal: React.FC<ProjectShuffleModalProps> = ({
           </div>
 
           {/* ==================== FULL-WIDTH ANCHORED BOTTOM FOOTER ==================== */}
-          <footer className="px-5 sm:px-10 py-3 border-t border-ds-ink/10 flex items-center justify-between gap-4 shrink-0">
+          <footer className="px-3.5 sm:px-8 py-2.5 border-t border-ds-border-subtle flex items-center justify-between gap-2 sm:gap-4 shrink-0 pb-[max(0.625rem,env(safe-area-inset-bottom))]">
             {viewMode === 'deck' ? (
               <>
-                <span className="text-[11px] sm:text-xs text-ds-ink/48 tabular-nums whitespace-nowrap">
-                  {deckProjects.length === 0
-                    ? '0건'
-                    : `총 ${deckProjects.length.toLocaleString()}건 · 휠 또는 슬라이더로 탐색`}
+                <span className="text-[11px] sm:text-xs text-ds-ink/52 tabular-nums whitespace-nowrap">
+                  {deckProjects.length === 0 ? (
+                    '0건'
+                  ) : (
+                    <>
+                      <span>총 {deckProjects.length.toLocaleString()}건</span>
+                      <span className="hidden sm:inline"> · 휠 또는 슬라이더로 탐색</span>
+                    </>
+                  )}
                 </span>
 
                 {deckProjects.length > 0 && (

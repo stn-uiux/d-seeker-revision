@@ -74,16 +74,16 @@ export const SpinningUserOrb: React.FC<SpinningUserOrbProps> = React.memo(({
         </span>
       )}
 
-      {/* Floor colored glow reflection (soft radial gradient without expensive per-orb blur filter) */}
+      {/* Floor colored glow reflection (refined, restrained radial glow without neon bloom) */}
       {showFloorGlow && (
         <span
           aria-hidden="true"
           className="absolute left-1/2 -translate-x-1/2 rounded-full"
           style={{
-            bottom: `-${Math.max(4, Math.round(size * 0.16))}px`,
-            width: `${Math.round(size * 0.92)}px`,
-            height: `${Math.max(6, Math.round(size * 0.22))}px`,
-            background: `radial-gradient(ellipse at center, ${rgbAlpha(glowTuple, 0.72)} 0%, ${rgbAlpha(glowTuple, 0.28)} 44%, ${rgbAlpha(glowTuple, 0)} 76%)`,
+            bottom: `-${Math.max(4, Math.round(size * 0.14))}px`,
+            width: `${Math.round(size * 0.86)}px`,
+            height: `${Math.max(5, Math.round(size * 0.18))}px`,
+            background: `radial-gradient(ellipse at center, ${rgbAlpha(glowTuple, isHighlighted ? 0.5 : 0.32)} 0%, ${rgbAlpha(glowTuple, isHighlighted ? 0.2 : 0.11)} 48%, ${rgbAlpha(glowTuple, 0)} 76%)`,
           }}
         />
       )}
@@ -94,10 +94,10 @@ export const SpinningUserOrb: React.FC<SpinningUserOrbProps> = React.memo(({
           className="relative w-full h-full rounded-full overflow-hidden flex items-center justify-center"
           style={{
             padding: `${bezelPx}px`,
-            background: `linear-gradient(145deg, ${cfg.coreHex} 0%, ${cfg.colorHex} 52%, ${rgbAlpha(glowTuple, 0.92)} 100%)`,
+            background: `linear-gradient(145deg, ${cfg.coreHex} 0%, ${cfg.colorHex} 52%, ${rgbAlpha(glowTuple, 0.88)} 100%)`,
             boxShadow: isHighlighted
-              ? `0 0 20px 2px ${rgbAlpha(glowTuple, 0.9)}, 0 0 0 1px ${cfg.coreHex}`
-              : `0 0 12px -1px ${rgbAlpha(glowTuple, 0.72)}`,
+              ? `0 0 14px 1px ${rgbAlpha(glowTuple, 0.54)}, 0 0 0 1.5px ${cfg.coreHex}`
+              : `0 2px 7px -2px ${rgbAlpha(glowTuple, 0.32)}`,
           }}
         >
           {/* Smoothly rotating white light gleam gliding continuously around the slim circular rim */}
@@ -106,13 +106,13 @@ export const SpinningUserOrb: React.FC<SpinningUserOrbProps> = React.memo(({
             className="absolute inset-[-2px] rounded-full orb-core-spin pointer-events-none"
             style={{
               animationDuration: `${spinDurationSec}s`,
-              background: `conic-gradient(from 0deg, transparent 0deg, transparent 225deg, ${alpha(FOUNDATION_COLORS.white, 0.35)} 290deg, ${FOUNDATION_COLORS.white} 342deg, ${alpha(FOUNDATION_COLORS.white, 0.85)} 354deg, transparent 360deg)`,
+              background: `conic-gradient(from 0deg, transparent 0deg, transparent 225deg, ${alpha(FOUNDATION_COLORS.white, 0.32)} 290deg, ${FOUNDATION_COLORS.white} 342deg, ${alpha(FOUNDATION_COLORS.white, 0.8)} 354deg, transparent 360deg)`,
             }}
           />
 
           {/* Inner circular portrait photo (100% unobstructed face) */}
           <div
-            className="relative z-10 w-full h-full rounded-full overflow-hidden bg-slate-900"
+            className="relative z-10 w-full h-full rounded-full overflow-hidden bg-ds-surface-deep"
             style={{
               boxShadow: `inset 0 0 0 0.5px ${alpha(FOUNDATION_COLORS.black, 0.3)}`,
             }}
@@ -154,8 +154,8 @@ export const SpinningUserOrb: React.FC<SpinningUserOrbProps> = React.memo(({
           style={{
             background: `radial-gradient(circle at 32% 28%, ${alpha(FOUNDATION_COLORS.white, 0.68)} 0%, ${rgbAlpha(glowTuple, 0.52)} 34%, ${rgbAlpha(glowTuple, 0.88)} 72%, ${alpha(FOUNDATION_COLORS.navy[950], 0.85)} 100%)`,
             boxShadow: isHighlighted
-              ? `0 0 20px 2px ${rgbAlpha(glowTuple, 0.85)}, inset 0 1px 4px ${alpha(FOUNDATION_COLORS.white, 0.8)}, inset 0 -4px 10px ${rgbAlpha(glowTuple, 0.65)}`
-              : `0 0 12px -2px ${rgbAlpha(glowTuple, 0.62)}, inset 0 1px 3px ${alpha(FOUNDATION_COLORS.white, 0.65)}, inset 0 -3px 8px ${rgbAlpha(glowTuple, 0.5)}`,
+              ? `0 0 14px 1px ${rgbAlpha(glowTuple, 0.56)}, inset 0 1px 4px ${alpha(FOUNDATION_COLORS.white, 0.75)}, inset 0 -4px 10px ${rgbAlpha(glowTuple, 0.55)}`
+              : `0 2px 8px -2px ${rgbAlpha(glowTuple, 0.34)}, inset 0 1px 3px ${alpha(FOUNDATION_COLORS.white, 0.6)}, inset 0 -3px 8px ${rgbAlpha(glowTuple, 0.42)}`,
             border: `1px solid ${alpha(FOUNDATION_COLORS.white, isHighlighted ? 0.78 : 0.42)}`,
           }}
         >
