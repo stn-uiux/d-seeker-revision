@@ -152,6 +152,21 @@ export const BoardExplorerModal: React.FC<BoardExplorerModalProps> = ({
     ? boardState.posts.find((p) => p.id === boardState.selectedPostId) ?? null
     : null;
 
+  const getCategoryBadgeClass = (category: BoardCategory): string => {
+    switch (category) {
+      case '공지':
+        return 'ds-accent-badge';
+      case '자료':
+        return 'ds-badge-success';
+      case 'Q&A':
+        return 'ds-badge-warning';
+      case '업무':
+        return 'bg-ds-ink/[0.08] border-ds-border text-ds-ink/85';
+      default:
+        return 'bg-ds-ink/[0.04] border-ds-border-subtle text-ds-ink/70';
+    }
+  };
+
   return (
     <AnimatePresence>
       {isOpen && (
@@ -159,18 +174,19 @@ export const BoardExplorerModal: React.FC<BoardExplorerModalProps> = ({
           key="board-explorer-modal"
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
-          exit={{ opacity: 0 }}
+          exit={{ opacity: 0, transition: { duration: 0.08 } }}
+          transition={{ duration: 0.14 }}
           onClick={effectiveFullscreen ? undefined : onClose}
           className={`fixed inset-0 z-[130] flex items-center justify-center ${
             effectiveFullscreen
               ? 'p-0 bg-ds-base'
-              : 'bg-black/70 backdrop-blur-md p-3 sm:p-6'
+              : 'ds-modal-scrim backdrop-blur-md p-3 sm:p-6'
           }`}
         >
           <motion.div
             initial={
               effectiveFullscreen
-                ? { opacity: 0 }
+                ? false
                 : { opacity: 0, scale: 0.96, y: 14 }
             }
             animate={
@@ -180,19 +196,25 @@ export const BoardExplorerModal: React.FC<BoardExplorerModalProps> = ({
             }
             exit={
               effectiveFullscreen
-                ? { opacity: 0 }
+                ? { opacity: 0, transition: { duration: 0.08 } }
                 : { opacity: 0, scale: 0.96, y: 12 }
             }
-            transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
+            transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
             onClick={(e) => e.stopPropagation()}
+            style={
+              effectiveFullscreen
+                ? { backgroundColor: 'var(--ds-bg-base)' }
+                : undefined
+            }
             className={`ds-modal-shell flex flex-col overflow-hidden text-ds-ink transition-all duration-200 ${
               effectiveFullscreen
-                ? 'w-full h-[100dvh] rounded-none border-0 shadow-none'
-                : 'border border-ds-ink/18 rounded-3xl w-full max-w-[920px] h-[min(86dvh,740px)] shadow-2xl'
+                ? 'ds-modal-shell-opaque w-full h-[100dvh] pt-[56px] md:pt-0 rounded-none border-0 shadow-none'
+                : 'border border-ds-border rounded-3xl w-full max-w-[920px] h-[min(86dvh,740px)] shadow-2xl'
             }`}
           >
             {/* Header */}
-            <div className="px-5 sm:px-6 py-4 border-b border-ds-ink/12 flex items-center justify-between gap-3 shrink-0 bg-ds-ink/[0.03]">
+            <div className="px-4 sm:px-6 py-3 sm:py-3.5 border-b border-ds-border-subtle shrink-0 bg-ds-ink/[0.02]">
+              <div className="w-full max-w-[1080px] mx-auto flex items-center justify-between gap-3">
               <div className="flex items-center gap-2.5 min-w-0">
                 {(activePost || boardState.isComposing) && (
                   <button
@@ -206,7 +228,7 @@ export const BoardExplorerModal: React.FC<BoardExplorerModalProps> = ({
                       })
                     }
                     aria-label="게시판 목록으로 돌아가기"
-                    className="w-8 h-8 rounded-full bg-ds-ink/10 hover:bg-ds-ink/20 border border-ds-ink/15 flex items-center justify-center text-ds-ink/85 transition-colors cursor-pointer shrink-0"
+                    className="w-8 h-8 rounded-full ds-btn-ghost flex items-center justify-center text-ds-ink/85 transition-colors cursor-pointer shrink-0"
                   >
                     <ArrowLeft className="w-4 h-4" />
                   </button>
@@ -241,7 +263,7 @@ export const BoardExplorerModal: React.FC<BoardExplorerModalProps> = ({
                         draftAnonymous: false,
                       })
                     }
-                    className="ds-btn-solid px-3.5 py-2 rounded-full text-xs font-semibold flex items-center gap-1.5 cursor-pointer shadow-sm"
+                    className="ds-btn-accent px-3.5 py-1.5 sm:py-2 rounded-full text-xs font-semibold flex items-center gap-1.5 cursor-pointer shadow-sm"
                   >
                     <PenLine className="w-3.5 h-3.5" />
                     <span>새 글 작성</span>
@@ -298,6 +320,7 @@ export const BoardExplorerModal: React.FC<BoardExplorerModalProps> = ({
                   <X className="w-4 h-4" />
                 </button>
               </div>
+              </div>
             </div>
 
             {/* Body */}
@@ -332,7 +355,7 @@ export const BoardExplorerModal: React.FC<BoardExplorerModalProps> = ({
                     setModalPage(1);
                   }
                 }}
-                className="flex-1 min-h-0 p-5 sm:p-6 flex flex-col gap-3.5"
+                className="flex-1 min-h-0 w-full max-w-[820px] mx-auto p-4 sm:p-6 flex flex-col gap-3.5"
               >
                 <div className="flex flex-wrap items-center gap-1.5">
                   {BOARD_CATEGORIES.map((cat) => {
@@ -349,10 +372,10 @@ export const BoardExplorerModal: React.FC<BoardExplorerModalProps> = ({
                               : { draftAnonymous: false }),
                           })
                         }
-                        className={`px-3 py-1.5 rounded-full text-xs font-medium transition-colors cursor-pointer ${
+                        className={`px-3 py-1.5 rounded-full text-xs font-semibold transition-colors cursor-pointer border ${
                           selected
-                            ? 'ds-btn-solid'
-                            : 'bg-ds-ink/8 text-ds-ink/70 hover:bg-ds-ink/16 hover:text-ds-ink'
+                            ? 'ds-surface-card-active border-ds-accent/40 text-ds-ink'
+                            : 'bg-ds-ink/[0.05] border-ds-border-subtle text-ds-ink/70 hover:bg-ds-ink/[0.12] hover:text-ds-ink'
                         }`}
                       >
                         {cat}
@@ -365,7 +388,7 @@ export const BoardExplorerModal: React.FC<BoardExplorerModalProps> = ({
                   value={boardState.draftTitle}
                   onChange={(e) => onUpdateBoard({ draftTitle: e.target.value })}
                   placeholder="게시글 제목을 입력하세요"
-                  className="w-full rounded-xl bg-ds-ink/10 border border-ds-ink/18 px-4 py-2.5 text-sm text-ds-ink placeholder:text-ds-ink/45 focus:outline-none focus:border-ds-ink/55"
+                  className="w-full rounded-xl ds-input px-4 py-2.5 text-sm text-ds-ink placeholder:text-ds-ink/45 focus:outline-none"
                 />
                 <textarea
                   value={boardState.draftContent}
@@ -373,7 +396,7 @@ export const BoardExplorerModal: React.FC<BoardExplorerModalProps> = ({
                     onUpdateBoard({ draftContent: e.target.value })
                   }
                   placeholder="공유할 내용을 작성해 주세요..."
-                  className="flex-1 min-h-0 resize-none rounded-xl bg-ds-ink/10 border border-ds-ink/18 px-4 py-3 text-sm text-ds-ink placeholder:text-ds-ink/45 focus:outline-none focus:border-ds-ink/55 mr-scroll"
+                  className="flex-1 min-h-0 resize-none rounded-xl ds-input px-4 py-3 text-sm text-ds-ink placeholder:text-ds-ink/45 focus:outline-none mr-scroll"
                 />
                 <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
                   {/* Left: Anonymous Option Checkbox (disabled for 공지) */}
@@ -432,7 +455,7 @@ export const BoardExplorerModal: React.FC<BoardExplorerModalProps> = ({
                     <button
                       type="submit"
                       disabled={!boardState.draftTitle.trim()}
-                      className="px-5 py-2 rounded-full ds-btn-solid disabled:opacity-40 text-xs font-bold cursor-pointer"
+                      className="px-5 py-2 rounded-full ds-btn-accent disabled:opacity-40 text-xs font-bold cursor-pointer"
                     >
                       {boardState.editingPostId ? '수정 저장' : '등록하기'}
                     </button>
@@ -440,19 +463,17 @@ export const BoardExplorerModal: React.FC<BoardExplorerModalProps> = ({
                 </div>
               </form>
             ) : activePost ? (
-              <div className="flex-1 min-h-0 flex flex-col p-5 sm:p-6 gap-4 overflow-hidden">
-                <div className="flex flex-col gap-2 shrink-0">
+              <div className="flex-1 min-h-0 w-full max-w-[880px] mx-auto flex flex-col p-4 sm:p-6 gap-4 overflow-hidden">
+                <div className="flex flex-col gap-2.5 pb-4 border-b border-ds-border-subtle shrink-0">
                   <div className="flex items-center gap-2 flex-wrap">
                     <span
-                      className={`px-2 py-0.5 rounded-md text-[11px] font-semibold border ${
-                        activePost.category === '공지'
-                          ? 'ds-accent-badge'
-                          : 'bg-ds-ink/10 border-ds-ink/18 text-ds-ink/85'
-                      }`}
+                      className={`px-2 py-0.5 rounded-md text-[11px] font-semibold border ${getCategoryBadgeClass(
+                        activePost.category
+                      )}`}
                     >
                       {activePost.category}
                     </span>
-                    <span className="inline-flex items-center gap-1.5 text-xs text-ds-ink/60">
+                    <span className="inline-flex items-center gap-1.5 text-xs text-ds-ink/65 tabular-nums">
                       {activePost.isAnonymous && (
                         <span
                           aria-hidden="true"
@@ -461,11 +482,18 @@ export const BoardExplorerModal: React.FC<BoardExplorerModalProps> = ({
                           <User className="w-2.5 h-2.5" />
                         </span>
                       )}
-                      <span>{getBoardPostDisplayAuthor(activePost)}</span>
-                      <span>·</span>
+                      <span className="font-medium text-ds-ink/80">
+                        {getBoardPostDisplayAuthor(activePost)}
+                      </span>
+                      <span aria-hidden="true" className="text-ds-ink/30">·</span>
                       <span>{activePost.date}</span>
+                      <span aria-hidden="true" className="text-ds-ink/30">·</span>
+                      <span className="inline-flex items-center gap-1 text-ds-ink/55">
+                        <Eye className="w-3.5 h-3.5" />
+                        {activePost.views}
+                      </span>
                     </span>
-                    <div className="ml-auto flex items-center gap-2">
+                    <div className="ml-auto flex items-center gap-1.5">
                       {(activePost.authorId === currentUserId ||
                         (!activePost.authorId && activePost.author === '나')) && (
                         <>
@@ -481,7 +509,7 @@ export const BoardExplorerModal: React.FC<BoardExplorerModalProps> = ({
                                 draftAnonymous: Boolean(activePost.isAnonymous),
                               })
                             }
-                            className="px-2.5 py-1 rounded-lg bg-ds-ink/10 hover:bg-ds-ink/18 border border-ds-ink/14 text-[11px] font-semibold text-ds-ink/85 inline-flex items-center gap-1 cursor-pointer transition-colors"
+                            className="px-2.5 py-1 rounded-lg ds-btn-ghost text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer transition-colors"
                           >
                             <Pencil className="w-3 h-3" />
                             <span>수정</span>
@@ -496,37 +524,30 @@ export const BoardExplorerModal: React.FC<BoardExplorerModalProps> = ({
                           </button>
                         </>
                       )}
-                      <span className="inline-flex items-center gap-1 text-xs text-ds-ink/50 tabular-nums">
-                        <Eye className="w-3.5 h-3.5" />
-                        {activePost.views}
-                      </span>
                     </div>
                   </div>
-                  <h3 className="text-base sm:text-lg font-bold text-ds-ink leading-snug">
+                  <h3 className="font-display text-lg sm:text-xl font-bold text-ds-ink leading-snug break-keep">
                     {activePost.title}
                   </h3>
                 </div>
 
                 <div
                   data-scroll-area
-                  className="flex-1 min-h-0 overflow-y-auto mr-scroll space-y-4 pr-1"
+                  className="flex-1 min-h-0 overflow-y-auto mr-scroll space-y-5 pr-1"
                 >
-                  <div className="rounded-2xl bg-ds-ink/[0.05] border border-ds-ink/12 p-4 text-sm text-ds-ink/88 leading-relaxed whitespace-pre-wrap">
+                  <div className="text-sm text-ds-ink/90 leading-7 whitespace-pre-wrap break-keep">
                     {activePost.content}
                   </div>
 
-                  <div className="space-y-2">
-                    <div className="text-xs font-semibold text-ds-ink/70">
+                  <div className="pt-4 border-t border-ds-border-subtle space-y-2.5">
+                    <div className="text-xs font-semibold text-ds-ink/75 tabular-nums">
                       댓글 {activePost.comments.length}
                     </div>
                     {activePost.comments.length > 0 ? (
-                      <div className="space-y-2">
+                      <div className="divide-y divide-ds-border-subtle rounded-xl bg-ds-ink/[0.03] border border-ds-border-subtle px-3.5">
                         {activePost.comments.map((c) => (
-                          <div
-                            key={c.id}
-                            className="rounded-xl bg-ds-ink/[0.05] border border-ds-ink/10 px-3.5 py-2.5"
-                          >
-                            <div className="flex items-center justify-between text-[11px] text-ds-ink/55 mb-1">
+                          <div key={c.id} className="py-2.5">
+                            <div className="flex items-center justify-between text-[11px] text-ds-ink/55 mb-1 tabular-nums">
                               <span className="font-semibold text-ds-ink/85">
                                 {c.author}
                               </span>
@@ -539,7 +560,7 @@ export const BoardExplorerModal: React.FC<BoardExplorerModalProps> = ({
                         ))}
                       </div>
                     ) : (
-                      <p className="text-xs text-ds-ink/45">
+                      <p className="text-xs text-ds-ink/50">
                         첫 댓글을 남겨보세요.
                       </p>
                     )}
@@ -553,7 +574,7 @@ export const BoardExplorerModal: React.FC<BoardExplorerModalProps> = ({
                     if (!text) return;
                     onAddBoardComment(activePost.id, text);
                   }}
-                  className="flex items-center gap-2 shrink-0 pt-2 border-t border-ds-ink/12"
+                  className="flex items-center gap-2 shrink-0 pt-3 pb-[max(0.25rem,env(safe-area-inset-bottom))] border-t border-ds-border-subtle"
                 >
                   <input
                     type="text"
@@ -562,12 +583,12 @@ export const BoardExplorerModal: React.FC<BoardExplorerModalProps> = ({
                       onUpdateBoard({ draftComment: e.target.value })
                     }
                     placeholder="댓글을 입력하세요..."
-                    className="flex-1 rounded-xl bg-ds-ink/10 border border-ds-ink/18 px-3.5 py-2 text-xs text-ds-ink placeholder:text-ds-ink/45 focus:outline-none focus:border-ds-ink/55"
+                    className="flex-1 rounded-xl ds-input px-3.5 py-2 text-xs text-ds-ink placeholder:text-ds-ink/45 focus:outline-none"
                   />
                   <button
                     type="submit"
                     disabled={!boardState.draftComment.trim()}
-                    className="h-9 px-3.5 rounded-xl ds-btn-solid disabled:opacity-40 text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+                    className="h-9 px-3.5 rounded-xl ds-btn-accent disabled:opacity-40 text-xs font-bold flex items-center gap-1.5 cursor-pointer"
                   >
                     <Send className="w-3.5 h-3.5" />
                     <span>등록</span>
@@ -577,7 +598,8 @@ export const BoardExplorerModal: React.FC<BoardExplorerModalProps> = ({
             ) : (
               <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
                 {/* Filter & Search Bar */}
-                <div className="px-5 sm:px-6 py-3.5 border-b border-ds-ink/10 flex flex-col gap-2.5 shrink-0 bg-ds-ink/[0.02]">
+                <div className="px-4 sm:px-6 py-3 border-b border-ds-border-subtle shrink-0 bg-ds-ink/[0.015]">
+                  <div className="w-full max-w-[1080px] mx-auto flex flex-col gap-2.5">
                   <div className="flex flex-wrap items-center gap-2">
                     <div className="relative flex-1 min-w-[200px] flex items-center">
                       <Search className="w-3.5 h-3.5 text-ds-ink/50 absolute left-3 pointer-events-none" />
@@ -661,10 +683,10 @@ export const BoardExplorerModal: React.FC<BoardExplorerModalProps> = ({
                             });
                             setModalPage(1);
                           }}
-                          className={`px-2.5 py-1 rounded-full text-[11px] font-semibold transition-colors cursor-pointer ${
+                          className={`px-2.5 py-1 rounded-full text-[11px] font-semibold transition-colors cursor-pointer border ${
                             active
-                              ? 'ds-btn-solid'
-                              : 'bg-ds-ink/8 text-ds-ink/70 hover:bg-ds-ink/15 hover:text-ds-ink'
+                              ? 'ds-surface-card-active border-ds-accent/40 text-ds-ink'
+                              : 'bg-ds-ink/[0.05] border-ds-border-subtle text-ds-ink/70 hover:bg-ds-ink/[0.12] hover:text-ds-ink'
                           }`}
                         >
                           {cat}
@@ -672,20 +694,21 @@ export const BoardExplorerModal: React.FC<BoardExplorerModalProps> = ({
                       );
                     })}
                   </div>
+                  </div>
                 </div>
 
-                {/* Paginated Post Table */}
+                {/* Paginated Post Table — Centered max-w-[1080px] for effortless scanning */}
                 <div
                   data-scroll-area
-                  className="flex-1 min-h-0 overflow-y-auto mr-scroll px-5 sm:px-6 divide-y divide-ds-ink/10"
+                  className="flex-1 min-h-0 overflow-y-auto mr-scroll px-4 sm:px-6"
                 >
+                  <div className="w-full max-w-[1080px] mx-auto divide-y divide-ds-border-subtle">
                   {pagedPosts.length > 0 ? (
                     pagedPosts.map((post) => {
-                      const isNotice = post.category === '공지';
                       return (
                         <div
                           key={post.id}
-                          className="py-3 px-2 -mx-2 rounded-xl hover:bg-ds-ink/[0.07] transition-colors flex items-center justify-between gap-3 group"
+                          className="py-3 px-2 -mx-2 rounded-xl hover:bg-ds-ink/[0.06] transition-colors flex flex-col sm:flex-row sm:items-center justify-between gap-1.5 sm:gap-4 group"
                         >
                           <button
                             type="button"
@@ -693,44 +716,44 @@ export const BoardExplorerModal: React.FC<BoardExplorerModalProps> = ({
                             className="flex items-center gap-2.5 min-w-0 flex-1 text-left cursor-pointer"
                           >
                             <span
-                              className={`px-2 py-0.5 rounded-md text-[10px] font-semibold border shrink-0 ${
-                                isNotice
-                                  ? 'ds-accent-badge'
-                                  : 'bg-ds-ink/10 border-ds-ink/18 text-ds-ink/82'
-                              }`}
+                              className={`px-2 py-0.5 rounded-md text-[10px] font-semibold border shrink-0 ${getCategoryBadgeClass(
+                                post.category
+                              )}`}
                             >
                               {post.category}
                             </span>
-                            <span className="text-[13px] font-medium text-ds-ink/92 group-hover:text-ds-ink truncate">
+                            <span className="text-[13.5px] font-medium text-ds-ink group-hover:text-ds-accent-text truncate transition-colors">
                               {post.title}
                             </span>
                             {post.comments.length > 0 && (
-                              <span className="inline-flex items-center gap-0.5 text-[11px] text-ds-ink/50 shrink-0 tabular-nums">
+                              <span className="inline-flex items-center gap-0.5 text-[11px] text-ds-ink/55 shrink-0 tabular-nums">
                                 <MessageSquare className="w-3 h-3" />
                                 {post.comments.length}
                               </span>
                             )}
                           </button>
 
-                          <div className="flex items-center gap-3 shrink-0">
-                            <span className="inline-flex items-center gap-1.5 text-xs text-ds-ink/55 whitespace-nowrap">
-                              {post.isAnonymous && (
-                                <span
-                                  aria-hidden="true"
-                                  className="w-4 h-4 rounded-full bg-ds-ink/12 border border-ds-ink/16 inline-flex items-center justify-center text-ds-ink/60 shrink-0"
-                                >
-                                  <User className="w-2.5 h-2.5" />
-                                </span>
-                              )}
-                              <span>{getBoardPostDisplayAuthor(post)}</span>
-                            </span>
-                            <span className="text-xs text-ds-ink/45 whitespace-nowrap tabular-nums w-11 text-right">
-                              {post.date}
-                            </span>
-                            <span className="inline-flex items-center justify-end gap-1 text-xs text-ds-ink/45 tabular-nums w-11">
-                              <Eye className="w-3.5 h-3.5 shrink-0" />
-                              {post.views}
-                            </span>
+                          <div className="flex items-center justify-between sm:justify-end gap-3 pl-0.5 sm:pl-0 shrink-0">
+                            <div className="flex items-center gap-3 text-xs tabular-nums">
+                              <span className="inline-flex items-center gap-1.5 text-ds-ink/65 whitespace-nowrap">
+                                {post.isAnonymous && (
+                                  <span
+                                    aria-hidden="true"
+                                    className="w-4 h-4 rounded-full bg-ds-ink/12 border border-ds-ink/16 inline-flex items-center justify-center text-ds-ink/60 shrink-0"
+                                  >
+                                    <User className="w-2.5 h-2.5" />
+                                  </span>
+                                )}
+                                <span>{getBoardPostDisplayAuthor(post)}</span>
+                              </span>
+                              <span className="text-ds-ink/50 whitespace-nowrap sm:w-11 sm:text-right">
+                                {post.date}
+                              </span>
+                              <span className="inline-flex items-center sm:justify-end gap-1 text-ds-ink/50 sm:w-12">
+                                <Eye className="w-3.5 h-3.5 shrink-0" />
+                                {post.views}
+                              </span>
+                            </div>
                             <button
                               type="button"
                               onClick={() => onToggleBoardBookmark(post.id)}
@@ -766,10 +789,12 @@ export const BoardExplorerModal: React.FC<BoardExplorerModalProps> = ({
                         : '조건에 맞는 게시글이 없습니다.'}
                     </div>
                   )}
+                  </div>
                 </div>
 
                 {/* Pagination Footer */}
-                <div className="px-5 sm:px-6 py-3 border-t border-ds-ink/12 flex items-center justify-between gap-2 shrink-0 bg-ds-ink/[0.02]">
+                <div className="px-4 sm:px-6 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] border-t border-ds-border-subtle shrink-0 bg-ds-ink/[0.015]">
+                  <div className="w-full max-w-[1080px] mx-auto flex items-center justify-between gap-2">
                   <span className="text-xs text-ds-ink/55 tabular-nums">
                     {filteredPosts.length > 0
                       ? `${(safePage - 1) * MODAL_PAGE_SIZE + 1}–${Math.min(
@@ -803,10 +828,10 @@ export const BoardExplorerModal: React.FC<BoardExplorerModalProps> = ({
                             key={item}
                             type="button"
                             onClick={() => setModalPage(item)}
-                            className={`min-w-8 h-8 px-2 rounded-lg text-xs font-semibold tabular-nums transition-colors cursor-pointer ${
+                            className={`min-w-8 h-8 px-2 rounded-lg text-xs font-semibold tabular-nums transition-colors cursor-pointer border ${
                               item === safePage
-                                ? 'ds-btn-solid'
-                                : 'bg-ds-ink/6 hover:bg-ds-ink/14 text-ds-ink/75'
+                                ? 'ds-surface-card-active border-ds-accent/40 text-ds-ink'
+                                : 'bg-ds-ink/[0.05] border-transparent hover:bg-ds-ink/[0.12] text-ds-ink/75'
                             }`}
                           >
                             {item}
@@ -824,6 +849,7 @@ export const BoardExplorerModal: React.FC<BoardExplorerModalProps> = ({
                     >
                       <ChevronRight className="w-4 h-4" />
                     </button>
+                  </div>
                   </div>
                 </div>
               </div>

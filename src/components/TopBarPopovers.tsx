@@ -137,30 +137,123 @@ export const NotificationsPopover: React.FC<NotificationsPopoverProps> = ({
   onSimulateUrgentReportAlert,
 }) => {
   return (
-    <div className="ds-modal-shell border border-ds-ink/16 shadow-2xl w-[min(372px,calc(100vw-20px))] max-h-[calc(100dvh-84px)] rounded-2xl text-ds-ink flex flex-col overflow-hidden">
+    <div
+      style={{ backgroundColor: 'var(--ds-bg-base)' }}
+      className="ds-modal-shell border border-ds-border shadow-2xl w-[min(372px,calc(100vw-20px))] max-h-[calc(100dvh-84px)] rounded-2xl text-ds-ink flex flex-col overflow-hidden"
+    >
       {/* Header */}
-      <div className="flex items-center justify-between gap-2 px-4 pt-3.5 pb-2.5 border-b border-ds-ink/10">
-        <span className="font-display text-xs font-semibold text-ds-ink/75">
-          알림
-        </span>
+      <div className="flex items-center justify-between gap-2 px-4 pt-3.5 pb-2.5 border-b border-ds-border-subtle">
+        <div className="flex items-center gap-2">
+          <span className="font-display text-xs font-bold text-ds-ink">
+            알림
+          </span>
+          {notifications.filter((n) => n.unread).length > 0 && (
+            <span className="px-1.5 py-0.5 rounded-full ds-accent-badge text-[10px] font-bold tabular-nums leading-none">
+              {notifications.filter((n) => n.unread).length}
+            </span>
+          )}
+        </div>
         {notifications.length > 0 && (
           <button
             type="button"
             onClick={onClearAll}
-            className="text-xs font-semibold text-ds-ink/60 hover:text-ds-ink hover:underline cursor-pointer whitespace-nowrap"
+            className="text-[11.5px] font-medium text-ds-ink/60 hover:text-ds-ink hover:underline cursor-pointer whitespace-nowrap"
           >
-            지우기
+            모두 지우기
           </button>
         )}
       </div>
 
-      {/* Quick Orb Alert Preview Triggers */}
+      {/* Notification List — unified lightweight timeline tone matching DocumentHistoryModal */}
+      <div className="max-h-[min(340px,46dvh)] overflow-y-auto mr-scroll divide-y divide-ds-border-subtle">
+        {notifications.length > 0 ? (
+          notifications.map((item) => {
+            const detailLine = [
+              `'${item.fileName}'`,
+              item.actor,
+              item.extra,
+            ]
+              .filter(Boolean)
+              .join(' · ');
+            const isUnread = Boolean(item.unread);
+            const iconStyle =
+              item.type === 'urgent-report'
+                ? 'bg-status-danger-soft text-status-danger-text border-status-danger/25'
+                : item.type === 'project-admin'
+                  ? 'bg-status-warning-soft text-status-warning-text border-status-warning/25'
+                  : item.type === 'upload'
+                    ? 'bg-ds-accent/12 text-ds-accent-text border-ds-accent/25'
+                    : 'bg-ds-ink/[0.06] text-ds-ink/70 border-ds-border-subtle';
+
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => onSelectNotification(item)}
+                className={`w-full text-left px-3.5 py-2.5 transition-colors flex items-start gap-2.5 cursor-pointer group ${
+                  isUnread
+                    ? 'bg-ds-accent/[0.06] hover:bg-ds-accent/[0.11] border-l-2 border-ds-accent'
+                    : 'opacity-72 hover:opacity-100 hover:bg-ds-ink/[0.05] border-l-2 border-transparent'
+                }`}
+              >
+                <span
+                  className={`w-6 h-6 mt-0.5 rounded-lg border flex items-center justify-center shrink-0 ${iconStyle}`}
+                >
+                  {item.type === 'upload' ? (
+                    <Upload className="w-3 h-3" />
+                  ) : item.type === 'project-admin' ? (
+                    <FolderKanban className="w-3 h-3" />
+                  ) : item.type === 'urgent-report' ? (
+                    <AlertTriangle className="w-3 h-3" />
+                  ) : (
+                    <Pencil className="w-3 h-3" />
+                  )}
+                </span>
+                <div className="flex-1 min-w-0">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-1.5 min-w-0">
+                      <span
+                        className={`text-[12.5px] truncate ${
+                          isUnread
+                            ? 'font-semibold text-ds-ink'
+                            : 'font-medium text-ds-ink/80'
+                        }`}
+                      >
+                        {item.title}
+                      </span>
+                      {isUnread && (
+                        <span
+                          aria-label="읽지 않음"
+                          className="w-1.5 h-1.5 rounded-full bg-ds-accent shrink-0"
+                        />
+                      )}
+                    </div>
+                    <span className="text-[10.5px] text-ds-ink/50 tabular-nums shrink-0">
+                      {item.date}
+                    </span>
+                  </div>
+                  <div className="text-[11px] text-ds-ink/60 truncate mt-0.5">
+                    {detailLine}
+                  </div>
+                </div>
+              </button>
+            );
+          })
+        ) : (
+          <div className="py-10 text-center flex flex-col items-center gap-2 text-ds-ink/50">
+            <FileText className="w-5 h-5 opacity-60" />
+            <span className="text-xs font-medium">새로운 알림이 없습니다</span>
+          </div>
+        )}
+      </div>
+
+      {/* Preserved Orb Alert Simulation Triggers (discreet utility strip above footer) */}
       {(onSimulateProjectAdminAlert || onSimulateUrgentReportAlert) && (
-        <div className="px-3.5 py-2 border-b border-ds-ink/8 bg-ds-ink/[0.03] flex items-center justify-between gap-2 text-[11px]">
-          <span className="text-ds-ink/55 font-medium whitespace-nowrap">
+        <div className="px-3.5 py-2 border-t border-ds-border-subtle bg-ds-ink/[0.02] flex items-center justify-between gap-2 text-[10.5px]">
+          <span className="text-ds-ink/50 font-medium whitespace-nowrap">
             구슬 알림 테스트
           </span>
-          <div className="flex items-center gap-2.5">
+          <div className="flex items-center gap-2">
             {onSimulateProjectAdminAlert && (
               <button
                 type="button"
@@ -192,72 +285,8 @@ export const NotificationsPopover: React.FC<NotificationsPopoverProps> = ({
         </div>
       )}
 
-      {/* Notification List */}
-      <div className="max-h-[min(340px,48dvh)] overflow-y-auto mr-scroll px-2 py-2 flex flex-col gap-0.5">
-        {notifications.length > 0 ? (
-          notifications.map((item) => {
-            const metaLine = [
-              `'${item.fileName}'`,
-              item.actor,
-              item.date,
-              item.extra,
-            ]
-              .filter(Boolean)
-              .join(' · ');
-
-            return (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => onSelectNotification(item)}
-                className="w-full text-left px-2.5 py-2.5 rounded-xl hover:bg-ds-ink/[0.08] transition-colors flex items-center gap-3 cursor-pointer group"
-              >
-                <span
-                  className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
-                    item.type === 'urgent-report'
-                      ? 'ds-badge-danger'
-                      : 'ds-accent-badge'
-                  }`}
-                >
-                  {item.type === 'upload' ? (
-                    <Upload className="w-4 h-4" />
-                  ) : item.type === 'project-admin' ? (
-                    <FolderKanban className="w-4 h-4" />
-                  ) : item.type === 'urgent-report' ? (
-                    <AlertTriangle className="w-4 h-4" />
-                  ) : (
-                    <Pencil className="w-4 h-4" />
-                  )}
-                </span>
-                <div className="flex-1 min-w-0">
-                  <div className="flex items-center gap-1.5">
-                    <span className="text-[13px] font-semibold text-ds-ink truncate">
-                      {item.title}
-                    </span>
-                    {item.unread && (
-                      <span
-                        aria-hidden="true"
-                        className="w-1.5 h-1.5 rounded-full bg-ds-accent shrink-0"
-                      />
-                    )}
-                  </div>
-                  <div className="text-[11.5px] text-ds-ink/60 truncate mt-0.5 tabular-nums">
-                    {metaLine}
-                  </div>
-                </div>
-              </button>
-            );
-          })
-        ) : (
-          <div className="py-10 text-center flex flex-col items-center gap-2 text-ds-ink/50">
-            <FileText className="w-5 h-5 opacity-60" />
-            <span className="text-xs font-medium">새로운 알림이 없습니다</span>
-          </div>
-        )}
-      </div>
-
       {/* Footer Action */}
-      <div className="border-t border-ds-ink/10 px-4 py-2.5 flex justify-center">
+      <div className="border-t border-ds-border-subtle px-4 py-2.5 flex justify-center">
         <button
           type="button"
           onClick={onViewAllHistory}
@@ -310,7 +339,10 @@ export const AccountPopover: React.FC<AccountPopoverProps> = ({
   const [showProfileDetail, setShowProfileDetail] = useState(false);
 
   return (
-    <div className="ds-modal-shell border border-ds-ink/16 shadow-2xl w-[min(344px,calc(100vw-20px))] max-h-[calc(100dvh-84px)] overflow-y-auto mr-scroll rounded-2xl p-3.5 text-ds-ink flex flex-col gap-3">
+    <div
+      style={{ backgroundColor: 'var(--ds-bg-base)' }}
+      className="ds-modal-shell border border-ds-border shadow-2xl w-[min(344px,calc(100vw-20px))] max-h-[calc(100dvh-84px)] overflow-y-auto mr-scroll rounded-2xl p-3.5 text-ds-ink flex flex-col gap-3"
+    >
       {/* Mobile-only Profile Header (revealed immediately when tapping circular orb button) */}
       <div className="flex md:hidden items-center gap-3 px-2 py-2.5 rounded-xl ds-surface-deep">
         <div className="shrink-0 overflow-visible pt-1">
@@ -458,7 +490,7 @@ export const AccountPopover: React.FC<AccountPopoverProps> = ({
       <div className="h-px bg-ds-ink/12" />
 
       {/* Compact 5-Role System Permission Switcher (Decoupled from HR Rank) */}
-      <div className="px-1 flex flex-col gap-2.5">
+      <div className="px-1 flex flex-col gap-2">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-1.5">
             <Shield className="w-3.5 h-3.5 ds-accent-icon shrink-0" />
@@ -466,10 +498,12 @@ export const AccountPopover: React.FC<AccountPopoverProps> = ({
               권한 전환 (시뮬레이션)
             </span>
           </div>
-          <SystemRoleBadge role={currentSystemRole} size="xs" />
+          <span className="text-[10.5px] text-ds-ink/50 tabular-nums">
+            5단계 시스템 권한
+          </span>
         </div>
 
-        {/* 5 System Roles Grid */}
+        {/* 5 System Roles Grid — all 5 roles with consistent leading icons */}
         <div
           className="grid grid-cols-2 gap-1.5"
           role="radiogroup"
@@ -484,23 +518,31 @@ export const AccountPopover: React.FC<AccountPopoverProps> = ({
                 role="radio"
                 aria-checked={selected}
                 onClick={() => onChangeSystemRole(roleCfg.role)}
-                className={`px-2.5 py-1.5 rounded-xl text-left text-[11px] font-medium flex items-center justify-between gap-1.5 transition-colors cursor-pointer ${
+                className={`px-2.5 py-1.5 rounded-xl text-left text-[11px] flex items-center justify-between gap-1.5 transition-colors cursor-pointer border ${
                   selected
-                    ? 'ds-btn-solid'
-                    : 'bg-ds-ink/8 text-ds-ink/80 hover:bg-ds-ink/14'
+                    ? 'ds-surface-card-active border-ds-accent/40 text-ds-ink font-semibold'
+                    : 'bg-ds-ink/[0.05] border-transparent text-ds-ink/80 hover:bg-ds-ink/[0.12] font-medium'
                 }`}
               >
                 <span className="inline-flex items-center gap-1.5 min-w-0">
-                  <SystemRoleIcon
-                    role={roleCfg.role}
-                    className={`w-3 h-3 shrink-0 ${
-                      selected ? 'text-current' : 'text-ds-ink/70'
-                    }`}
-                  />
+                  {roleCfg.role === '팀원' ? (
+                    <User
+                      className={`w-3 h-3 shrink-0 ${
+                        selected ? 'ds-accent-icon' : 'text-ds-ink/70'
+                      }`}
+                    />
+                  ) : (
+                    <SystemRoleIcon
+                      role={roleCfg.role}
+                      className={`w-3 h-3 shrink-0 ${
+                        selected ? 'ds-accent-icon' : 'text-ds-ink/70'
+                      }`}
+                    />
+                  )}
                   <span className="truncate">{roleCfg.role}</span>
                 </span>
                 {selected && (
-                  <Check className="w-3 h-3 shrink-0 opacity-85" />
+                  <Check className="w-3 h-3 shrink-0 ds-accent-icon" />
                 )}
               </button>
             );
@@ -830,33 +872,40 @@ export const WorkspaceGuideModal: React.FC<WorkspaceGuideModalProps> = ({
 
   const tips = [
     {
-      title: '3면 공간 위젯 탐색',
-      desc: '화면을 좌우로 드래그하거나 하단 내비게이션 버튼으로 일정, 검색, 문서, 게시판, 거래처, 프로젝트, 장표 생성 위젯으로 바로 이동할 수 있습니다.',
+      num: '01',
+      title: '대시보드 · 3면 공간형 홈 & 좌측 메뉴 탐색',
+      desc: '좌측 사이드바에서 통합검색·문서폴더·게시판·프로젝트·협력사·사용자·문서작성·보고서로 바로 이동할 수 있으며, 홈 화면에서는 대시보드 모드와 3면 공간형 모드를 자유롭게 전환할 수 있습니다.',
     },
     {
-      title: '공간 스타일 · 배경 자유 변경',
-      desc: '상단 컬러 휠에서 5가지 공간 테마와 배경 이미지를 따로 조합해 위젯·버튼·서비스 화면 전체에 일관되게 적용할 수 있습니다.',
+      num: '02',
+      title: '5가지 공간 테마 · 배경 자유 조합',
+      desc: '상단 컬러 휠에서 지금·휴양지(라이트)·서버실·집 거실·집무실 테마와 배경 이미지를 조합해 위젯과 서비스 화면 전체에 일관되게 적용할 수 있습니다.',
     },
     {
-      title: '내 계정 · 권한 등급 전환',
-      desc: '상단 계정 메뉴에서 내 정보 확인과 7단계 권한 등급 변경을 한 번에 관리할 수 있습니다.',
+      num: '03',
+      title: '7단계 인사 직급 · 5단계 시스템 권한 관리',
+      desc: '상단 계정 메뉴에서 내 정보 확인 및 수정과 5단계 시스템 권한(팀원~최고관리자) 시뮬레이션 전환을 간편하게 테스트할 수 있습니다.',
     },
   ];
 
   return (
     <div
       data-ui-chrome
-      className="fixed inset-0 z-[120] ds-modal-scrim flex items-center justify-center p-4"
+      className="fixed inset-0 z-[140] ds-modal-scrim flex items-center justify-center p-4"
       onClick={onClose}
     >
       <div
-        className="mr-glass-card w-[min(440px,94vw)] rounded-3xl p-5 text-ds-ink flex flex-col gap-4"
+        role="dialog"
+        aria-modal="true"
+        aria-label="D-Seeker 화면 안내"
+        style={{ backgroundColor: 'var(--ds-bg-base)' }}
+        className="ds-modal-shell border border-ds-border shadow-2xl w-[min(460px,94vw)] max-h-[84dvh] rounded-2xl text-ds-ink flex flex-col overflow-hidden"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-center justify-between gap-3">
+        <div className="px-5 py-3.5 border-b border-ds-border-subtle flex items-center justify-between gap-3 shrink-0">
           <div className="flex items-center gap-2">
-            <Sparkles className="w-4 h-4 ds-accent-icon" />
-            <h2 className="font-display text-base font-semibold">
+            <HelpCircle className="w-4 h-4 ds-accent-icon shrink-0" />
+            <h2 className="font-display text-sm sm:text-base font-bold text-ds-ink">
               D-Seeker 화면 안내
             </h2>
           </div>
@@ -864,26 +913,26 @@ export const WorkspaceGuideModal: React.FC<WorkspaceGuideModalProps> = ({
             type="button"
             onClick={onClose}
             aria-label="안내 닫기"
-            className="p-1.5 rounded-full hover:bg-ds-ink/12 text-ds-ink/65 hover:text-ds-ink cursor-pointer"
+            className="w-8 h-8 rounded-xl ds-btn-ghost flex items-center justify-center cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
-        <div className="flex flex-col gap-2.5">
-          {tips.map((tip, idx) => (
+        <div className="overflow-y-auto mr-scroll divide-y divide-ds-border-subtle px-5">
+          {tips.map((tip) => (
             <div
-              key={tip.title}
-              className="rounded-xl ds-surface-card px-3.5 py-3 flex items-start gap-3"
+              key={tip.num}
+              className="py-3.5 flex items-start gap-3"
             >
-              <span className="w-6 h-6 rounded-full ds-btn-accent text-[11px] font-bold flex items-center justify-center shrink-0 mt-0.5">
-                {idx + 1}
+              <span className="font-mono text-[11px] font-bold ds-accent-text tabular-nums pt-0.5 shrink-0">
+                {tip.num}
               </span>
               <div className="flex-1 min-w-0">
-                <div className="text-xs font-semibold text-ds-ink">
+                <div className="text-[13px] font-semibold text-ds-ink">
                   {tip.title}
                 </div>
-                <p className="text-[11.5px] text-ds-ink/65 leading-relaxed mt-0.5">
+                <p className="text-xs text-ds-ink/68 leading-relaxed mt-1 break-keep">
                   {tip.desc}
                 </p>
               </div>
@@ -891,14 +940,16 @@ export const WorkspaceGuideModal: React.FC<WorkspaceGuideModalProps> = ({
           ))}
         </div>
 
-        <button
-          type="button"
-          onClick={onClose}
-          className="ds-btn-solid w-full py-2.5 rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer"
-        >
-          <Check className="w-3.5 h-3.5" />
-          <span>확인했습니다</span>
-        </button>
+        <div className="px-5 py-3 border-t border-ds-border-subtle flex justify-end shrink-0">
+          <button
+            type="button"
+            onClick={onClose}
+            className="ds-btn-accent px-4 py-1.5 rounded-xl text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
+          >
+            <Check className="w-3.5 h-3.5" />
+            <span>확인</span>
+          </button>
+        </div>
       </div>
     </div>
   );

@@ -50,38 +50,33 @@ const STATUS_META: Record<
     label: string;
     badgeClass: string;
     dotClass: string;
-    cardAccentClass: string;
     textAccentClass: string;
   }
 > = {
   pending: {
     label: '승인 대기',
     badgeClass: 'ds-badge-warning',
-    dotClass: 'bg-amber-400',
-    cardAccentClass: 'border-amber-400/50 bg-amber-500/10',
+    dotClass: 'bg-status-warning',
     textAccentClass: 'text-status-warning-text',
   },
   approved: {
     label: '승인 완료',
     badgeClass: 'ds-badge-success',
-    dotClass: 'bg-emerald-400',
-    cardAccentClass: 'border-emerald-400/50 bg-emerald-500/10',
+    dotClass: 'bg-status-success',
     textAccentClass: 'text-status-success-text',
   },
   rejected: {
     label: '반려',
     badgeClass: 'ds-badge-danger',
-    dotClass: 'bg-rose-400',
-    cardAccentClass: 'border-rose-400/50 bg-rose-500/10',
+    dotClass: 'bg-status-danger',
     textAccentClass: 'text-status-danger-text',
   },
   cancelled: {
     label: '요청 취소',
     badgeClass:
-      'bg-ds-ink/10 text-ds-ink/75 border border-ds-ink/18',
-    dotClass: 'bg-ds-ink/50',
-    cardAccentClass: 'border-ds-ink/35 bg-ds-ink/10',
-    textAccentClass: 'text-ds-ink/75',
+      'bg-ds-ink/[0.08] text-ds-ink/75 border border-ds-border-subtle',
+    dotClass: 'bg-ds-ink/45',
+    textAccentClass: 'text-ds-ink/70',
   },
 };
 
@@ -249,48 +244,36 @@ export const DeleteRequestManagementPanel: React.FC<
     label: string;
     count: number;
     dotClass: string;
-    activeClass: string;
-    valueClass: string;
   }> = [
     {
       key: 'all',
-      label: '전체 요청',
+      label: '전체',
       count: statusCounts.all,
       dotClass: 'bg-ds-accent',
-      activeClass: 'border-ds-accent bg-ds-accent/12',
-      valueClass: 'text-ds-ink',
     },
     {
       key: 'pending',
       label: '승인 대기',
       count: statusCounts.pending,
       dotClass: STATUS_META.pending.dotClass,
-      activeClass: STATUS_META.pending.cardAccentClass,
-      valueClass: STATUS_META.pending.textAccentClass,
     },
     {
       key: 'approved',
       label: '승인 완료',
       count: statusCounts.approved,
       dotClass: STATUS_META.approved.dotClass,
-      activeClass: STATUS_META.approved.cardAccentClass,
-      valueClass: STATUS_META.approved.textAccentClass,
     },
     {
       key: 'rejected',
       label: '반려',
       count: statusCounts.rejected,
       dotClass: STATUS_META.rejected.dotClass,
-      activeClass: STATUS_META.rejected.cardAccentClass,
-      valueClass: STATUS_META.rejected.textAccentClass,
     },
     {
       key: 'cancelled',
       label: '요청 취소',
       count: statusCounts.cancelled,
       dotClass: STATUS_META.cancelled.dotClass,
-      activeClass: STATUS_META.cancelled.cardAccentClass,
-      valueClass: STATUS_META.cancelled.textAccentClass,
     },
   ];
 
@@ -345,11 +328,11 @@ export const DeleteRequestManagementPanel: React.FC<
             <span>문서 목록</span>
           </button>
 
-          {/* Tabs */}
+          {/* Tabs — semantic active styling so count badges remain crisp and legible */}
           <div
             role="tablist"
             aria-label="삭제 요청 관리 탭"
-            className="inline-flex items-center gap-1 p-1 rounded-xl bg-ds-ink/[0.06] border border-ds-ink/12"
+            className="inline-flex items-center gap-1 p-1 rounded-xl bg-ds-ink/[0.05] border border-ds-border-subtle"
           >
             <button
               type="button"
@@ -360,10 +343,10 @@ export const DeleteRequestManagementPanel: React.FC<
                 setStatusFilter('all');
                 setSearchQuery('');
               }}
-              className={`px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-all cursor-pointer ${
+              className={`px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer border ${
                 activeTab === 'my'
-                  ? 'ds-btn-solid shadow-sm'
-                  : 'text-ds-ink/65 hover:text-ds-ink hover:bg-ds-ink/[0.08]'
+                  ? 'ds-surface-card-active border-ds-accent/40 text-ds-ink shadow-xs'
+                  : 'border-transparent text-ds-ink/65 hover:text-ds-ink hover:bg-ds-ink/[0.08]'
               }`}
             >
               <Trash2 className="w-3.5 h-3.5" />
@@ -385,10 +368,10 @@ export const DeleteRequestManagementPanel: React.FC<
                   setStatusFilter('all');
                   setSearchQuery('');
                 }}
-                className={`px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-all cursor-pointer ${
+                className={`px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer border ${
                   activeTab === 'approval'
-                    ? 'ds-btn-solid shadow-sm'
-                    : 'text-ds-ink/65 hover:text-ds-ink hover:bg-ds-ink/[0.08]'
+                    ? 'ds-surface-card-active border-ds-accent/40 text-ds-ink shadow-xs'
+                    : 'border-transparent text-ds-ink/65 hover:text-ds-ink hover:bg-ds-ink/[0.08]'
                 }`}
               >
                 <ShieldCheck className="w-3.5 h-3.5" />
@@ -434,116 +417,81 @@ export const DeleteRequestManagementPanel: React.FC<
       {/* Scrollable Body */}
       <div
         data-scroll-area
-        className="flex-1 min-h-0 overflow-y-auto mr-scroll p-3.5 sm:p-5 space-y-4"
+        className="flex-1 min-h-0 overflow-y-auto mr-scroll flex flex-col"
       >
-        {/* Summary Status Cards (clickable to filter) */}
-        <div
-          role="group"
-          aria-label="삭제 요청 현황 요약"
-          className="grid grid-cols-2 sm:grid-cols-5 gap-2 sm:gap-2.5"
-        >
-          {summaryItems.map((item) => {
-            const isSelected = statusFilter === item.key;
-            return (
-              <button
-                key={item.key}
-                type="button"
-                onClick={() =>
-                  setStatusFilter((prev) =>
-                    prev === item.key ? 'all' : item.key
-                  )
-                }
-                aria-pressed={isSelected}
-                className={`rounded-2xl px-3.5 py-3 text-left border transition-all cursor-pointer flex flex-col justify-between gap-1.5 ${
-                  isSelected
-                    ? `${item.activeClass} shadow-sm ring-1 ring-inset ring-ds-ink/10`
-                    : 'ds-card border-ds-border-subtle hover:border-ds-ink/28'
-                }`}
-              >
-                <div className="flex items-center justify-between gap-1.5">
-                  <span className="inline-flex items-center gap-1.5 text-[11.5px] font-medium text-ds-ink/72">
-                    <span
-                      aria-hidden="true"
-                      className={`w-2 h-2 rounded-full shrink-0 ${item.dotClass}`}
-                    />
-                    <span className="truncate">{item.label}</span>
-                  </span>
-                  {isSelected && (
-                    <span className="text-[10px] font-semibold ds-accent-text shrink-0">
-                      선택됨
-                    </span>
-                  )}
-                </div>
-                <div className="flex items-baseline gap-1">
+        {/* Compact Status Filter Strip (replaces bloated 5-card AI KPI grid) */}
+        <div className="px-3.5 sm:px-5 py-2.5 border-b border-ds-border-subtle flex flex-wrap items-center justify-between gap-2 shrink-0 bg-ds-ink/[0.015]">
+          <div
+            role="group"
+            aria-label="삭제 요청 상태 필터"
+            className="flex flex-wrap items-center gap-1.5"
+          >
+            {summaryItems.map((item) => {
+              const isSelected = statusFilter === item.key;
+              return (
+                <button
+                  key={item.key}
+                  type="button"
+                  onClick={() =>
+                    setStatusFilter((prev) =>
+                      prev === item.key ? 'all' : item.key
+                    )
+                  }
+                  aria-pressed={isSelected}
+                  className={`h-7 px-2.5 rounded-lg text-[11.5px] inline-flex items-center gap-1.5 border transition-colors cursor-pointer whitespace-nowrap ${
+                    isSelected
+                      ? 'ds-surface-card-active border-ds-accent/40 text-ds-ink font-semibold'
+                      : 'bg-ds-ink/[0.04] border-ds-border-subtle text-ds-ink/75 hover:bg-ds-ink/[0.1] hover:text-ds-ink font-medium'
+                  }`}
+                >
                   <span
-                    className={`font-display text-xl sm:text-2xl font-bold tabular-nums leading-none ${item.valueClass}`}
-                  >
+                    aria-hidden="true"
+                    className={`w-1.5 h-1.5 rounded-full shrink-0 ${item.dotClass}`}
+                  />
+                  <span>{item.label}</span>
+                  <span className="text-[11px] font-bold tabular-nums opacity-85">
                     {item.count}
                   </span>
-                  <span className="text-[11px] text-ds-ink/50">건</span>
-                </div>
-              </button>
-            );
-          })}
-        </div>
-
-        {/* Active filter bar + info hint */}
-        <div className="flex flex-wrap items-center justify-between gap-2 text-[11.5px] text-ds-ink/60">
-          <div className="flex items-center gap-2 flex-wrap">
-            <span>
-              총{' '}
-              <strong className="text-ds-ink font-semibold tabular-nums">
-                {filteredList.length}
-              </strong>
-              건 · 최신 요청순
-            </span>
-            {statusFilter !== 'all' && (
-              <button
-                type="button"
-                onClick={() => setStatusFilter('all')}
-                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full ds-accent-badge text-[11px] font-semibold cursor-pointer"
-              >
-                <span>{STATUS_META[statusFilter].label}</span>
-                <X className="w-3 h-3" />
-              </button>
-            )}
+                </button>
+              );
+            })}
           </div>
 
-          <span className="inline-flex items-center gap-1 text-[11px] text-ds-ink/52">
-            <Info className="w-3.5 h-3.5 shrink-0" />
+          <span className="hidden xl:inline-flex items-center gap-1 text-[11px] text-ds-ink/50">
+            <Info className="w-3 h-3 shrink-0" />
             <span>
               {activeTab === 'approval'
-                ? '승인 완료 처리 시 상태만 기록되며 원본 파일은 영구 삭제되지 않습니다.'
-                : '승인 대기 중인 본인 요청만 취소할 수 있으며, 취소 시 원본 문서는 유지됩니다.'}
+                ? '승인 완료 시 상태만 기록되며 원본 파일은 유지됩니다.'
+                : '승인 대기 중인 본인 요청만 취소할 수 있습니다.'}
             </span>
           </span>
         </div>
 
-        {/* Request List: Desktop Table + Mobile Cards */}
+        {/* Request List: Flat Full-Bleed Desktop Table (zero horizontal clipping) + Mobile Cards */}
         {filteredList.length > 0 ? (
           <>
             {/* Desktop Table */}
-            <div className="hidden md:block rounded-2xl border border-ds-border-subtle overflow-hidden ds-card">
-              <div className="overflow-x-auto">
+            <div className="hidden md:block w-full flex-1">
+              <div className="w-full overflow-x-auto mr-scroll">
                 <table className="w-full text-left border-collapse text-xs">
                   <thead>
-                    <tr className="border-b border-ds-border-subtle bg-ds-ink/[0.04] text-[11px] font-semibold text-ds-ink/65">
-                      <th className="py-3 pl-4 pr-3 min-w-[200px]">문서명</th>
+                    <tr className="border-b border-ds-border-subtle bg-ds-ink/[0.025] text-[11px] font-semibold text-ds-ink/60">
+                      <th className="py-2.5 pl-5 pr-2.5 w-[26%]">문서명</th>
                       {activeTab === 'approval' && (
                         <>
-                          <th className="py-3 px-3 whitespace-nowrap">요청자</th>
-                          <th className="py-3 px-3 whitespace-nowrap">부서</th>
+                          <th className="py-2.5 px-2.5 whitespace-nowrap">요청자</th>
+                          <th className="py-2.5 px-2.5 whitespace-nowrap">부서</th>
                         </>
                       )}
-                      <th className="py-3 px-3 min-w-[210px]">
+                      <th className="py-2.5 px-2.5">
                         {activeTab === 'approval' ? '요청 사유' : '삭제 요청 사유'}
                       </th>
-                      <th className="py-3 px-3 whitespace-nowrap">요청일</th>
+                      <th className="py-2.5 px-2.5 whitespace-nowrap">요청일</th>
                       {activeTab === 'my' && (
-                        <th className="py-3 px-3 whitespace-nowrap">처리일</th>
+                        <th className="py-2.5 px-2.5 whitespace-nowrap">처리일</th>
                       )}
-                      <th className="py-3 px-3 whitespace-nowrap">상태</th>
-                      <th className="py-3 pl-3 pr-4 text-right whitespace-nowrap">
+                      <th className="py-2.5 px-2.5 whitespace-nowrap">상태</th>
+                      <th className="py-2.5 pl-2.5 pr-5 text-right whitespace-nowrap">
                         관리
                       </th>
                     </tr>
@@ -559,16 +507,16 @@ export const DeleteRequestManagementPanel: React.FC<
                       return (
                         <tr
                           key={req.id}
-                          className="hover:bg-ds-ink/[0.03] transition-colors align-top"
+                          className="hover:bg-ds-ink/[0.04] transition-colors align-top"
                         >
                           {/* 문서명 */}
-                          <td className="py-3 pl-4 pr-3">
+                          <td className="py-3 pl-5 pr-2.5">
                             <div className="flex items-start gap-2 min-w-0">
-                              <span className="w-7 h-7 rounded-lg bg-ds-ink/[0.08] border border-ds-ink/10 flex items-center justify-center text-ds-ink/70 shrink-0 mt-0.5">
+                              <span className="text-ds-ink/50 shrink-0 mt-0.5">
                                 {renderFormatIcon(req.docFileFormat)}
                               </span>
                               <div className="min-w-0">
-                                <div className="font-semibold text-ds-ink leading-snug line-clamp-2">
+                                <div className="font-semibold text-ds-ink leading-snug line-clamp-2 break-keep">
                                   {liveTitle}
                                 </div>
                                 {req.docProject && (
@@ -583,26 +531,25 @@ export const DeleteRequestManagementPanel: React.FC<
                           {/* 승인 관리: 요청자 / 부서 */}
                           {activeTab === 'approval' && (
                             <>
-                              <td className="py-3 px-3 whitespace-nowrap font-medium text-ds-ink/88">
+                              <td className="py-3 px-2.5 whitespace-nowrap font-medium text-ds-ink/88">
                                 {req.requestedBy}
                               </td>
-                              <td className="py-3 px-3 whitespace-nowrap text-ds-ink/70">
+                              <td className="py-3 px-2.5 whitespace-nowrap text-ds-ink/70">
                                 {req.requesterDepartment}
-                                {req.requesterTeam ? ` · ${req.requesterTeam}` : ''}
                               </td>
                             </>
                           )}
 
                           {/* 삭제 요청 사유 (+ 반려 사유 요약) */}
-                          <td className="py-3 px-3">
-                            <p className="text-ds-ink/82 leading-relaxed line-clamp-2">
+                          <td className="py-3 px-2.5">
+                            <p className="text-ds-ink/82 leading-relaxed line-clamp-2 break-keep">
                               {req.reason}
                             </p>
                             {req.status === 'rejected' && req.rejectReason && (
                               <button
                                 type="button"
                                 onClick={() => setInspectRejectTarget(req)}
-                                className="mt-1.5 inline-flex items-start gap-1 text-[11px] text-status-danger-text hover:underline text-left cursor-pointer"
+                                className="mt-1 inline-flex items-start gap-1 text-[11px] text-status-danger-text hover:underline text-left cursor-pointer"
                               >
                                 <AlertTriangle className="w-3 h-3 shrink-0 mt-0.5" />
                                 <span className="line-clamp-1">
@@ -613,18 +560,18 @@ export const DeleteRequestManagementPanel: React.FC<
                           </td>
 
                           {/* 요청일 */}
-                          <td className="py-3 px-3 whitespace-nowrap tabular-nums text-ds-ink/68">
+                          <td className="py-3 px-2.5 whitespace-nowrap tabular-nums text-[11.5px] text-ds-ink/68">
                             {req.requestedAt}
                           </td>
 
                           {/* 처리일 (내 삭제 요청 탭) */}
                           {activeTab === 'my' && (
-                            <td className="py-3 px-3 whitespace-nowrap tabular-nums text-ds-ink/62">
+                            <td className="py-3 px-2.5 whitespace-nowrap tabular-nums text-[11.5px] text-ds-ink/62">
                               {req.processedAt ? (
                                 <div>
                                   <div>{req.processedAt}</div>
                                   {req.processedBy && (
-                                    <div className="text-[10.5px] text-ds-ink/45 mt-0.5">
+                                    <div className="text-[10.5px] text-ds-ink/48 mt-0.5">
                                       처리: {req.processedBy}
                                     </div>
                                   )}
@@ -636,12 +583,12 @@ export const DeleteRequestManagementPanel: React.FC<
                           )}
 
                           {/* 상태 */}
-                          <td className="py-3 px-3 whitespace-nowrap">
+                          <td className="py-3 px-2.5 whitespace-nowrap">
                             <StatusBadge status={req.status} />
                           </td>
 
                           {/* 관리 */}
-                          <td className="py-3 pl-3 pr-4 text-right whitespace-nowrap">
+                          <td className="py-3 pl-2.5 pr-5 text-right whitespace-nowrap">
                             {activeTab === 'my' ? (
                               <div className="inline-flex items-center justify-end gap-1.5">
                                 {canCancelThis && (
